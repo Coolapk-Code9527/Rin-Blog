@@ -53,3 +53,17 @@ describe("allowedRedirectOrigin", () => {
     expect(allowedRedirectOrigin(null)).toBe("https://blog.115694.xyz");
   });
 });
+
+import { computeSummaryCover } from "../server/src/utils/feed-precompute";
+describe("computeSummaryCover 预计算", () => {
+  test("提取封面并生成摘要", () => {
+    const r = computeSummaryCover("![封面](https://example.com/c.png)\n\n正文内容在这里。", "");
+    expect(r.cover).toBe("https://example.com/c.png");
+    expect(r.summary).toContain("正文内容");
+  });
+  test("无图 cover 为空串哨兵，已有摘要保留", () => {
+    const r = computeSummaryCover("只有文字没有图片。", "手写摘要");
+    expect(r.cover).toBe("");
+    expect(r.summary).toBe("手写摘要");
+  });
+});

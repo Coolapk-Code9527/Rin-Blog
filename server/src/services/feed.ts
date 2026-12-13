@@ -130,6 +130,7 @@ import { encodeFeedCursor, parseFeedCursor } from "../utils/feed-cursor";
 import {getDB} from "../utils/di";
 import {extractImage} from "../utils/image";
 import {markdownToPlainText} from "../utils/markdown";
+import {computeSummaryCover, backfillSummaryCover} from "../utils/feed-precompute";
 import {bindTagToPost} from "./tag";
 import {safeParseId, safeParseInt, safeParsePage, safeParseLimit, createSafeErrorResponse} from "../utils/validation";
 import { getR2FileMeta, setR2FileMeta } from '../utils/s3';
@@ -158,6 +159,27 @@ function feedListOrderBy(sort: FeedListSort) {
     }
 }
 
+
+
+// 列表类查询只取预计算列，永不 select content（免费 CPU 预算下搬全文是主要浪费）
+function feedListColumns(admin: boolean | undefined) {
+    return {
+        id: true, alias: true, title: true, summary: true, cover: true,
+        top: true, uid: true, createdAt: true, updatedAt: true,
+        draft: admin ? true : false, listed: admin ? true : false,
+    } as const;
+}
+function toFeedListItem(row: any, stats?: { pv: number, uv: number }) {
+    const { hashtags, cover, ...other } = row;
+    return {
+        ...other,
+        summary: row.summary || '',
+        hashtags: (hashtags || []).map(({ hashtag }: any) => hashtag),
+        avatar: cover ? cover : undefined,
+        pv: stats?.pv ?? 0,
+        uv: stats?.uv ?? 0,
+    };
+}
 
 export function FeedService() {
     return new Elysia({ aot: false })
@@ -248,10 +270,7 @@ export function FeedService() {
 
                         const feedsData = await db.query.feeds.findMany({
                             where: and(where, cursorCondition),
-                            columns: admin ? undefined : {
-                                draft: false,
-                                listed: false
-                            },
+                            columns: feedListColumns(admin),
                             with: {
                                 hashtags: {
                                     columns: {},
@@ -272,53 +291,8 @@ export function FeedService() {
                         const feedIds = feedsData.map(f => f.id);
                         const visitStatsMap = await getBatchVisitStats(db, feedIds);
 
-                        // 性能优化：批量预计算avatar和summary，减少重复计算
-                        const processedFeeds = await Promise.all(
-                            feedsData.map(async ({ content, hashtags, summary, ...other }) => {
-                                // 检查缓存中是否已有预计算的结果
-                                // 优化：移除updatedAt依赖，使用内容哈希提高缓存命中率
-                                const contentHash = content ? content.slice(0, 100) : '';
-                                const cacheKey = `feed_processed_${other.id}_${contentHash.length}_${summary.length}`;
-                                const cached = await cache.get(cacheKey);
-
-                                let avatar: string | undefined;
-                                let processedSummary: string;
-
-                                if (cached) {
-                                    avatar = cached.avatar;
-                                    processedSummary = cached.summary;
-                                } else {
-                                    // 检查lightweight参数，优化CPU密集操作
-                                    if (lightweight) {
-                                        // 真正轻量化模式：优先使用现有数据，最小化CPU密集操作
-                                        avatar = content ? extractImage(content) : undefined;
-                                        // 修复：lightweight模式优先使用summary，避免依赖content生成摘要
-                                        processedSummary = summary.length > 0 ? summary :
-                                            (content && content.length < 500 ? markdownToPlainText(content, 100) :
-                                                (content ? markdownToPlainText(content, 100) : '点击查看详情'));
-                                    } else {
-                                        // 完整模式：进行所有计算，确保content存在
-                                        avatar = content ? extractImage(content) : undefined;
-                                        processedSummary = summary.length > 0 ? summary : (content ? markdownToPlainText(content, 300) : '');
-                                    }
-
-                                    // 缓存预计算结果
-                                    await cache.set(cacheKey, { avatar, summary: processedSummary });
-                                }
-
-                                // 从批量查询结果中获取访问统计
-                                const stats = visitStatsMap.get(other.id) || { pv: 0, uv: 0 };
-
-                                return {
-                                    summary: processedSummary,
-                                    hashtags: hashtags.map(({ hashtag }) => hashtag),
-                                    avatar,
-                                    pv: stats.pv,
-                                    uv: stats.uv,
-                                    ...other
-                                }
-                            })
-                        );
+                        await backfillSummaryCover(db, feedsData as any);
+                        const processedFeeds = feedsData.map((row: any) => toFeedListItem(row, visitStatsMap.get(row.id)));
 
                         feed_list = processedFeeds;
                         
@@ -376,10 +350,7 @@ export function FeedService() {
                         // 如果缓存不存在或已过期，从数据库获取
                         const feedsData = await db.query.feeds.findMany({
                         where: where,
-                        columns: admin ? undefined : {
-                            draft: false,
-                            listed: false
-                        },
+                        columns: feedListColumns(admin),
                         with: {
                             hashtags: {
                                 columns: {},
@@ -401,53 +372,8 @@ export function FeedService() {
                     const feedIds2 = feedsData.map(f => f.id);
                     const visitStatsMap2 = await getBatchVisitStats(db, feedIds2);
 
-                    // 性能优化：批量预计算avatar和summary，减少重复计算
-                    const processedFeeds2 = await Promise.all(
-                        feedsData.map(async ({ content, hashtags, summary, ...other }) => {
-                            // 检查缓存中是否已有预计算的结果
-                            // 优化：移除updatedAt依赖，使用内容哈希提高缓存命中率
-                            const contentHash = content ? content.slice(0, 100) : '';
-                            const cacheKey = `feed_processed_${other.id}_${contentHash.length}_${summary.length}`;
-                            const cached = await cache.get(cacheKey);
-
-                            let avatar: string | undefined;
-                            let processedSummary: string;
-
-                            if (cached) {
-                                avatar = cached.avatar;
-                                processedSummary = cached.summary;
-                            } else {
-                                // 检查lightweight参数，优化CPU密集操作
-                                if (lightweight) {
-                                    // 真正轻量化模式：优先使用现有数据，最小化CPU密集操作
-                                    avatar = content ? extractImage(content) : undefined;
-                                    // 修复：lightweight模式优先使用summary，避免依赖content生成摘要
-                                    processedSummary = summary.length > 0 ? summary :
-                                        (content && content.length < 500 ? markdownToPlainText(content, 100) :
-                                            (content ? markdownToPlainText(content, 100) : '点击查看详情'));
-                                } else {
-                                    // 完整模式：进行所有计算，确保content存在
-                                    avatar = content ? extractImage(content) : undefined;
-                                    processedSummary = summary.length > 0 ? summary : (content ? markdownToPlainText(content, 300) : '');
-                                }
-
-                                // 缓存预计算结果
-                                await cache.set(cacheKey, { avatar, summary: processedSummary });
-                            }
-
-                            // 从批量查询结果中获取访问统计
-                            const stats = visitStatsMap2.get(other.id) || { pv: 0, uv: 0 };
-
-                            return {
-                                summary: processedSummary,
-                                hashtags: hashtags.map(({ hashtag }) => hashtag),
-                                avatar,
-                                pv: stats.pv,
-                                uv: stats.uv,
-                                ...other
-                            }
-                        })
-                    );
+                    await backfillSummaryCover(db, feedsData as any);
+                    const processedFeeds2 = feedsData.map((row: any) => toFeedListItem(row, visitStatsMap2.get(row.id)));
 
                     feed_list = processedFeeds2;
                     }
@@ -557,10 +483,12 @@ export function FeedService() {
                     }
                         
                     const date = createdAt ? new Date(createdAt) : new Date();
+                    const precomputed = computeSummaryCover(content, summary);
                     const result = await db.insert(feeds).values({
                         title,
                         content,
-                        summary,
+                        summary: precomputed.summary,
+                        cover: precomputed.cover,
                         uid,
                         alias,
                         listed: listed ? 1 : 0,
@@ -685,6 +613,12 @@ export function FeedService() {
                         return 'Permission denied';
                     }
 
+                    if (!feed.summary || feed.cover === null || feed.cover === undefined) {
+                        const precomputed = computeSummaryCover(feed.content, feed.summary);
+                        feed.summary = precomputed.summary;
+                        feed.cover = precomputed.cover;
+                        try { await db.update(feeds).set(precomputed).where(eq(feeds.id, feed.id)); } catch {}
+                    }
                     const { hashtags, ...other } = feed;
                     const hashtags_flatten = hashtags.map((f) => f.hashtag);
                 
@@ -719,6 +653,7 @@ export function FeedService() {
 
                     const data = {
                         ...other,
+                        avatar: feed.cover ? feed.cover : undefined,
                         hashtags: hashtags_flatten,
                         pv,
                         uv
@@ -792,13 +727,8 @@ export function FeedService() {
                     ) {
                         if (feed) {
                             const hashtags_flatten = feed.hashtags.map((f: any) => f.hashtag);
-                            const summary =
-                                feed.summary.length > 0
-                                    ? feed.summary
-                                    : markdownToPlainText(feed.content, 300);
-
-                            // 修复：添加avatar字段处理，从文章内容中提取图片作为缩略图
-                            const avatar = extractImage(feed.content);
+                            const summary = feed.summary || '';
+                            const avatar = feed.cover ? feed.cover : undefined;
 
                             const cacheKey = `${feed.id}_${feedDirection}_${id_num}`;
                             const cacheData = {
@@ -828,6 +758,7 @@ export function FeedService() {
                                     lt(feeds.createdAt, created_at),
                                 ),
                                 orderBy: [desc(feeds.createdAt)],
+                                columns: feedListColumns(false),
                                 with: {
                                     hashtags: {
                                         columns: {},
@@ -842,6 +773,7 @@ export function FeedService() {
                                     },
                                 },
                             });
+                            await backfillSummaryCover(db, tempPreviousFeed ? [tempPreviousFeed as any] : []);
                             return formatAndCacheData(tempPreviousFeed, "previous_feed");
                         }
                     };
@@ -858,6 +790,7 @@ export function FeedService() {
                                     gt(feeds.createdAt, created_at),
                                 ),
                                 orderBy: [asc(feeds.createdAt)],
+                                columns: feedListColumns(false),
                                 with: {
                                     hashtags: {
                                         columns: {},
@@ -872,6 +805,7 @@ export function FeedService() {
                                     },
                                 },
                             });
+                            await backfillSummaryCover(db, tempNextFeed ? [tempNextFeed as any] : []);
                             return formatAndCacheData(tempNextFeed, "next_feed");
                         }
                     };
@@ -913,10 +847,14 @@ export function FeedService() {
                         set.status = 403;
                         return 'Permission denied';
                     }
+                    const precomputed = content !== undefined
+                        ? computeSummaryCover(content, summary)
+                        : undefined;
                     await db.update(feeds).set({
                         title,
                         content,
-                        summary,
+                        summary: precomputed ? precomputed.summary : summary,
+                        cover: precomputed ? precomputed.cover : undefined,
                         alias,
                         top,
                         listed: listed ? 1 : 0,
@@ -1104,10 +1042,7 @@ export function FeedService() {
                 // 获取分页数据
                 const feedsData = await db.query.feeds.findMany({
                     where: baseWhere,
-                    columns: admin ? undefined : {
-                        draft: false,
-                        listed: false
-                    },
+                    columns: feedListColumns(admin),
                     with: {
                         hashtags: {
                             columns: {},
@@ -1133,14 +1068,8 @@ export function FeedService() {
                 };
             }); // 搜索结果缓存
 
-            const feed_list = searchResults.data.map(({ content, hashtags, summary, ...other }) => {
-                return {
-                    summary: summary.length > 0 ? summary : markdownToPlainText(content, 300),
-                    hashtags: hashtags.map(({ hashtag }) => hashtag),
-                    avatar: extractImage(content),
-                    ...other
-                }
-            });
+            await backfillSummaryCover(db, searchResults.data as any);
+            const feed_list = searchResults.data.map((row: any) => toFeedListItem(row));
 
             // 修复：使用数据库级分页结果
             return {
@@ -1240,6 +1169,7 @@ export function FeedService() {
                         title: item.title,
                         content: item.content,
                         summary: item.summary,
+                        cover: extractImage(item.content) ?? '',
                         uid: 1,
                         listed: 1,
                         draft: item.draft ? 1 : 0,

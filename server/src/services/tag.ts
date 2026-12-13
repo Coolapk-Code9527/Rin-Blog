@@ -4,6 +4,7 @@ import type { DB } from "../_worker";
 import { feedHashtags, hashtags } from "../db/schema";
 import { getDB } from "../utils/di";
 import { setup } from "../setup";
+import { backfillSummaryCover } from "../utils/feed-precompute";
 import { t } from "elysia";
 
 export function TagService() {
@@ -37,7 +38,7 @@ export function TagService() {
                                 with: {
                                     feed: {
                                         columns: {
-                                            id: true, title: true, summary: true, createdAt: true, updatedAt: true, // 不拉全文 content，CPU防护
+                                            id: true, title: true, summary: true, cover: true, createdAt: true, updatedAt: true, // 不拉全文 content，CPU防护
                                             draft: false,
                                             listed: false
                                         },
@@ -60,15 +61,16 @@ export function TagService() {
                             }
                         }
                     });
-                    const tagFeeds = tag?.feeds.map((tag: any) => {
-                        if (!tag.feed) {
-                            return null;
-                        }
+                    const rawFeeds = (tag?.feeds || []).map((t: any) => t.feed).filter(Boolean).slice(0, 100);
+                    await backfillSummaryCover(db, rawFeeds);
+                    const tagFeeds = rawFeeds.map((feed: any) => {
+                        const { cover, hashtags, ...rest } = feed;
                         return {
-                            ...tag.feed,
-                            hashtags: tag.feed.hashtags.map((tag: any) => tag.hashtag)
+                            ...rest,
+                            avatar: cover ? cover : undefined,
+                            hashtags: hashtags.map((t: any) => t.hashtag)
                         }
-                    }).filter((feed: any) => feed !== null).slice(0, 100); // CPU防护：标签页最多返回100篇
+                    });
                     if (!tag) {
                         set.status = 404;
                         return 'Not found';

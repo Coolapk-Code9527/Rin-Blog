@@ -9,6 +9,8 @@ export const feeds = sqliteTable("feeds", {
     alias: text("alias"),
     title: text("title"),
     summary: text("summary").default("").notNull(),
+    // 预计算封面图 URL：写入时由 extractImage 算好；''=已计算无图，NULL=存量待回填
+    cover: text("cover"),
     content: text("content").notNull(),
     listed: integer("listed").default(1).notNull(),
     draft: integer("draft").default(1).notNull(),

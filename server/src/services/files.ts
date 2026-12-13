@@ -7,7 +7,6 @@ import { getEnv, getDB } from "../utils/di";
 import { createS3Client } from "../utils/s3";
 import { syncFeedFileReferences } from './feed';
 import { listAllR2Files, getR2FileMeta, normalizePath, setR2FileMeta } from '../utils/s3';
-import { generateThumbnail } from '../utils/image';
 import { Container } from 'typedi';
 import { safeParseId, safeParsePage, safeParseLimit } from "../utils/validation";
 import { SERVER_CACHE_CONFIG } from "../utils/cacheConstants";
@@ -585,41 +584,11 @@ export function FileService() {
                             ContentDisposition: `attachment; filename=\"${name || file.name}\"`
                         }));
                         const filePath = normalizePath((parentPath === '/' ? '' : parentPath) + '/' + hash);
-                        let thumbnailHash: string | undefined = undefined;
-                        // 仅对图片类型生成缩略图，排除视频文件
+                        // 缩略图改客户端 canvas 生成后经 /files/upload-thumbnail 上传并 PATCH 关联；
+                        // 服务端不再做 wasm 图片处理。兼容客户端预传 thumbnailHash 直接落库。
                         const mimeType = file.type || getMimeTypeFromFileName(name || file.name);
-                        if (mimeType.startsWith('image/') && !mimeType.startsWith('video/')) {
-                            try {
-                                let arrBuf: ArrayBuffer;
-                                if (!isRealArrayBuffer(fileBuffer)) {
-                                    if (fileBuffer instanceof Uint8Array) {
-                                        const tmp = fileBuffer.buffer.slice(fileBuffer.byteOffset, fileBuffer.byteOffset + fileBuffer.byteLength);
-                                        arrBuf = new Uint8Array(tmp).buffer as ArrayBuffer;
-                                    } else {
-                                        throw new Error('不支持的 fileBuffer 类型');
-                                    }
-                                } else {
-                                    arrBuf = fileBuffer as ArrayBuffer;
-                                }
-                                // 优化：使用默认参数（150x150, 质量60）减少CPU消耗
-                                const thumbBuffer = await generateThumbnail(arrBuf);
-                                // 优化：使用缓存的哈希计算，避免重复计算缩略图哈希
-                                // 缩略图可以使用基于原文件哈希的缓存键，因为相同文件的缩略图是相同的
-                                const thumbCacheKey = `thumb_${hash}_150_60`;
-                                const thumbHash = await calculateFileHash(thumbBuffer, thumbCacheKey, thumbBuffer.byteLength);
-                                let thumbKey = (parentPath === '/' ? '' : parentPath.replace(/^\//, '') + '/') + 'thumb_' + thumbHash;
-                                await s3.send(new PutObjectCommand({
-                                    Bucket: bucket,
-                                    Key: thumbKey,
-                                    Body: new Uint8Array(thumbBuffer),
-                                    ContentType: 'image/webp',
-                                }));
-                                // 不再插入files表，只记录hash
-                                thumbnailHash = thumbHash;
-                            } catch (e) {
-                                // 缩略图生成失败不影响主流程，静默处理
-                            }
-                        }
+                        let thumbnailHash: string | undefined =
+                            body.thumbnailHash && /^[a-f0-9]{40}$/.test(body.thumbnailHash) ? body.thumbnailHash : undefined;
                         // 主文件插入前查重
                         let result;
                         let exist = await db.select({id: files.id}).from(files).where(eq(files.path, filePath));
@@ -672,6 +641,7 @@ export function FileService() {
                         file: t.File(),
                         name: t.Optional(t.String()),
                         parentPath: t.Optional(t.String()),
+                        thumbnailHash: t.Optional(t.String()),
                     }),
                 })
 

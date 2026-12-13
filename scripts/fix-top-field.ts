@@ -36,6 +36,10 @@ export async function ensureSchema(typ: Typ, db: string) {
             console.log("Adding top column to feeds")
             await exec(typ, db, `ALTER TABLE feeds ADD COLUMN top INTEGER DEFAULT 0 NOT NULL`)
         }
+        if (!cols.has('cover')) {
+            console.log("Adding cover column to feeds")
+            await exec(typ, db, `ALTER TABLE feeds ADD COLUMN cover TEXT`)
+        }
     }
 
     if (await tableExists(typ, db, 'comments')) {

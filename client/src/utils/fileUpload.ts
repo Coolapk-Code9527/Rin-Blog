@@ -5,6 +5,7 @@
 import { client } from '../main';
 import { headersWithAuth } from './auth';
 import { generateVideoThumbnail, isVideoFile } from './videoThumbnail';
+import { generateImageThumbnail, isImageFile } from './imageThumbnail';
 
 export interface UploadOptions {
   parentPath?: string;
@@ -26,8 +27,42 @@ export interface UploadResult {
   fileName?: string;
 }
 
+
+/** 上传缩略图 blob 并关联主文件，返回 hash（失败返回 undefined，不影响主流程） */
+export async function uploadThumbnailBlob(
+  blob: Blob,
+  parentPath: string,
+  mainFileId?: number
+): Promise<string | undefined> {
+  const buffer = await blob.arrayBuffer();
+  const hashArray = await crypto.subtle.digest('SHA-1', buffer);
+  const thumbnailHash = Array.from(new Uint8Array(hashArray))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+  const { endpoint } = await import('../main');
+  const uploadResponse = await fetch(`${endpoint}/files/upload-thumbnail`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'X-Thumbnail-Parent': parentPath,
+      ...headersWithAuth()
+    },
+    body: buffer
+  });
+  if (!uploadResponse.ok) return undefined;
+  if (mainFileId) {
+    const linkResponse = await fetch(`${endpoint}/files/${mainFileId}/thumbnail`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...headersWithAuth() },
+      body: JSON.stringify({ thumbnailHash })
+    });
+    if (!linkResponse.ok) return undefined;
+  }
+  return thumbnailHash;
+}
+
 /**
- * 上传单个文件，支持视频缩略图生成
+ * 上传单个文件，支持图片/视频缩略图生成（客户端 canvas）
  */
 export async function uploadFile(
   file: File,
@@ -69,74 +104,24 @@ export async function uploadFile(
 
     let thumbnailUrl: string | undefined;
 
-    // 如果是视频文件且需要生成缩略图
-    if (generateThumbnail && isVideoFile(file)) {
+    // 图片/视频缩略图均在客户端生成（服务端已移除 wasm 处理）
+    if (generateThumbnail && (isVideoFile(file) || isImageFile(file))) {
       try {
-        // 生产环境移除调试输出
-
-        // 生成视频缩略图
-        const thumbnailBlob = await generateVideoThumbnail(file, 1, 400, 300, 0.8);
-
+        const thumbnailBlob = isVideoFile(file)
+          ? await generateVideoThumbnail(file, 1, 400, 300, 0.8)
+          : await generateImageThumbnail(file, 400, 0.8);
         onProgress?.(70);
-
-        // 计算缩略图hash（统一逻辑）
-        const thumbnailBuffer = await thumbnailBlob.arrayBuffer();
-        const thumbnailHashArray = await crypto.subtle.digest('SHA-1', thumbnailBuffer);
-        const thumbnailHash = Array.from(new Uint8Array(thumbnailHashArray))
-          .map(b => b.toString(16).padStart(2, '0'))
-          .join('');
-
-        // key 由服务端按内容哈希生成，前端只传父目录提示
-        const thumbnailKey = parentPath === '/'
-          ? `thumb_${thumbnailHash}`
-          : `${parentPath.replace(/^\//, '')}/thumb_${thumbnailHash}`;
-
-        // 直接上传缩略图到R2（统一逻辑）
-        try {
+        const thumbnailHash = await uploadThumbnailBlob(thumbnailBlob, parentPath, fileData.id);
+        if (thumbnailHash) {
+          const thumbnailKey = parentPath === '/'
+            ? `thumb_${thumbnailHash}`
+            : `${parentPath.replace(/^\//, '')}/thumb_${thumbnailHash}`;
           const { endpoint } = await import('../main');
-          const uploadResponse = await fetch(`${endpoint}/files/upload-thumbnail`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/octet-stream',
-              'X-Thumbnail-Parent': parentPath,
-              ...headersWithAuth()
-            },
-            body: thumbnailBuffer
-          });
-
-          if (uploadResponse.ok) {
-            console.log('缩略图上传成功:', thumbnailKey);
-
-            // 关联缩略图到主文件
-            const mainFileId = fileData.id;
-            if (mainFileId) {
-              const linkResponse = await fetch(`${endpoint}/files/${mainFileId}/thumbnail`, {
-                method: 'PATCH',
-                headers: {
-                  'Content-Type': 'application/json',
-                  ...headersWithAuth()
-                },
-                body: JSON.stringify({ thumbnailHash })
-              });
-
-              if (linkResponse.ok) {
-                console.log('缩略图关联成功');
-                // 构造缩略图URL
-                thumbnailUrl = `${endpoint.replace('/api', '')}/${thumbnailKey}`;
-              } else {
-                console.warn('缩略图关联失败:', await linkResponse.text());
-              }
-            }
-          } else {
-            console.warn('缩略图上传失败:', await uploadResponse.text());
-          }
-        } catch (error) {
-          console.error('缩略图处理失败:', error);
+          thumbnailUrl = `${endpoint.replace('/api', '')}/${thumbnailKey}`;
         }
-
         onProgress?.(85);
       } catch (error) {
-        console.error('视频缩略图生成失败:', error);
+        console.error('缩略图生成失败:', error);
         // 缩略图生成失败不影响主流程
       }
     }

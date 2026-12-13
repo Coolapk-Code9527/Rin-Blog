@@ -5,18 +5,11 @@ import Elysia from "elysia";
 import { FAVICON_ALLOWED_TYPES, getFaviconKey } from "./favicon";
 import { Feed } from "feed";
 import path from 'node:path';
-import rehypeStringify from "rehype-stringify";
-import remarkGfm from "remark-gfm";
-import remarkParse from "remark-parse";
-import remarkRehype from "remark-rehype";
-import { unified } from "unified";
 import type { Env } from "../db/db";
 import * as schema from "../db/schema";
 import { feeds, users } from "../db/schema";
 import { ClientConfig } from "../utils/cache";
 import { getEnv } from "../utils/di";
-import { extractImage } from "../utils/image";
-import { markdownToPlainText } from "../utils/markdown";
 import { createS3Client } from "../utils/s3";
 
 export function RSSService() {
@@ -134,10 +127,12 @@ export async function rssCrontab(env: Env) {
     const feed = new Feed(feedConfig);
 
     // 优化：适度减少处理的文章数量，避免CPU超时
+    // RSS 摘要化：只取预计算 summary/cover，cron 不再全文 Markdown 转 HTML（免费 10ms CPU 必死路径）
     const feed_list = await db.query.feeds.findMany({
         where: and(eq(feeds.draft, 0), eq(feeds.listed, 1)),
         orderBy: [desc(feeds.createdAt), desc(feeds.updatedAt)],
-        limit: 10, // 保持10篇文章，平衡内容丰富度和性能
+        limit: 10,
+        columns: { id: true, title: true, summary: true, cover: true, createdAt: true },
         with: {
             user: {
                 columns: { id: true, username: true, avatar: true },
@@ -145,48 +140,21 @@ export async function rssCrontab(env: Env) {
         },
     });
 
-    // 优化：添加更严格的超时保护
-    const processStartTime = Date.now();
-    const maxProcessTime = 5000; // 优化：从8秒减少到5秒超时，更严格控制CPU使用
-
+    const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     for (const f of feed_list) {
-        // 检查是否超时
-        if (Date.now() - processStartTime > maxProcessTime) {
-            // 优化：移除调试日志，减少CPU消耗
-            break;
-        }
-
-        const { summary, content, user, ...other } = f;
-
-        try {
-            // 保留超时保护，移除字符限制
-            const file = await unified()
-                .use(remarkParse)
-                .use(remarkGfm)
-                .use(remarkRehype)
-                .use(rehypeStringify)
-                .process(content);
-            let contentHtml = file.toString();
-
-            feed.addItem({
-                title: other.title || "No title",
-                id: other.id?.toString() || "0",
-                link: `${frontendUrl}/feed/${other.id}`,
-                date: other.createdAt,
-                description:
-                    summary.length > 0
-                        ? summary
-                        : markdownToPlainText(content, 300),
-                content: contentHtml,
-                author: [{ name: user.username }],
-                image: extractImage(content),
-            });
-        } catch (e) {
-            console.error(`RSS处理文章失败 ${other.id}:`, e);
-            // 继续处理下一篇文章
-        }
+        const description = f.summary && f.summary.length > 0 ? f.summary : '点击查看详情';
+        const link = `${frontendUrl}/feed/${f.id}`;
+        feed.addItem({
+            title: f.title || "No title",
+            id: f.id?.toString() || "0",
+            link,
+            date: f.createdAt,
+            description,
+            content: `<p>${escapeHtml(description)}</p><p><a href="${link}">阅读全文</a></p>`,
+            author: [{ name: f.user.username }],
+            image: f.cover ? f.cover : undefined,
+        });
     }
-    // 优化：移除调试日志，减少CPU消耗
     const bucket = env.S3_BUCKET;
     const folder = env.S3_CACHE_FOLDER || "cache/";
     const s3 = createS3Client();

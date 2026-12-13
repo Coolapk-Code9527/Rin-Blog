@@ -37,6 +37,8 @@ import { FileSelectorDialog } from '../components/file_manager/FileSelectorDialo
 import type { FileItem } from '../types/api';
 import { MODAL_Z_INDEX } from "../utils/modal-config";
 import { generateVideoThumbnail, isVideoFile } from '../utils/videoThumbnail';
+import { generateImageThumbnail, isImageFile } from '../utils/imageThumbnail';
+import { uploadThumbnailBlob } from '../utils/fileUpload';
 import { PageContainer } from '../components/container';
 
 // 处理process.env问题
@@ -1643,6 +1645,14 @@ async function uploadFileWithThumbnail(file: File, onSuccess: (url: string, thum
       }
     }
 
+    // 图片缩略图客户端生成（服务端已移除 wasm 处理）
+    if (!thumbnailUrl && isImageFile(file)) {
+      try {
+        const blob = await generateImageThumbnail(file, 400, 0.8);
+        await uploadThumbnailBlob(blob, '/' + S3_FOLDER, (response.data as any).id);
+      } catch { /* 缩略图失败不影响主流程 */ }
+    }
+
     // 调用成功回调
     onSuccess(fileUrl, thumbnailUrl);
 
@@ -1687,6 +1697,12 @@ async function uploadImage(file: File, onSuccess: (url: string) => void, showAle
       imageUrl = response.data;
     }
     if (imageUrl) {
+      // 图片缩略图客户端生成并关联（失败不影响插入）
+      if (isImageFile(file)) {
+        generateImageThumbnail(file, 400, 0.8)
+          .then(blob => uploadThumbnailBlob(blob, '/' + S3_FOLDER, (response.data as any).id))
+          .catch(() => {});
+      }
       // 只用接口返回的url字段，不再拼接host
       onSuccess(imageUrl);
       // 上传成功后刷新文件管理（如有）
