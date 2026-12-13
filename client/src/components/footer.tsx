@@ -71,9 +71,10 @@ function Footer() {
                 <link rel="alternate" type="application/atom+xml" title={siteName} href="/sub/atom.xml" />
                 <link rel="alternate" type="application/json" title={siteName} href="/sub/rss.json" />
             </Helmet>
-            {/* 窄屏底部留白：避让右下悬浮音乐按钮(bottom-20)与返回顶部(bottom-5)，
-                滚到底时 RSS 标签/主题按钮不被遮挡；sm 以上恢复原间距 */}
-            <div className="flex flex-col mb-8 pb-16 sm:pb-0 px-4 space-y-2 sm:space-y-3 justify-center items-center t-primary ani-show">
+            {/* 窄屏底部留白：悬浮音乐按钮占距底 80~120px、返回顶部 20~60px，
+                pb-32(128)+mb-8(32)=160px > 120px，滚到底时 RSS 标签/主题按钮
+                整体位于悬浮按钮上方不被遮挡；sm 以上恢复原间距 */}
+            <div className="flex flex-col mb-8 pb-32 sm:pb-0 px-4 space-y-2 sm:space-y-3 justify-center items-center t-primary ani-show">
                 {footerHtml && <div dangerouslySetInnerHTML={{ __html: footerHtml }} />}
 
                 {/* 个人信息展示区域 */}

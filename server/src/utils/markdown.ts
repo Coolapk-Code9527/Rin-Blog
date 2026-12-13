@@ -48,6 +48,9 @@ export function markdownToPlainText(markdown: string, maxLength: number = 300): 
   text = text.replace(CACHED_REGEX.NUMBERED_LIST, '');
   text = text.replace(CACHED_REGEX.BLOCKQUOTE, '');
 
+  // GitHub alert 标记（> [!WARNING] 等）剥离，摘要里不露出原始标记
+  text = text.replace(/\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/gi, '');
+
   // 第六步：移除水平分割线
   text = text.replace(CACHED_REGEX.HORIZONTAL_RULE, '');
 

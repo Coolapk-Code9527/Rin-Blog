@@ -252,7 +252,8 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                         ? "dark:text-gray-300 text-gray-600 text-sm leading-normal group-hover:text-gray-700 dark:group-hover:text-gray-200 transition-colors duration-300 line-clamp-3 sm:line-clamp-4"
                         : "dark:text-gray-300 text-gray-600 text-sm leading-normal group-hover:text-gray-700 dark:group-hover:text-gray-200 transition-colors duration-300 line-clamp-4 sm:line-clamp-3 lg:line-clamp-3"
                     }>
-                        <SimplifiedMarkdown content={summary} />
+                        {/* 剥离 GitHub alert 原始标记（存量 summary/缓存可能带 [!WARNING]） */}
+                        <SimplifiedMarkdown content={summary.replace(/\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/gi, '')} />
                     </div>
                 </div>
                     

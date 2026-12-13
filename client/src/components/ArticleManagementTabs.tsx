@@ -154,14 +154,18 @@ export function ArticleManagementTabs({
   }, [listState, viewMode, sortType, onListStateChange, onViewModeChange, onSortTypeChange, hasPermission, t]);
 
   return (
-    <div className={`w-full ${className}`}>
+    // min-w-0/max-w-full 必不可少：父级 flex-col 子项默认 min-width:auto，
+    // 会被按钮总宽撑出屏幕，overflow-x-auto 永远触发不了（热度/倒序被裁且滑不出）
+    <div className={`relative w-full min-w-0 max-w-full ${className}`}>
       {/* 标签页容器 - 窄屏单行横向滚动（文字常显，不再只剩图标/折两行），sm 以上恢复网格 */}
       <div className={`
         ${glassClass}
         border border-neutral-200/60 dark:border-neutral-700/60
         rounded-xl p-2 sm:p-3
         flex sm:grid gap-1.5 sm:gap-2
+        w-full min-w-0 max-w-full
         overflow-x-auto sm:overflow-visible
+        overscroll-x-contain touch-pan-x scroll-px-2
         [scrollbar-width:none] [&::-webkit-scrollbar]:hidden
         shadow-enhanced
         ${tabs.length <= 6
@@ -228,6 +232,10 @@ export function ArticleManagementTabs({
           );
         })}
       </div>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-0 w-8 rounded-r-xl bg-gradient-to-l from-white/70 dark:from-neutral-900/70 to-transparent sm:hidden"
+      />
     </div>
   );
 }

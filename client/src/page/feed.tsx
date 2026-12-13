@@ -9,6 +9,7 @@ import Popup from "reactjs-popup";
 import {Link, useLocation} from "wouter";
 import {useGlobalDialog} from "../components/dialog";
 import {HashTag} from "../components/hashtag";
+import {AvatarWithFallback} from "../components/avatar";
 import {Waiting} from "../components/loading";
 import {Markdown} from "../components/markdown";
 import {ClientConfigContext} from "../state/config";
@@ -392,10 +393,10 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                 {/* 作者信息卡片 */}
                 <div className="flex flex-col sm:flex-row items-center gap-4 py-6 px-6 bg-gradient-to-r from-gray-50/80 to-blue-50/80 dark:from-gray-800/80 dark:to-blue-900/30 rounded-xl border border-gray-200/60 dark:border-gray-700/60">
                   <div className="relative flex-shrink-0">
-                    <img
-                      src={feed.user.avatar || "/avatar.png"}
+                    <AvatarWithFallback
+                      src={feed.user.avatar}
+                      name={feed.user.username}
                       className="w-20 h-20 rounded-full border-3 border-white dark:border-gray-800 shadow-lg hover:shadow-xl transition-all duration-300"
-                      alt={feed.user.username}
                     />
                     {profile?.permission && (
                       <div className="absolute -top-1 -right-1 bg-theme text-white rounded-full w-7 h-7 flex items-center justify-center shadow-lg">
@@ -1154,10 +1155,10 @@ function CommentItem({
             <div className="flex-shrink-0">
               {!isAnonymous && comment.user ? (
                 <div className="relative">
-                  <img
-                    className={`${depth === 0 ? 'w-8 h-8 sm:w-10 sm:h-10' : depth === 1 ? 'w-7 h-7 sm:w-9 sm:h-9' : 'w-6 h-6 sm:w-8 sm:h-8'} rounded-full object-cover ring-1 sm:ring-2 ring-gray-100 dark:ring-gray-700 transition-all duration-300 hover:scale-110 hover:ring-blue-300 dark:hover:ring-blue-600`}
-                    src={comment.user.avatar || "/avatar.png"}
-                    alt={comment.user.username}
+                  <AvatarWithFallback
+                    src={comment.user.avatar}
+                    name={comment.user.username}
+                    className={`${depth === 0 ? 'w-8 h-8 sm:w-10 sm:h-10' : depth === 1 ? 'w-7 h-7 sm:w-9 sm:h-9' : 'w-6 h-6 sm:w-8 sm:h-8'} rounded-full ring-1 sm:ring-2 ring-gray-100 dark:ring-gray-700 transition-all duration-300 hover:scale-110 hover:ring-blue-300 dark:hover:ring-blue-600`}
                   />
                   {comment.user.permission && (
                     <div className={`absolute -top-1 -right-1 bg-blue-500 text-white rounded-full ${depth === 0 ? 'w-4 h-4' : 'w-3 h-3'} flex items-center justify-center`}>

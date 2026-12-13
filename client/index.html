@@ -3,19 +3,74 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 首屏防白屏：JS/CSS 到达前先按已保存主题定背景色，深色模式不闪白。
+         与 src/utils/darkModeUtils.ts 的 initializeTheme 判定保持一致。 -->
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('theme');
+          var dark = mode === 'dark' ||
+            (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.setAttribute('data-color-mode', dark ? 'dark' : 'light');
+          document.documentElement.classList.add(dark ? 'dark' : 'light');
+        } catch (e) { /* localStorage 不可用时走默认浅色 */ }
+      })();
+    </script>
+    <style>
+      html { background: #ffffff; }
+      html[data-color-mode="dark"] { background: #0d1117; }
+      body { margin: 0; background: inherit; }
+      /* 内联骨架：React 挂载后 createRoot 会整体替换 #root 内容，无需手动移除 */
+      .boot-skeleton { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem; box-sizing: border-box; }
+      .boot-bar { height: 2.5rem; border-radius: .75rem; margin-bottom: 1.5rem; }
+      .boot-title { height: 2rem; width: 40%; border-radius: .5rem; margin-bottom: 1.25rem; }
+      .boot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+      .boot-card { height: 220px; border-radius: 1rem; }
+      .boot-bar, .boot-title, .boot-card {
+        background: rgba(127, 127, 140, .18);
+        animation: boot-pulse 1.4s ease-in-out infinite;
+      }
+      html[data-color-mode="dark"] .boot-bar,
+      html[data-color-mode="dark"] .boot-title,
+      html[data-color-mode="dark"] .boot-card { background: rgba(180, 190, 210, .14); }
+      @keyframes boot-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-bar, .boot-title, .boot-card { animation: none; }
+      }
+    </style>
+    <!-- 外部字体/图标 CSS 改非阻塞加载：CDN 慢或挂掉时不再整页白屏等它，
+         加载完自动生效（图标/字体短暂回退系统样式）。 -->
     <link
       href="https://cdn.jsdelivr.net/npm/remixicon@3.7.0/fonts/remixicon.css"
-      rel="stylesheet"
+      rel="stylesheet" media="print" onload="this.media='all'"
     />
     <link
-      rel="stylesheet"
+      rel="stylesheet" media="print" onload="this.media='all'"
       href="https://ik.imagekit.io/chinesefonts3/packages/syst/dist/SourceHanSerifCN/result.css"
     />
-    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&display=swap" rel="stylesheet">
-
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&display=swap"
+      rel="stylesheet" media="print" onload="this.media='all'" />
+    <noscript>
+      <link href="https://cdn.jsdelivr.net/npm/remixicon@3.7.0/fonts/remixicon.css" rel="stylesheet" />
+      <link rel="stylesheet" href="https://ik.imagekit.io/chinesefonts3/packages/syst/dist/SourceHanSerifCN/result.css" />
+      <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&display=swap" rel="stylesheet" />
+    </noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-skeleton" aria-busy="true" aria-label="Loading">
+        <div class="boot-bar"></div>
+        <div class="boot-title"></div>
+        <div class="boot-grid">
+          <div class="boot-card"></div>
+          <div class="boot-card"></div>
+          <div class="boot-card"></div>
+          <div class="boot-card"></div>
+          <div class="boot-card"></div>
+          <div class="boot-card"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

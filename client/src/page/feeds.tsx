@@ -11,7 +11,6 @@ import { useTranslation } from "react-i18next";
 import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect"
 import { useViewMode } from "../components/view_toggle"
 import { useContext } from "react"
-import { ExtendedConfigContext } from "../context/ConfigContext"
 import { ArticleListLayout } from "../components/layout"
 import { ArticleManagementTabs, type ListState, type SortType } from '../components/ArticleManagementTabs';
 import { ClientConfigContext } from "../state/config"
@@ -267,10 +266,8 @@ export function FeedsPage() {
 
     // 缓存失效已在useEnhancedCacheInvalidation中处理
 
-    // 获取配置加载状态
-    const extendedConfig = useContext(ExtendedConfigContext);
-    const initialLoading = extendedConfig?.initialLoading ?? false;
-    const configLoaded = extendedConfig?.configLoaded ?? false;
+    // 配置不再阻塞首屏：先用缓存/默认配置渲染壳与列表，配置到达后自动刷新
+    // （原先 Waiting+工具栏都等 configLoaded，配置请求慢时整页长时间只有转圈）
 
     // 视图模式状态管理
     const { viewMode, setViewMode } = useViewMode();
@@ -353,7 +350,7 @@ export function FeedsPage() {
 
             {/* 页面标题和工具栏区域 - 移到Waiting外面避免布局跳动 */}
             <div className={`${sidebarConfig.enabled ? 'max-w-7xl' : 'max-w-6xl'} mx-auto w-full px-4 sm:px-6 md:px-8 mb-0 transition-all duration-300`}>
-                    <div className="flex flex-col space-y-4 mb-0">
+                    <div className="flex flex-col space-y-4 mb-0 min-w-0">
                         {/* 标题行 */}
                         <div className="flex flex-row items-center gap-2 sm:gap-3 py-2">
                             <h1 className="text-2xl font-bold text-gray-800 dark:text-white relative group flex-shrink-0">
@@ -370,10 +367,9 @@ export function FeedsPage() {
                             </div>
                         </div>
 
-                        {/* 文章管理标签页 - 等待配置加载完成后显示，避免视图模式跳动 */}
-                        {configLoaded && (
-                            <>
-                                <div className="w-full">
+                        {/* 文章管理标签页 - 立即显示，不等配置请求 */}
+                        <>
+                                <div className="w-full min-w-0 max-w-full">
                                     <ArticleManagementTabs
                                         listState={listState as ListState}
                                         viewMode={viewMode}
@@ -390,8 +386,7 @@ export function FeedsPage() {
                                 <div className="w-full mb-2">
                                     <hr className="h-0.5 border-0 bg-gradient-to-r from-transparent via-theme/40 dark:via-theme/30 to-transparent" />
                                 </div>
-                            </>
-                        )}
+                        </>
 
                         <div className="flex justify-between items-center mt-0">
                             <div className="flex space-x-2">
@@ -410,8 +405,8 @@ export function FeedsPage() {
                 </div>
             )}
 
-            {/* 等待数据和配置加载完成，避免视图模式跳动 */}
-            <Waiting for={!loading && !initialLoading && configLoaded}>
+            {/* 只等文章数据；加载中由下方骨架屏占位，不再整屏转圈 */}
+            <Waiting for={true}>
                 {/* 主内容布局 - 文章列表与侧边栏 */}
                 <ArticleListLayout>
                     {/* 文章列表内容 */}
@@ -426,7 +421,7 @@ export function FeedsPage() {
                                 ))}
                             </div>
                         </>
-                    ) : (loading || initialLoading || !configLoaded || !feedsData) ? (
+                    ) : (loading || !feedsData) ? (
                         // 加载状态显示骨架屏
                         <div className={viewMode === 'list'
                             ? "flex flex-col gap-3 sm:gap-4 w-full"

@@ -1400,7 +1400,7 @@ export function FileManager({
           </div>
 
           {/* 搜索框 - 响应式宽度 */}
-          <div className="relative flex-1 min-w-[120px] sm:min-w-[200px] max-w-[180px] sm:max-w-md">
+          <div className="relative w-full sm:w-auto flex-1 min-w-0 sm:min-w-[200px] sm:max-w-md">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <i className={`transition-all duration-200 ${
                 search !== debouncedSearch
@@ -1603,6 +1603,16 @@ export function FileManager({
             />
           </div>
         </div>
+
+        {/* 筛选状态：显示筛选后结果数（区别于页头全量文件计数） */}
+        {(debouncedSearch.trim() || typeFilter) && (
+          <div className="mt-2 text-xs text-gray-500 dark:text-gray-400" aria-live="polite">
+            {t('files.filtered_count', {
+              count: totalItems,
+              defaultValue: `筛选结果：${totalItems} 项`,
+            })}
+          </div>
+        )}
       </div>
 
         {/* 文件列表主体 - 使用统一容器高度 */}
