@@ -36,6 +36,7 @@ export function setup() {
                 aot: false,
                 name: 'jwt',
                 secret: jwt_secret,
+                exp: '7d',
                 schema: t.Object({
                     id: t.Integer(),
                 })

@@ -1,10 +1,34 @@
 import { eq } from "drizzle-orm";
 import Elysia, { t } from "elysia";
 import type { DB } from "../_worker";
-import { users } from "../db/schema";
+import { info, users } from "../db/schema";
 import { setup } from "../setup";
 import { getDB } from "../utils/di";
 import { safeParseId } from "../utils/validation";
+import { sql } from "drizzle-orm";
+
+// OAuth 回跳白名单：只允许自有前端与本地开发，防 token/code 被带到任意站点
+const ALLOWED_REDIRECT_ORIGINS = new Set([
+    "https://blog.115694.xyz",
+    "https://gblog.115694.xyz",
+]);
+const DEFAULT_REDIRECT_ORIGIN = "https://blog.115694.xyz";
+export function allowedRedirectOrigin(raw?: string | null): string {
+    if (!raw) return DEFAULT_REDIRECT_ORIGIN;
+    try {
+        const url = new URL(raw);
+        const origin = `${url.protocol}//${url.host}`;
+        if (ALLOWED_REDIRECT_ORIGINS.has(origin)) return origin;
+        if ((url.hostname === "localhost" || url.hostname === "127.0.0.1") &&
+            (url.protocol === "http:" || url.protocol === "https:")) return origin;
+    } catch { /* 非法 URL 落到默认 */ }
+    return DEFAULT_REDIRECT_ORIGIN;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
 import { PublicCache } from "../utils/cache";
 
 export function UserService() {
@@ -14,17 +38,16 @@ export function UserService() {
         .group('/user', (group) =>
             group
                 .get("/github", ({ oauth2, headers: { referer }, cookie: { redirect_to } }) => {
-                    if (!referer) {
-                        return 'Referer not found'
-                    }
-                    const referer_url = new URL(referer)
-                    redirect_to.value = `${referer_url.protocol}//${referer_url.host}`
+                    redirect_to.set({
+                        value: allowedRedirectOrigin(referer),
+                        httpOnly: true,
+                        sameSite: 'lax',
+                        path: '/',
+                        maxAge: 600,
+                    })
                     return oauth2.redirect("GitHub", { scopes: ["read:user"] })
                 })
-                .get("/github/callback", async ({ jwt, oauth2, set, store, query, cookie: { token, redirect_to, state } }) => {
-
-                    console.log('state', state.value)
-                    console.log('p_state', query.state)
+                .get("/github/callback", async ({ oauth2, set, store, cookie: { redirect_to } }) => {
 
                     const gh_token = await oauth2.authorize("GitHub");
                     // request https://api.github.com/user for user info
@@ -47,6 +70,7 @@ export function UserService() {
                         avatar: user.avatar_url,
                         permission: 0
                     };
+                    let loginUid: number | null = null;
                     await db.query.users.findFirst({ where: eq(users.openid, profile.openid) })
                         .then(async (user) => {
                             if (user) {
@@ -57,11 +81,7 @@ export function UserService() {
                                 const cache = PublicCache();
                                 await cache.delete(`user_profile_${user.id}`, false);
 
-                                token.set({
-                                    value: await jwt.sign({ id: user.id }),
-                                    expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 7),
-                                    path: '/',
-                                })
+                                loginUid = user.id;
                             } else {
                                 // if no user exists, set permission to 1
                                 // store.anyUser is a global state to cache the existence of any user
@@ -80,16 +100,25 @@ export function UserService() {
                                     const cache = PublicCache();
                                     await cache.delete(`user_profile_${result[0].insertedId}`, false);
 
-                                    token.set({
-                                        value: await jwt.sign({ id: result[0].insertedId }),
-                                        expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 7),
-                                        path: '/',
-                                    })
+                                    loginUid = result[0].insertedId;
                                 }
                             }
                         });
-                    const redirect_host = redirect_to.value || ""
-                    const redirect_url = (`${redirect_host}/callback?token=${token.value}`);
+                    if (!loginUid) {
+                        set.status = 500;
+                        return 'Failed to login';
+                    }
+                    // 一次性短期 code 换 token：JWT 不再进 URL。
+                    // code 只存哈希到 D1 info，60 秒过期、换取后立即删除。
+                    const codeBytes = crypto.getRandomValues(new Uint8Array(32));
+                    const loginCode = [...codeBytes].map(b => b.toString(16).padStart(2, "0")).join("");
+                    await db.run(sql`CREATE TABLE IF NOT EXISTS info (key TEXT NOT NULL UNIQUE, value TEXT NOT NULL)`);
+                    const codeKey = `oauth_code:${await sha256Hex(loginCode)}`;
+                    const codeValue = JSON.stringify({ uid: loginUid, exp: Date.now() + 60_000 });
+                    await db.insert(info).values({ key: codeKey, value: codeValue })
+                        .onConflictDoUpdate({ target: info.key, set: { value: codeValue } });
+                    const redirect_host = allowedRedirectOrigin(redirect_to.value);
+                    const redirect_url = (`${redirect_host}/callback?code=${loginCode}`);
 
                     // 设置HTTP缓存控制头，确保用户操作立即生效
                     set.headers = {
@@ -106,6 +135,31 @@ export function UserService() {
                         // GitHub OAuth 回调新增 iss 参数（RFC 9207），不允许会拒绝登录
                         iss: t.Optional(t.String()),
                     })
+                })
+                .post('/exchange', async ({ jwt, set, body }) => {
+                    const code = (body as any)?.code;
+                    if (!code || typeof code !== 'string') {
+                        set.status = 400;
+                        return { error: 'Missing code' };
+                    }
+                    await db.run(sql`CREATE TABLE IF NOT EXISTS info (key TEXT NOT NULL UNIQUE, value TEXT NOT NULL)`);
+                    const codeKey = `oauth_code:${await sha256Hex(code)}`;
+                    const row = await db.query.info.findFirst({ where: eq(info.key, codeKey) });
+                    if (!row) {
+                        set.status = 401;
+                        return { error: 'Invalid or expired code' };
+                    }
+                    // 先删再验过期，保证一次性
+                    await db.delete(info).where(eq(info.key, codeKey));
+                    let parsed: any;
+                    try { parsed = JSON.parse(row.value); } catch { parsed = null; }
+                    if (!parsed?.uid || !parsed?.exp || parsed.exp < Date.now()) {
+                        set.status = 401;
+                        return { error: 'Invalid or expired code' };
+                    }
+                    return { token: await jwt.sign({ id: parsed.uid }) };
+                }, {
+                    body: t.Object({ code: t.String() })
                 })
                 .get('/profile', async ({ set, uid }) => {
                     if (!uid) {

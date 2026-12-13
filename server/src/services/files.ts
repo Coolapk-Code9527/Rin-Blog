@@ -724,9 +724,9 @@ export function FileService() {
                 })
 
                 // 删除文件
-                .delete('/:id', async ({ params, uid, set }) => {
-                    if (!uid) {
-                        set.status = 401;
+                .delete('/:id', async ({ params, admin, set }) => {
+                    if (!admin) {
+                        set.status = 403;
                         return { error: 'Unauthorized' };
                     }
                     const db = getDB();
@@ -737,12 +737,7 @@ export function FileService() {
                     try {
                         const fileId = Number(params.id);
                         // 获取文件信息
-                        const fileInfo = await db.select().from(files).where(
-                            and(
-                                eq(files.id, fileId),
-                                eq(files.userId, uid)
-                            )
-                        );
+                        const fileInfo = await db.select().from(files).where(eq(files.id, fileId));
                         if (fileInfo.length === 0) {
                             set.status = 404;
                             return { error: 'File not found' };
@@ -796,9 +791,9 @@ export function FileService() {
                 })
 
                 // 更新文件信息
-                .patch('/:id', async ({ params, body, uid, set }) => {
-                    if (!uid) {
-                        set.status = 401;
+                .patch('/:id', async ({ params, body, admin, set }) => {
+                    if (!admin) {
+                        set.status = 403;
                         return { error: 'Unauthorized' };
                     }
 
@@ -817,15 +812,7 @@ export function FileService() {
                     try {
                         const fileId = Number(params.id);
                         // 获取文件信息
-                        const fileInfo = await db
-                            .select()
-                            .from(files)
-                            .where(
-                                and(
-                                    eq(files.id, fileId),
-                                    eq(files.userId, uid)
-                                )
-                            );
+                        const fileInfo = await db.select().from(files).where(eq(files.id, fileId));
                         if (fileInfo.length === 0) {
                             set.status = 404;
                             return { error: 'File not found' };
@@ -1142,9 +1129,9 @@ export function FileService() {
                 })
 
                 // 新增批量删除接口
-                .delete('/batch', async ({ body, uid, set }) => {
-                    if (!uid) {
-                        set.status = 401;
+                .delete('/batch', async ({ body, admin, set }) => {
+                    if (!admin) {
+                        set.status = 403;
                         return { error: 'Unauthorized' };
                     }
                     const db = getDB();
@@ -1163,7 +1150,7 @@ export function FileService() {
                     let deleted = 0, skipped = 0, errors = [];
                     for (const fileId of ids) {
                         try {
-                            const fileInfo = await db.select().from(files).where(and(eq(files.id, fileId), eq(files.userId, uid), sql`not (${files.name} like 'thumb_%')`));
+                            const fileInfo = await db.select().from(files).where(and(eq(files.id, fileId), sql`not (${files.name} like 'thumb_%')`));
                             if (!fileInfo.length) { skipped++; continue; }
                             const file = fileInfo[0];
                             if (!isHash(file.hash)) { skipped++; continue; }

@@ -118,7 +118,7 @@ JWTOption<Name, Schema>) => {
                       jti: t.Optional(t.String()),
                       nbf: t.Optional(t.Union([t.String(), t.Number()])),
                       exp: t.Optional(t.Union([t.String(), t.Number()])),
-                      iat: t.Optional(t.String())
+                      iat: t.Optional(t.Union([t.String(), t.Number()]))
                   })
               ]),
               { dynamic }
@@ -150,7 +150,7 @@ JWTOption<Name, Schema>) => {
             }).setProtectedHeader({
                 alg,
                 crit
-            })
+            }).setIssuedAt()
 
             if (nbf) jwt = jwt.setNotBefore(nbf)
             if (exp) jwt = jwt.setExpirationTime(exp)

@@ -1,234 +1,201 @@
-import { PutObjectCommand } from "@aws-sdk/client-s3";
-import path from "node:path";
+import { eq, sql } from "drizzle-orm";
 import Container, { Service } from "typedi";
 import type { DB } from "../_worker";
+import { info } from "../db/schema";
 import type { Env } from "../db/db";
 import { getDB, getEnv } from "./di";
-import { createS3Client } from "./s3";
-// 移除复杂的内存管理器导入
 
-// Cache Utils for storing data in memory and persisting to S3
-// DO NOT USE THIS TO STORE SENSITIVE DATA
-
+/**
+ * 缓存与站点配置（P0 私有化后）：
+ * - server.config / client.config：持久化到 D1 `info` 表（key=config:server / config:client，
+ *   value 为整份 JSON）。不再写公开 R2，也不再无鉴权 fetch 公开 JSON。
+ *   旧的 cache/*.config.json 公开对象需在部署时删除并轮换其中暴露的值。
+ * - cache（公共缓存）：纯 isolate 内存 + 每条 TTL，可丢弃、不持久化。
+ *   跨 isolate 不共享，失效只影响当前 isolate；条目最长存活 ENTRY_TTL 后自动过期，
+ *   避免旧实现整份 JSON 覆盖、删除复活、无限陈旧的问题。
+ */
 @Service()
 export class CacheImpl {
     cache: Map<string, any> = new Map<string, any>();
+    private expiresAt: Map<string, number> = new Map();
     db: DB;
     env: Env;
-    cacheUrl: string;
     type: string;
     loaded: boolean = false;
-    lastLoadTime: number = 0; // 添加最后加载时间
-    s3 = createS3Client();
-    // 简化：移除复杂的批量保存机制
+    lastLoadTime: number = 0;
 
-    // 缓存TTL：5分钟，确保不同isolate能获取最新数据
-    private static readonly CACHE_TTL = 5 * 60 * 1000;
+    private static readonly ENTRY_TTL = 5 * 60 * 1000; // 公共缓存条目存活
+    private static readonly CONFIG_RELOAD_TTL = 30 * 1000; // 配置跨 isolate 刷新
+    private static readonly MAX_ENTRIES = 500;
 
     constructor(type: string = "cache") {
         this.type = type;
         this.db = getDB();
         this.env = getEnv();
-        this.cache = new Map<string, any>();
-        const slash = this.env.S3_ACCESS_HOST.endsWith('/') ? '' : '/';
-        this.cacheUrl = this.env.S3_ACCESS_HOST + slash + path.join(this.env.S3_CACHE_FOLDER || 'cache', `${type}.json`);
+    }
+
+    private get persistent() {
+        return this.type === "server.config" || this.type === "client.config";
+    }
+
+    private get infoKey() {
+        return `config:${this.type === "server.config" ? "server" : "client"}`;
+    }
+
+    private async ensureInfoTable() {
+        await this.db.run(sql`CREATE TABLE IF NOT EXISTS info (key TEXT NOT NULL UNIQUE, value TEXT NOT NULL)`);
     }
 
     async load() {
-        try {
-            const response = await fetch(new Request(this.cacheUrl))
-            const data = await response.json<any>()
-            for (let key in data) {
-                const value = data[key];
-                // 数据安全修复：检查并处理截断的数据
-                if (value && typeof value === 'object' && value._truncated) {
-                    // 对于截断的数据，记录警告但仍然加载截断版本
-                    console.warn(`Cache key "${key}" was truncated (original: ${value._originalLength} chars, loaded: truncated version)`);
-                    // 可以选择加载截断版本或跳过，这里选择加载截断版本以保持功能
-                    this.cache.set(key, value._data);
-                } else {
-                    this.cache.set(key, value);
-                }
-            }
-            if (!this.cache.has('S3_ACCESS_HOST') && this.env.S3_ACCESS_HOST) {
-                this.cache.set('S3_ACCESS_HOST', this.env.S3_ACCESS_HOST);
-            }
+        if (!this.persistent) {
             this.loaded = true;
-            this.lastLoadTime = Date.now(); // 记录加载时间
+            this.lastLoadTime = Date.now();
+            return;
+        }
+        try {
+            await this.ensureInfoTable();
+            const row = await this.db.query.info.findFirst({ where: eq(info.key, this.infoKey) });
+            const data = row ? JSON.parse(row.value) : {};
+            this.cache = new Map(Object.entries(data && typeof data === "object" ? data : {}));
+            if (this.env.S3_ACCESS_HOST) this.cache.set("S3_ACCESS_HOST", this.env.S3_ACCESS_HOST);
+            this.loaded = true;
+            this.lastLoadTime = Date.now();
         } catch (e: any) {
-            if (this.env.S3_ACCESS_HOST) {
-                this.cache.set('S3_ACCESS_HOST', this.env.S3_ACCESS_HOST);
-            }
-            console.error('Cache load failed');
-            console.error(e.message);
+            console.error("Config load failed:", e?.message);
+            if (this.env.S3_ACCESS_HOST) this.cache.set("S3_ACCESS_HOST", this.env.S3_ACCESS_HOST);
+            this.loaded = true;
+            this.lastLoadTime = Date.now();
         }
     }
-    async all() {
-        if (!this.loaded) {
+
+    private async ensureLoaded() {
+        const now = Date.now();
+        if (!this.loaded || (this.persistent && now - this.lastLoadTime > CacheImpl.CONFIG_RELOAD_TTL)) {
             await this.load();
         }
-        if (!this.cache.has('S3_ACCESS_HOST') && this.env.S3_ACCESS_HOST) {
-            this.cache.set('S3_ACCESS_HOST', this.env.S3_ACCESS_HOST);
+    }
+
+    private pruneExpired() {
+        if (this.persistent) return;
+        const now = Date.now();
+        for (const [key, exp] of this.expiresAt) {
+            if (exp <= now) {
+                this.expiresAt.delete(key);
+                this.cache.delete(key);
+            }
         }
+    }
+
+    async all() {
+        await this.ensureLoaded();
+        this.pruneExpired();
         return this.cache;
     }
+
     async get(key: string) {
-        const now = Date.now();
-        // 检查是否需要重新加载：未加载过 或 超过TTL时间
-        if (!this.loaded || (now - this.lastLoadTime) > CacheImpl.CACHE_TTL) {
-            await this.load();
-        }
+        await this.ensureLoaded();
+        this.pruneExpired();
         return this.cache.get(key);
     }
+
     async getByPrefix(prefix: string): Promise<any[]> {
-        const now = Date.now();
-        if (!this.loaded || (now - this.lastLoadTime) > CacheImpl.CACHE_TTL) {
-            await this.load();
-        }
-        // 深度优化：预估结果大小，减少数组扩容
+        await this.ensureLoaded();
+        this.pruneExpired();
         const result: any[] = [];
-        for (const [key, value] of this.cache) {
-            if (key.startsWith(prefix)) {
-                result.push(value);
-            }
-        }
+        for (const [key, value] of this.cache) if (key.startsWith(prefix)) result.push(value);
         return result;
     }
+
     async getBySuffix(suffix: string): Promise<any[]> {
-        const now = Date.now();
-        if (!this.loaded || (now - this.lastLoadTime) > CacheImpl.CACHE_TTL) {
-            await this.load();
-        }
-        // 深度优化：直接使用Map的entries迭代器，避免创建keys数组
+        await this.ensureLoaded();
+        this.pruneExpired();
         const result: any[] = [];
-        for (const [key, value] of this.cache) {
-            if (key.endsWith(suffix)) {
-                result.push(value);
-            }
-        }
+        for (const [key, value] of this.cache) if (key.endsWith(suffix)) result.push(value);
         return result;
     }
+
     async getOrSet<T>(key: string, value: () => Promise<T>) {
-        const cached = await this.get(key)
-        if (cached !== undefined) {
-            return cached as T;
-        }
+        const cached = await this.get(key);
+        if (cached !== undefined) return cached as T;
         const newValue = await value();
         await this.set(key, newValue);
         return newValue;
     }
 
     async getOrDefault<T>(key: string, defaultValue: T) {
-        // 修复：真正的getOrDefault，不应该自动保存默认值
         const cached = await this.get(key);
-        return cached !== undefined ? cached as T : defaultValue;
+        return cached !== undefined ? (cached as T) : defaultValue;
     }
 
-
     async set(key: string, value: any, save: boolean = true) {
-        if (!this.loaded)
-            await this.load();
+        await this.ensureLoaded();
         this.cache.set(key, value);
-        if (save) {
-            // 简化：直接保存，移除延迟机制
-            await this.save();
+        if (!this.persistent) {
+            this.expiresAt.set(key, Date.now() + CacheImpl.ENTRY_TTL);
+            while (this.cache.size > CacheImpl.MAX_ENTRIES) {
+                const oldest = this.cache.keys().next().value as string;
+                this.cache.delete(oldest);
+                this.expiresAt.delete(oldest);
+            }
         }
+        if (save) await this.save();
     }
 
     async delete(key: string, save: boolean = true) {
-        if (!this.loaded)
-            await this.load();
+        await this.ensureLoaded();
         this.cache.delete(key);
-        if (save) {
-            // 简化：直接保存，移除延迟机制
-            await this.save();
-        }
+        this.expiresAt.delete(key);
+        if (save) await this.save();
     }
 
     async deletePrefix(prefix: string) {
-        // 深度优化：收集要删除的键，避免在遍历时修改Map
-        const keysToDelete: string[] = [];
-        for (const key of this.cache.keys()) {
+        await this.ensureLoaded();
+        let changed = false;
+        for (const key of [...this.cache.keys()]) {
             if (key.startsWith(prefix)) {
-                keysToDelete.push(key);
+                this.cache.delete(key);
+                this.expiresAt.delete(key);
+                changed = true;
             }
         }
-
-        // 批量删除，减少函数调用开销
-        for (const key of keysToDelete) {
-            this.cache.delete(key);
-        }
-
-        if (keysToDelete.length > 0) {
-            // 简化：直接保存
-            await this.save();
-        }
+        if (changed) await this.save();
     }
+
     async deleteSuffix(suffix: string) {
-        // 深度优化：收集要删除的键，避免在遍历时修改Map
-        const keysToDelete: string[] = [];
-        for (const key of this.cache.keys()) {
+        await this.ensureLoaded();
+        let changed = false;
+        for (const key of [...this.cache.keys()]) {
             if (key.endsWith(suffix)) {
-                keysToDelete.push(key);
+                this.cache.delete(key);
+                this.expiresAt.delete(key);
+                changed = true;
             }
         }
-
-        // 批量删除，减少函数调用开销
-        for (const key of keysToDelete) {
-            this.cache.delete(key);
-        }
-
-        if (keysToDelete.length > 0) {
-            // 简化：直接保存
-            await this.save();
-        }
+        if (changed) await this.save();
     }
+
     async clear() {
+        await this.ensureLoaded();
         this.cache.clear();
+        this.expiresAt.clear();
+        if (this.persistent && this.env.S3_ACCESS_HOST) {
+            this.cache.set("S3_ACCESS_HOST", this.env.S3_ACCESS_HOST);
+        }
         await this.save();
     }
 
-    // 移除复杂的延迟保存机制
-
     async save() {
-        const cacheKey = path.join(this.env.S3_CACHE_FOLDER, `${this.type}.json`);
-
-        // 简化的序列化逻辑
-        let serializedData: string;
-        try {
-            // 直接序列化，移除复杂的分块和对象池逻辑
-            serializedData = JSON.stringify(Object.fromEntries(this.cache));
-        } catch (error) {
-            console.error('Cache serialization failed:', error);
-            return; // 序列化失败时不进行保存
-        }
-
-        // 简化：直接同步保存
-        try {
-            await this.syncUpload(cacheKey, serializedData);
-        } catch (error: any) {
-            console.error('Cache save failed:', error.message);
-            throw error;
-        }
+        if (!this.persistent) return; // 公共缓存不持久化
+        await this.ensureInfoTable();
+        const data = Object.fromEntries(this.cache);
+        delete data["S3_ACCESS_HOST"]; // 注入值不落库
+        const value = JSON.stringify(data);
+        await this.db
+            .insert(info)
+            .values({ key: this.infoKey, value })
+            .onConflictDoUpdate({ target: info.key, set: { value } });
+        this.lastLoadTime = Date.now();
     }
-
-    // 同步上传方法，确保配置真正保存
-    private async syncUpload(cacheKey: string, data: string): Promise<void> {
-        try {
-            await this.s3.send(new PutObjectCommand({
-                Bucket: this.env.S3_BUCKET,
-                Key: cacheKey,
-                Body: data
-            }));
-        } catch (e: any) {
-            if (e.code !== 'NoSuchBucket') {
-                console.error('Cache save failed:', e.message);
-                throw e; // 重新抛出错误，让调用者知道保存失败
-            }
-        }
-    }
-
-    // 移除复杂的异步上传方法
 }
 
 export const PublicCache = () => Container.get<CacheImpl>("cache");
