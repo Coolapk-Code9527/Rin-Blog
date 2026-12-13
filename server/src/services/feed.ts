@@ -126,6 +126,7 @@ import {feeds, visits, files, feedFiles} from "../db/schema";
 import {setup} from "../setup";
 import {ClientConfig, PublicCache, HttpCacheControl} from "../utils/cache";
 import { SERVER_CACHE_CONFIG } from "../utils/cacheConstants";
+import { encodeFeedCursor, parseFeedCursor } from "../utils/feed-cursor";
 import {getDB} from "../utils/di";
 import {extractImage} from "../utils/image";
 import {markdownToPlainText} from "../utils/markdown";
@@ -157,14 +158,6 @@ function feedListOrderBy(sort: FeedListSort) {
     }
 }
 
-// 游标格式 v2："top|createdAt毫秒|id"，与默认排序键 (top desc, createdAt desc, id desc) 一一对应，
-// 避免置顶文章时间较旧时被旧游标（仅时间|id）的条件跳过/重复。
-// 旧格式 "createdAt毫秒|id" 仍可解析：按 top=0 段处理（与旧行为一致，不产生重复），
-// 客户端拿到新游标后即进入 v2；oldest/popular 不接受旧游标/popular 游标，见列表接口。
-function encodeFeedCursor(item: { top?: number | null; createdAt: Date | string; id: number } | undefined | null): string | null {
-    if (!item) return null;
-    return `${item.top ?? 0}|${new Date(item.createdAt).getTime()}|${item.id}`;
-}
 
 export function FeedService() {
     return new Elysia({ aot: false })
@@ -219,32 +212,18 @@ export function FeedService() {
                             set.status = 400;
                             return 'Cursor pagination is not supported for popular sort, use page pagination';
                         }
-                        const cursorParts = cursor.split('|');
-                        const isLegacyCursor = cursorParts.length === 2;
-                        if (!isLegacyCursor && cursorParts.length !== 3) {
+                        const parsedCursor = parseFeedCursor(cursor);
+                        if (!parsedCursor) {
                             set.status = 400;
                             return 'Invalid cursor format';
                         }
-                        if (isLegacyCursor && effectiveSort === 'oldest') {
+                        if (parsedCursor.legacy && effectiveSort === 'oldest') {
                             set.status = 400;
                             return 'Legacy cursor is not supported for oldest sort, restart from the first page';
                         }
-
-                        // v2: top|timestamp|id；旧格式: timestamp|id（按 top=0 段兼容）
-                        const topParseResult = isLegacyCursor
-                            ? { success: true, value: 0 }
-                            : safeParseInt(cursorParts[0], { allowNegative: true, allowZero: true, min: -2147483648, max: 2147483647 });
-                        const timestampParseResult = safeParseInt(cursorParts[isLegacyCursor ? 0 : 1], { allowNegative: false, min: 0 });
-                        const idParseResult = safeParseId(cursorParts[isLegacyCursor ? 1 : 2]);
-
-                        if (!topParseResult.success || !timestampParseResult.success || !idParseResult.success) {
-                            set.status = 400;
-                            return 'Invalid cursor format';
-                        }
-
-                        const cursorTop = topParseResult.value!;
-                        const cursorDate = new Date(timestampParseResult.value!);
-                        const cursorId = idParseResult.value!;
+                        const cursorTop = parsedCursor.top;
+                        const cursorDate = new Date(parsedCursor.timestamp);
+                        const cursorId = parsedCursor.id;
 
                         // keyset 条件必须与排序键完全同序，否则置顶/同时间文章会被跳过或重复
                         const cursorCondition = effectiveSort === 'time'

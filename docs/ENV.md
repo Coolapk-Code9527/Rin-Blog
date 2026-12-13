@@ -1,4 +1,10 @@
-# 环境变量列表
+# 环境变量列表（现行）
+
+> 前端只注入白名单：`API_URL`、`NAME`、`DESCRIPTION`、`AVATAR`、`PAGE_SIZE`、`REACT_APP_DEBUG_PERFORMANCE`、`REACT_APP_DEBUG_TRUNCATION`（见 `client/vite.config.ts`），其余变量不会进前端包。
+> 站点运行时配置存 D1 `info` 表，不用环境变量；`S3_CACHE_FOLDER` 已无实际用途（缓存改内存 TTL），保留仅为兼容旧配置。
+> 后端密钥（`JWT_SECRET`、`RIN_GITHUB_CLIENT_ID/SECRET`、`S3_ACCESS_KEY_ID/SECRET`）只放 Worker secrets / 本地 `.dev.vars`，不提交。
+
+---
 
 ## 前端环境变量列表
 

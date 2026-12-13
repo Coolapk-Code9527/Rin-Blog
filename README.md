@@ -1,3 +1,11 @@
+# Rin-Blog（个人维护版）
+
+> 本仓库是 openRin/Rin 的个人维护分支，按**单管理员个人博客**收敛：管理员写作/文件管理/配置，访客阅读、评论、申请友链。
+> 架构：Cloudflare Pages（前端）+ Workers（后端 API）+ D1（数据与站点配置）+ R2（文件）。
+> 现行文档：[本地开发](./LOCAL_DEV.md) · [部署](./docs/DEPLOY.md) · [环境变量](./docs/ENV.md) · [文档索引](./docs/README.md)
+> 下方为上游原 README，功能描述大体适用，部署细节以上面三份为准。
+
+---
 # Rin
 
 English | [简体中文](./README_zh_CN.md)

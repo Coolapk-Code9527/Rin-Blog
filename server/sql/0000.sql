@@ -1,7 +1,9 @@
 CREATE TABLE IF NOT EXISTS `comments` (
 	`id` integer PRIMARY KEY NOT NULL,
 	`feed_id` integer NOT NULL,
-	`user_id` integer NOT NULL,
+	`user_id` integer,
+	`nickname` text,
+	`parent_id` integer,
 	`content` text NOT NULL,
 	`created_at` integer DEFAULT (unixepoch()) NOT NULL,
 	`updated_at` integer DEFAULT (unixepoch()) NOT NULL,
@@ -26,6 +28,7 @@ CREATE TABLE IF NOT EXISTS `feeds` (
     `summary` text DEFAULT '' NOT NULL,
 	`listed` integer DEFAULT 1 NOT NULL,
 	`draft` integer DEFAULT 1 NOT NULL,
+	`top` integer DEFAULT 0 NOT NULL,
 	`uid` integer NOT NULL,
 	`created_at` integer DEFAULT (unixepoch()) NOT NULL,
 	`updated_at` integer DEFAULT (unixepoch()) NOT NULL,
@@ -62,4 +65,10 @@ CREATE TABLE IF NOT EXISTS `users` (
 	`permission` integer DEFAULT 0,
 	`created_at` integer DEFAULT (unixepoch()) NOT NULL,
 	`updated_at` integer DEFAULT (unixepoch()) NOT NULL
+);
+
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `info` (
+	`key` text NOT NULL UNIQUE,
+	`value` text NOT NULL
 );

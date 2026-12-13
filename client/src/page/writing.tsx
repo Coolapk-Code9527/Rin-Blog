@@ -1,3 +1,4 @@
+import { parseTags, normalizeTagString, formatTags } from '../utils/tags';
 import i18n from 'i18next';
 import _ from 'lodash';
 import {editor} from 'monaco-editor';
@@ -532,33 +533,6 @@ function ArticleInfoEditor({ title, setTitle }: {
   );
 }
 
-// 标签统一格式：逗号分隔（如 "技术, 生活"）。
-// 兼容旧格式输入/缓存："#技术 #生活"、"#技术,#生活"、"#技术#生活"，剥离 # 后拆分；
-// 无 # 的多词标签（如 "hello world, 技术"）按逗号拆分，内部空格保留，不会被合并成一个标签。
-function parseTags(raw: string): string[] {
-  if (!raw) return [];
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const segment of raw.split(/[,，、]/)) {
-    const parts = segment.includes('#') ? segment.split('#') : [segment];
-    for (const part of parts) {
-      const tag = part.trim().replace(/^#+/, '').trim();
-      if (tag && !seen.has(tag)) {
-        seen.add(tag);
-        result.push(tag);
-      }
-    }
-  }
-  return result;
-}
-
-function normalizeTagString(raw: string): string {
-  return parseTags(raw).join(', ');
-}
-
-function formatTags(tags: string[]): string {
-  return parseTags(tags.join(', ')).join(', ');
-}
 
 // 错误对象转可渲染字符串，避免把 Error/对象直接渲染或传给弹窗
 function errorToMessage(error: unknown): string {

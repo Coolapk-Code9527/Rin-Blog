@@ -1,4 +1,26 @@
-# 部署
+# 部署（现行方式）
+
+> 现行生产拓扑：前端 Cloudflare Pages（推 `dev` 分支自动部署，推 dev 即生产发布），
+> 后端 Worker `rin-server` 用 Wrangler 手动部署，D1 存数据与站点配置，R2 存文件。
+
+```bash
+# 后端（保留生产变量/密钥）
+wrangler deploy --keep-vars
+# 前端：推送 dev 分支，Pages 自动构建部署
+git push origin dev
+# 数据库迁移（幂等，可重跑；生产执行前先备份/确认）
+bun scripts/dev-migrator.ts   # 本地
+# 生产迁移走 migrator 的 remote 路径，执行前确认 DB_NAME 与目标库
+```
+
+注意：
+- 前后端涉及登录/接口契约的改动必须同批上线。
+- 站点配置在 D1 `info` 表，不在 R2；不要再往公开桶写 config/cache JSON。
+- 密钥只放 Worker secrets，不进仓库、不进前端包（前端 env 白名单见 ENV.md）。
+
+---
+
+## 历史部署文档（上游）
 
 项目目前处于开发阶段，文档可能未及时更新或存在描述不清，如遇部署失败请提 [Issue](https://github.com/openRin/Rin/issues/new?assignees=&labels=help+wanted&projects=&template=need-help.md&title=%5BHelp%5D+%E9%97%AE%E9%A2%98%E6%8F%8F%E8%BF%B0)
 
