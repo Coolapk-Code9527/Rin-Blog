@@ -10,8 +10,8 @@
   "scripts": {
     "dev": "concurrently \"bun run dev:server\" \"bun run dev:client\"",
     "dev:client": "cd client && bunx --bun vite",
-    "dev:server": "cd server && bun run dev:remote",
-    "dev:cron": "bun wrangler dev --port 11498 --test-scheduled",
+    "dev:server": "wrangler dev --port 11498 --local",
+    "dev:cron": "wrangler dev --port 11498 --local --test-scheduled",
     "check": "turbo check",
     "build": "turbo build",
     "cf:deploy": "npm run _prepareDeploy && wrangler deploy",
@@ -34,7 +34,10 @@
     "clean": "rm -rf dist node_modules client/node_modules server/node_modules",
     "format:check": "turbo format:check",
     "format:write": "turbo format:write",
-    "test": "bun test tests/"
+    "test": "bun test tests/",
+    "db:seed:local": "bun scripts/seed-local.ts",
+    "db:migrate:only": "bun scripts/migrate.ts",
+    "db:verify-schema": "bun scripts/verify-schema.ts"
   },
   "devDependencies": {
     "@eslint/compat": "^1.2.9",

@@ -615,7 +615,7 @@ function CommentInput({
       content,
       isAnonymous,
       nickname: isAnonymous ? nickname : undefined,
-      email: isAnonymous && email.trim() ? email : undefined,
+      email: undefined, // 邮箱不再收集/落库
       parentId: parentId ? parentId.toString() : undefined
     }, {
       onSuccess: () => {
@@ -714,36 +714,6 @@ function CommentInput({
             </div>
           </div>
           
-          <div className="w-full sm:w-[48%]">
-            <label htmlFor="email" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t("comment.email_label")}</label>
-            <div className="relative">
-              <div className="absolute inset-y-0 start-0 flex items-center ps-3 pointer-events-none">
-                <i className="ri-mail-line text-gray-400"></i>
-              </div>
-              <input
-                id="email"
-                type="email"
-                className={`${glassClass} border border-gray-200 dark:border-gray-600 text-gray-900 dark:text-gray-100 text-sm rounded-lg block w-full ps-10 p-2.5 focus:ring-theme focus:border-theme focus:outline-none`}
-                placeholder={t("comment.email_placeholder")}
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  // 当用户输入时进行验证
-                  if (e.target.value && !validateEmail(e.target.value)) {
-                    setEmailError(t("comment.invalid_email"));
-                  } else {
-                    setEmailError("");
-                  }
-                }}
-              />
-            </div>
-            {emailError && (
-              <p className="mt-1 text-xs text-red-500 flex items-center">
-                <i className="ri-error-warning-line mr-1"></i>
-                {emailError}
-              </p>
-            )}
-          </div>
         </div>
       )}
       

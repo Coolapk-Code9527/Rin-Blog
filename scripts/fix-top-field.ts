@@ -6,12 +6,13 @@ import { $ } from "bun"
 type Typ = 'local' | 'remote'
 
 async function query(typ: Typ, db: string, sql: string): Promise<any[]> {
-    const result = await $`bunx wrangler d1 execute ${db} --${typ} --json --command ${sql}`.quiet().json()
+    const out = await $`wrangler d1 execute ${db} --${typ} --json --command ${sql}`.quiet().text()
+    const result = JSON.parse(out.slice(out.indexOf('[')))
     return result[0]?.results ?? []
 }
 
 async function exec(typ: Typ, db: string, sql: string) {
-    await $`bunx wrangler d1 execute ${db} --${typ} --json --command ${sql}`.quiet()
+    await $`wrangler d1 execute ${db} --${typ} --json --command ${sql}`.quiet()
 }
 
 async function tableExists(typ: Typ, db: string, table: string): Promise<boolean> {

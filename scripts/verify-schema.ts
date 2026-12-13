@@ -1,0 +1,61 @@
+// 结构只读比对：pragma dump 实际表/列，与期望清单比对，报告缺失/多余。不写任何数据。
+// 用法：
+//   bun scripts/verify-schema.ts            # 本地
+//   bun scripts/verify-schema.ts --remote --db rin   # 生产只读（SELECT/pragma，不修改）
+import { $ } from "bun";
+
+const args = process.argv.slice(2);
+const remote = args.includes("--remote");
+const dbIdx = args.indexOf("--db");
+const DB_NAME = dbIdx >= 0 ? args[dbIdx + 1] : "rin";
+const typ = remote ? "remote" : "local";
+
+// 期望结构：与 server/src/db/schema.ts + server/sql 链保持同步，改 schema 时同步更新此处
+const EXPECTED: Record<string, string[]> = {
+  users: ["id", "username", "openid", "avatar", "permission", "created_at", "updated_at"],
+  feeds: ["id", "alias", "title", "content", "summary", "listed", "draft", "top", "uid", "created_at", "updated_at"],
+  comments: ["id", "feed_id", "user_id", "nickname", "parent_id", "content", "created_at", "updated_at"],
+  hashtags: ["id", "name", "description", "created_at", "updated_at"],
+  feed_hashtags: ["feed_id", "hashtag_id", "created_at", "updated_at"],
+  friends: ["id", "name", "desc", "avatar", "url", "uid", "accepted", "health", "created_at", "updated_at"],
+  info: ["key", "value"],
+};
+
+async function query(sql: string): Promise<any[]> {
+  const out = await $`wrangler d1 execute ${DB_NAME} --${typ} --json --command ${sql}`.quiet().text();
+  const result = JSON.parse(out.slice(out.indexOf('[')));
+  return result[0]?.results ?? [];
+}
+
+let problems = 0;
+const tables = (await query(`SELECT name, sql FROM sqlite_master WHERE type='table'`)) as any[];
+const tableNames = new Set(tables.map((t) => t.name));
+for (const [table, cols] of Object.entries(EXPECTED)) {
+  if (!tableNames.has(table)) {
+    console.log(`MISSING TABLE ${table}`);
+    problems++;
+    continue;
+  }
+  const actual = new Set(
+    (await query(`SELECT name FROM pragma_table_info('${table}')`)).map((r: any) => r.name),
+  );
+  for (const c of cols) {
+    if (!actual.has(c)) {
+      console.log(`MISSING COLUMN ${table}.${c}`);
+      problems++;
+    }
+  }
+  for (const c of actual) {
+    if (!cols.includes(c)) console.log(`EXTRA COLUMN ${table}.${c} (仅报告，不处理)`);
+  }
+}
+// info 表必须有 UNIQUE(key)，否则 ON CONFLICT 迁移与配置保存会挂
+const infoSql = tables.find((t) => t.name === "info")?.sql ?? "";
+if (infoSql && !/UNIQUE/i.test(infoSql)) {
+  console.log("WARNING info 表无 UNIQUE 约束，migration_version/config 的 ON CONFLICT 会失败");
+  problems++;
+}
+const version = await query(`SELECT value FROM info WHERE key='migration_version'`).catch(() => []);
+console.log(`migration_version = ${version[0]?.value ?? "(无)"}`);
+console.log(problems === 0 ? "Schema OK" : `Schema problems: ${problems}`);
+process.exit(problems === 0 ? 0 : 1);

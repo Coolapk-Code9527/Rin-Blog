@@ -29,7 +29,7 @@ for (const file of sqlFiles) {
     const filePath = path.join(SQL_DIR, file);
     // Run the migration
     try {
-        execSync(`bunx wrangler d1 execute ${DB_NAME} --local --file "${filePath}"`, { stdio: 'inherit' });
+        execSync(`wrangler d1 execute ${DB_NAME} --local --file "${filePath}"`, { stdio: 'inherit' });
         console.log(`Executed ${file}`);
     } catch (error) {
         console.error(`Failed to execute ${file}: ${error}`);

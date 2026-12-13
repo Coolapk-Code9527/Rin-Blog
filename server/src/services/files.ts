@@ -1171,6 +1171,10 @@ export function FileService() {
                         set.status = 400;
                         return { error: 'No files to delete' };
                     }
+                    if (ids.length > 100) {
+                        set.status = 400;
+                        return { error: 'Too many files: max 100 per batch' }; // CPU/子请求防护
+                    }
                     let deleted = 0, skipped = 0, errors = [];
                     for (const fileId of ids) {
                         try {
@@ -1178,7 +1182,7 @@ export function FileService() {
                             if (!fileInfo.length) { skipped++; continue; }
                             const file = fileInfo[0];
                             if (!isHash(file.hash)) { skipped++; continue; }
-                            const r2Key = file.path.replace(/^ /, '');
+                            const r2Key = file.path.replace(/^\//, '');
                             try {
                                 await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: r2Key }));
                                 // 统一删除缩略图（thumb_ + thumbnailHash）

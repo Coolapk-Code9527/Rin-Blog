@@ -37,7 +37,7 @@ export function TagService() {
                                 with: {
                                     feed: {
                                         columns: {
-                                            id: true, title: true, summary: true, content: true, createdAt: true, updatedAt: true,
+                                            id: true, title: true, summary: true, createdAt: true, updatedAt: true, // 不拉全文 content，CPU防护
                                             draft: false,
                                             listed: false
                                         },
@@ -68,7 +68,7 @@ export function TagService() {
                             ...tag.feed,
                             hashtags: tag.feed.hashtags.map((tag: any) => tag.hashtag)
                         }
-                    }).filter((feed: any) => feed !== null);
+                    }).filter((feed: any) => feed !== null).slice(0, 100); // CPU防护：标签页最多返回100篇
                     if (!tag) {
                         set.status = 404;
                         return 'Not found';

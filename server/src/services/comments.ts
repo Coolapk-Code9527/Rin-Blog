@@ -204,8 +204,9 @@ export function CommentService() {
                                 return 'Nickname is required for anonymous comments';
                             }
                             
-                            // 将昵称和邮箱组合，使用 | 作为分隔符
-                            const nicknameWithEmail = email ? `${nickname}|${email}` : nickname;
+                            // 邮箱不再落库（服务端从不使用，历史 nickname|email 读取时剥离）；
+                            // 昵称中的 | 一并去掉，防止伪造分隔符
+                            const nicknameWithEmail = nickname.split('|')[0].trim() || nickname;
                             
                             // 尝试添加评论，使用系统用户ID作为匿名评论的用户ID
                             try {

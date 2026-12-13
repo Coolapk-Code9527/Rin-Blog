@@ -1,0 +1,23 @@
+# 本地开发环境变量模板：复制为 .dev.vars（已被 .gitignore 忽略，不要提交真值）
+# cp .dev.vars.example .dev.vars
+# 以下均为占位值，本地跑通接口足够；真登录需自建 GitHub OAuth App 后替换前两项，
+# 文件上传需 MinIO 时把 S3_* 指向本地 MinIO（见 LOCAL_DEV.md）。
+
+RIN_GITHUB_CLIENT_ID=local-dev-client-id
+RIN_GITHUB_CLIENT_SECRET=local-dev-client-secret
+JWT_SECRET=local-dev-jwt-secret-change-me
+
+FRONTEND_URL=http://localhost:5173
+RSS_TITLE=Rin Local Dev
+RSS_DESCRIPTION=Local development
+WEBHOOK_URL=
+
+S3_ENDPOINT=http://localhost:9000
+S3_ACCESS_HOST=http://localhost:9000/blogbucket
+S3_BUCKET=blogbucket
+S3_FOLDER=images/
+S3_CACHE_FOLDER=cache/
+S3_REGION=auto
+S3_FORCE_PATH_STYLE=true
+S3_ACCESS_KEY_ID=minioadmin
+S3_SECRET_ACCESS_KEY=minioadmin

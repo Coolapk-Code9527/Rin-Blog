@@ -523,6 +523,7 @@ export function FeedService() {
                             createdAt: true,
                         },
                         orderBy: [desc(feeds.createdAt), desc(feeds.updatedAt)],
+                        limit: 500, // CPU防护：时间轴只取最近500篇
                     }))
                 })
                 .post('/', async ({ admin, set, uid, body: { title, alias, listed, content, summary, draft, tags, createdAt } }) => {
@@ -1052,7 +1053,7 @@ export function FeedService() {
             }
 
             const page_num = pageParseResult.value! - 1; // 转换为0基索引
-            const limit_num = limitParseResult.value!; // 移除限制：允许搜索接口灵活控制数量
+            const limit_num = Math.min(limitParseResult.value!, 50); // CPU防护：公开搜索钳制上限，防大limit反复打满免费CPU
             if (keyword === undefined || keyword.trim().length === 0) {
                 return {
                     size: 0,
@@ -1077,7 +1078,7 @@ export function FeedService() {
 
             // 优化：改进缓存键，使用与客户端一致的格式，包含管理员状态
             const cacheKey = `search_keyword:${encodeURIComponent(keyword)}_page:${page_num}_limit:${limit_num}_admin:${admin ? 'true' : 'false'}`;
-            const searchKeyword = `%${keyword}%`;
+            const searchKeyword = `%${keyword.replace(/[%_\\]/g, '\\$&')}%`; // 转义 LIKE 通配符
 
             // 修复：恢复完整搜索范围，提高搜索精准度
             const whereClause = or(

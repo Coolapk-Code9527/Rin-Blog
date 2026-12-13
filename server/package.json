@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "cf:deploy": "wrangler deploy",
-    "dev": "bun wrangler dev --port 11498",
-    "dev:remote": "bun wrangler dev --port 11498 --remote",
+    "dev": "wrangler dev --port 11498 --local --config ../wrangler.toml",
+    "dev:remote": "echo \"已禁用：本地开发禁止 --remote 连生产，确需远程调试请手动执行 wrangler dev --remote\" && exit 1",
     "dev:cron": "bun wrangler dev --port 11498 --test-scheduled #see https://developers.cloudflare.com/workers/configuration/cron-triggers/#test-cron-triggers",
     "cf-typegen": "wrangler types",
     "db:gen": "bun drizzle-kit generate",
