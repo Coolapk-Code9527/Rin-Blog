@@ -230,17 +230,19 @@ export function FeedsPage() {
 
     // 统一的分页配置管理 - 不持久化页码，每次访问都从第一页开始
     const [page, setPage] = React.useState(1)
-    const limit = tryInt(10, null, process.env.PAGE_SIZE) // 服务端分页每页显示数量
+    const limit = Math.max(1, Math.min(50, tryInt(10, null, process.env.PAGE_SIZE) || 10)) // 服务端分页每页数量，钳制 1..50
 
-    // 使用缓存Hook替代直接API调用和本地状态管理
-    // 恢复批量获取模式，分批获取所有数据避免CPU超时
+    // 服务端分页：只请求当前页（排序 latest/oldest/popular 均由服务端完成，置顶始终优先），
+    // 不再 limit=9999 一次拉全量后前端排序分页
     const {
         data: feedsData,
         loading,
         error
     } = useFeedsCache({
         type: listState as FeedType,
-        limit: 9999, // 获取所有数据
+        page,
+        limit,
+        sort: sortType,
         enabled: true
     })
 
@@ -296,149 +298,19 @@ export function FeedsPage() {
         }
     }, [setPage]);
 
-    // 恢复前端排序逻辑 - 服务端没有实现复杂排序（特别是热度排序）
-    const sortedFeeds = React.useMemo(() => {
-        const currentFeeds = feedsData?.data || [];
-        if (!currentFeeds.length) return [];
+    // 服务端已按 sortType 排序并分页，当前页数据直接渲染
+    const paginatedFeeds = feedsData?.data || [];
 
-        try {
-            // 确保置顶文章始终在最前面
-            const pinnedFeeds = currentFeeds.filter(feed => feed.top === 1);
-            const normalFeeds = currentFeeds.filter(feed => feed.top !== 1);
+    // 总页数以服务端总数为准
+    const totalPages = Math.max(1, Math.ceil((feedsData?.size || 0) / limit));
 
-            // 对非置顶文章进行排序
-            const sorted = [...pinnedFeeds, ...normalFeeds.sort((a, b) => {
-                switch (sortType) {
-                    case 'latest':
-                        // 正序排序：创建时间降序
-                        const aTime = new Date(a.createdAt).getTime();
-                        const bTime = new Date(b.createdAt).getTime();
-                        if (aTime !== bTime) {
-                            return bTime - aTime;
-                        }
-                        // 时间相同时按ID降序
-                        return b.id - a.id;
-
-                    case 'popular':
-                        // 智能热度排序算法 - 优先使用真实浏览量数据
-                        const aPv = a.pv || 0;
-                        const bPv = b.pv || 0;
-                        const aUv = a.uv || 0;
-                        const bUv = b.uv || 0;
-
-                        // 检查是否有任何真实的浏览量数据
-                        const hasRealViewData = aPv > 0 || bPv > 0 || aUv > 0 || bUv > 0;
-
-                        if (hasRealViewData) {
-                            // 使用真实浏览量数据进行排序
-                            const aViews = aPv + aUv * 0.5; // pv权重更高
-                            const bViews = bPv + bUv * 0.5;
-
-                            if (Math.abs(aViews - bViews) > 0.1) {
-                                return bViews - aViews;
-                            }
-                            // 浏览量相同时按创建时间排序
-                            const aTimeForViews = new Date(a.createdAt).getTime();
-                            const bTimeForViews = new Date(b.createdAt).getTime();
-                            return bTimeForViews - aTimeForViews;
-                        }
-
-                        // 智能热度算法：综合多个指标
-                        const aCreated = new Date(a.createdAt).getTime();
-                        const bCreated = new Date(b.createdAt).getTime();
-                        const aUpdated = new Date(a.updatedAt).getTime();
-                        const bUpdated = new Date(b.updatedAt).getTime();
-
-                        // 计算文章活跃度（更新频率）
-                        const aActivity = aUpdated - aCreated;
-                        const bActivity = bUpdated - bCreated;
-
-                        // 修复热度算法：更合理的计算方式
-                        const now = Date.now();
-
-                        // 1. 时间衰减因子（30天内线性衰减）
-                        const daysSinceCreated_a = (now - aCreated) / (24 * 60 * 60 * 1000);
-                        const daysSinceCreated_b = (now - bCreated) / (24 * 60 * 60 * 1000);
-                        const aTimeFactor = Math.max(0, Math.min(1, (30 - daysSinceCreated_a) / 30));
-                        const bTimeFactor = Math.max(0, Math.min(1, (30 - daysSinceCreated_b) / 30));
-
-                        // 2. ID权重（归一化到0-1范围）
-                        const maxId = Math.max(a.id, b.id, 25); // 假设最大ID约为25
-                        const aIdFactor = a.id / maxId;
-                        const bIdFactor = b.id / maxId;
-
-                        // 3. 活跃度因子（更新频率，归一化）
-                        const maxActivity = 7 * 24 * 60 * 60 * 1000; // 7天
-                        const aActivityFactor = Math.min(1, aActivity / maxActivity);
-                        const bActivityFactor = Math.min(1, bActivity / maxActivity);
-
-                        // 综合热度分数计算（确保在0-1范围内）
-                        const aHotScore = (
-                            aTimeFactor * 0.5 +      // 时间新旧程度 50%
-                            aIdFactor * 0.3 +        // ID权重 30%
-                            aActivityFactor * 0.2    // 活跃度 20%
-                        );
-
-                        const bHotScore = (
-                            bTimeFactor * 0.5 +
-                            bIdFactor * 0.3 +
-                            bActivityFactor * 0.2
-                        );
-
-                        // 保存热度分数用于调试
-                        (a as any)._hotScore = aHotScore.toFixed(3);
-                        (b as any)._hotScore = bHotScore.toFixed(3);
-
-                        if (Math.abs(aHotScore - bHotScore) > 0.001) {
-                            return bHotScore - aHotScore;
-                        }
-
-                        // 分数相同时按ID降序
-                        return b.id - a.id;
-
-                    case 'oldest':
-                        // 倒序排序：创建时间升序
-                        const aTimeOld = new Date(a.createdAt).getTime();
-                        const bTimeOld = new Date(b.createdAt).getTime();
-                        if (aTimeOld !== bTimeOld) {
-                            return aTimeOld - bTimeOld;
-                        }
-                        // 时间相同时按ID升序
-                        return a.id - b.id;
-
-                    default:
-                        return 0;
-                }
-            })];
-
-            return sorted;
-
-        } catch (error) {
-            return currentFeeds; // 发生错误时返回原始数据
+    // 页码超出范围时（如删除后总数变少）钳回最后一页，避免空页
+    React.useEffect(() => {
+        if (!loading && feedsData && feedsData.size > 0 && page > totalPages) {
+            setPage(totalPages);
         }
-    }, [feedsData, sortType]);
+    }, [loading, feedsData, page, totalPages]);
 
-
-
-    // 缓存Hook自动处理数据获取，无需手动fetchFeeds函数
-
-    // 恢复前端分页逻辑 - 对排序后的数据进行分页
-    const paginatedFeeds = React.useMemo(() => {
-        if (!sortedFeeds.length) return [];
-
-        const startIndex = (page - 1) * limit;
-        const endIndex = startIndex + limit;
-        const paginatedData = sortedFeeds.slice(startIndex, endIndex);
-
-        return paginatedData;
-    }, [sortedFeeds, page, limit]);
-
-    // 计算总页数
-    const totalPages = React.useMemo(() => {
-        if (!sortedFeeds.length) return 1;
-        return Math.ceil(sortedFeeds.length / limit);
-    }, [sortedFeeds.length, limit]);
-    
     // 移除URL参数读取逻辑，改为使用本地状态管理
 
     // 单独处理页面变化，不重新获取数据
@@ -533,7 +405,7 @@ export function FeedsPage() {
             {error && (
                 <div className="mb-4 p-4 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
                     <p className="text-sm text-red-600 dark:text-red-400">
-                        {t('error.load_feeds_failed')}: {error.message}
+                        {t('error.load_feeds_failed')}: {error instanceof Error ? error.message : String(error)}
                     </p>
                 </div>
             )}
@@ -654,15 +526,17 @@ export function FeedsPage() {
             </Waiting>
 
             {/* 分页控制 - 移到ArticleListLayout外部，与侧边栏分离 */}
-            {paginatedFeeds.length > 0 && totalPages > 1 && (
-                <div className={`${sidebarConfig.enabled ? 'max-w-7xl' : 'max-w-6xl'} mx-auto w-full px-4 sm:px-6 md:px-8 transition-all duration-300`}>
-                    <div className="flex justify-center w-full">
-                        <Pagination
-                            currentPage={page}
-                            totalPages={totalPages}
-                            onPageChange={setPage}
-                            className="gap-2"
-                        />
+            {totalPages > 1 && (
+                <div className={`${sidebarConfig.enabled ? 'max-w-7xl' : 'max-w-6xl'} mx-auto w-full px-2 sm:px-6 md:px-8 transition-all duration-300`}>
+                    <div className="w-full max-w-full overflow-x-auto pb-1">
+                        <div className="w-max min-w-full">
+                            <Pagination
+                                currentPage={page}
+                                totalPages={totalPages}
+                                onPageChange={setPage}
+                                className="gap-1.5 sm:gap-2"
+                            />
+                        </div>
                     </div>
                 </div>
             )}

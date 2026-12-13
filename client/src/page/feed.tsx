@@ -30,6 +30,21 @@ import { useFeedCache, useCommentsCache, useDeleteFeed, usePublishComment, useDe
 import { NotFoundPage } from './not-found';
 // 移除CacheEventManager依赖，TanStack Query自动处理缓存失效
 
+// 错误对象转可渲染字符串：Error/带 message 的对象/字符串统一处理，禁止直接渲染对象
+function errorToMessage(error: unknown): string {
+  if (!error) return '';
+  if (typeof error === 'string') return error;
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
+    return (error as { message: string }).message;
+  }
+  try {
+    return JSON.stringify(error) || String(error);
+  } catch {
+    return String(error);
+  }
+}
+
 type Feed = {
   id: number;
   title: string | null;
@@ -48,6 +63,7 @@ type Feed = {
   };
   pv: number;
   uv: number;
+  top?: number;
 };
 
 
@@ -98,7 +114,7 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
             });
           },
           onError: (error: any) => {
-            showAlert(error.message || t("delete.error"));
+            showAlert(errorToMessage(error) || t("delete.error"));
           }
         });
       })
@@ -107,12 +123,12 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
     // 防止重复提交
     if (topMutation.isPending) return;
 
-    const isUnTop = !(top > 0)
-    const topNew = isUnTop ? 1 : 0;
+    const willTop = !(top > 0)
+    const topNew = willTop ? 1 : 0;
     // Confirm
     showConfirm(
-      isUnTop ? t("article.top.title") : t("article.untop.title"),
-      isUnTop ? t("article.top.confirm") : t("article.untop.confirm"),
+      willTop ? t("article.top.title") : t("article.untop.title"),
+      willTop ? t("article.top.confirm") : t("article.untop.confirm"),
       () => {
         if (!feed) return;
 
@@ -121,11 +137,11 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
           top: topNew
         }, {
           onSuccess: () => {
-            showAlert(isUnTop ? t("article.top.success") : t("article.untop.success"));
+            showAlert(willTop ? t("article.top.success") : t("article.untop.success"));
             setTop(topNew);
           },
           onError: (error: any) => {
-            showAlert(error.message || t("notification.operation_failed", { defaultValue: "操作失败" }));
+            showAlert(errorToMessage(error) || t("notification.operation_failed", { defaultValue: "操作失败" }));
           }
         });
       })
@@ -140,8 +156,8 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
         setHeadImage(img_match[1]);
       }
 
-      // 注意：feed.top是文章置顶状态(boolean)，setTop是滚动位置(number)
-      // 这里不需要设置滚动位置，移除错误的调用
+      // 置顶状态以服务端数据为准初始化/同步，否则已置顶文章会被误判为未置顶、无法取消
+      setTop((feed as Feed).top ? 1 : 0);
 
       // 标记内容已加载完成
       setContentReadyState(true);
@@ -201,7 +217,7 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
               </div>
             ) : (
               <div className="flex flex-col wauto rounded-2xl bg-w m-2 p-6 items-center justify-center space-y-2">
-                <h1 className="text-xl font-bold t-primary mt-0">{error}</h1>
+                <h1 className="text-xl font-bold t-primary mt-0 break-words max-w-full">{errorToMessage(error)}</h1>
                 <Button
                   title={t("index.back")}
                   onClick={() => {
@@ -682,7 +698,7 @@ function CommentInput({
       },
       onError: (error: any) => {
         setSubmitting(false);
-        setError(errorHumanize(error.message || "Unknown error"));
+        setError(errorHumanize(errorToMessage(error) || "Unknown error"));
       }
     });
   }
@@ -931,7 +947,7 @@ function Comments({ id }: { id: string }) {
                 <div className="w-12 h-12 bg-red-50 dark:bg-red-900/20 rounded-full flex items-center justify-center mb-3">
                   <i className="ri-error-warning-line text-xl text-red-500 dark:text-red-400"></i>
                 </div>
-                <h3 className="text-base font-medium text-gray-800 dark:text-gray-200 mb-2">{error}</h3>
+                <h3 className="text-base font-medium text-gray-800 dark:text-gray-200 mb-2 break-words max-w-full">{errorToMessage(error)}</h3>
                 <button
                   className="mt-2 bg-theme text-white px-4 py-2 rounded-2xl hover:bg-theme-hover transition-colors flex items-center text-sm"
                   onClick={loadComments}
@@ -1093,7 +1109,7 @@ function CommentItem({
             });
           },
           onError: (error: any) => {
-            showAlert(error.message || t("notification.delete_failed"));
+            showAlert(errorToMessage(error) || t("notification.delete_failed"));
           }
         });
       }

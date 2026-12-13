@@ -67,14 +67,20 @@ export interface FeedsData {
   page?: number;
   limit?: number;
   hasNext?: boolean;
+  // 下一页游标（v2: top|createdAt毫秒|id），无下一页时为 null
+  cursor?: string | null;
 }
+
+export type FeedListSort = 'latest' | 'oldest' | 'popular' | 'time';
 
 // useFeedsCache配置接口 - 与现有接口保持一致
 interface UseFeedsCacheConfig {
   type?: FeedType;
   page?: number;
   limit?: number;
+  sort?: FeedListSort;
   sortByTime?: boolean;
+  cursor?: string | null;
   staleTime?: number;
   enabled?: boolean;
 }
@@ -84,22 +90,34 @@ export function useFeeds(config: UseFeedsCacheConfig = {}) {
   const {
     type = 'all',
     page = 1,
-    limit = 9999,
+    limit = 20,
+    sort,
     sortByTime = false,
+    cursor = null,
     enabled = true
   } = config;
+  // 单页数量钳制在 1..100，禁止再用 9999 一次拉全量
+  const { page: safePage, limit: safeLimit } = validatePaginationParams(page, limit);
+  const effectiveSort: FeedListSort = sort ?? (sortByTime ? 'time' : 'latest');
 
   const result = useQuery({
-    queryKey: CACHE_KEYS.feeds(type),
+    // 页码/每页数/排序/游标都进 key，否则翻页会命中第一页缓存（失效仍按 'feeds' 前缀匹配）
+    queryKey: [...CACHE_KEYS.feeds(type), safePage, safeLimit, effectiveSort, cursor || ''],
+    // 翻页时保留上一页防闪烁；切换列表类型/排序则不串旧数据
+    placeholderData: (previousData: FeedsData | undefined, previousQuery: { queryKey: readonly unknown[] } | undefined) =>
+      previousQuery && previousQuery.queryKey[1] === type && previousQuery.queryKey[4] === effectiveSort
+        ? previousData
+        : undefined,
     staleTime: CACHE_TIMES.SHORT,  // 文章列表2分钟过期，确保及时更新
     queryFn: async (): Promise<FeedsData> => {
       const response = await client.feed.index.get({
         query: {
-          page,
-          limit,
+          page: safePage,
+          limit: safeLimit,
           type,
           lightweight: true,
-          ...(sortByTime && { sortByTime: true })
+          sort: effectiveSort,
+          ...(cursor ? { cursor } : {})
         },
         headers: headersWithAuth()
       });
@@ -117,9 +135,10 @@ export function useFeeds(config: UseFeedsCacheConfig = {}) {
       return {
         data: Array.isArray(apiData.data) ? apiData.data : [],
         size: typeof apiData.size === 'number' ? apiData.size : 0,
-        page: typeof apiData.page === 'number' ? apiData.page : page,
-        limit: typeof apiData.limit === 'number' ? apiData.limit : limit,
-        hasNext: typeof apiData.hasNext === 'boolean' ? apiData.hasNext : false
+        page: typeof apiData.page === 'number' ? apiData.page : safePage,
+        limit: typeof apiData.limit === 'number' ? apiData.limit : safeLimit,
+        hasNext: typeof apiData.hasNext === 'boolean' ? apiData.hasNext : false,
+        cursor: typeof apiData.cursor === 'string' ? apiData.cursor : null
       } as FeedsData;
     },
     enabled
@@ -134,8 +153,11 @@ export function useFeeds(config: UseFeedsCacheConfig = {}) {
     // 提供便捷的数据访问 - 与现有接口保持一致
     feeds: result.data?.data || [],
     totalSize: result.data?.size || 0,
-    currentPage: result.data?.page || page,
-    pageLimit: result.data?.limit || limit
+    currentPage: result.data?.page || safePage,
+    pageLimit: result.data?.limit || safeLimit,
+    hasNext: result.data?.hasNext || false,
+    cursor: result.data?.cursor ?? null,
+    isFetching: result.isFetching
   };
 }
 
@@ -629,17 +651,52 @@ export function useTimelineCache() {
   };
 }
 
+// 文件列表查询参数（对应服务端 GET /files 的 query schema）
+export interface FilesQueryOptions {
+  page?: number;
+  limit?: number;
+  path?: string;
+  search?: string;
+  sort?: string;
+  order?: 'asc' | 'desc';
+  type?: string;
+  all?: boolean;
+  enabled?: boolean;
+}
+
 // 获取文件列表
-export function useFiles(page: number = 1, limit: number = 20) {
+export function useFiles(options: FilesQueryOptions = {}) {
+  const {
+    page = 1,
+    limit = 20,
+    path = '/',
+    search,
+    sort = 'name',
+    order = 'asc',
+    type,
+    all,
+    enabled = true
+  } = options;
   // 边界检查：确保page和limit是有效值
   const { page: safePage, limit: safeLimit } = validatePaginationParams(page, limit);
 
   return useQuery({
-    queryKey: CACHE_KEYS.files(safePage, safeLimit),
+    // 目录/搜索/排序/类型任一变化都生成新 key，避免串目录、串筛选结果
+    queryKey: [...CACHE_KEYS.files(safePage, safeLimit), path, search || '', sort, order, type || '', all ? '1' : ''],
     staleTime: CACHE_TIMES.SHORT,  // 文件列表2分钟过期
+    enabled,
     queryFn: async () => {
       const response = await client.files.index.get({
-        query: { page: safePage, limit: safeLimit },
+        query: {
+          page: safePage,
+          limit: safeLimit,
+          path,
+          sort,
+          order,
+          ...(search ? { search } : {}),
+          ...(type ? { type } : {}),
+          ...(all ? { all: '1' } : {})
+        },
         headers: headersWithAuth()
       });
 
@@ -653,15 +710,17 @@ export function useFiles(page: number = 1, limit: number = 20) {
 }
 
 // 兼容现有useFilesCache接口的别名
-export function useFilesCache(page: number = 1, limit: number = 20) {
-  const result = useFiles(page, limit);
+export function useFilesCache(options: FilesQueryOptions = {}) {
+  const result = useFiles(options);
+  const queryClient = useQueryClient();
 
   return {
     data: result.data,
     loading: result.isLoading,
     error: result.error,
     refetch: result.refetch,
-    invalidate: result.refetch
+    // 失效全部文件列表查询（上传/删除/移动后其他目录的缓存也不能留旧数据）
+    invalidate: () => queryClient.invalidateQueries({ queryKey: ['files'] })
   };
 }
 

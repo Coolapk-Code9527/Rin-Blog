@@ -155,18 +155,20 @@ export function ArticleManagementTabs({
 
   return (
     <div className={`w-full ${className}`}>
-      {/* 标签页容器 - 移动端紧凑布局 */}
+      {/* 标签页容器 - 窄屏单行横向滚动（文字常显，不再只剩图标/折两行），sm 以上恢复网格 */}
       <div className={`
         ${glassClass}
         border border-neutral-200/60 dark:border-neutral-700/60
         rounded-xl p-2 sm:p-3
-        grid gap-1.5 sm:gap-2
+        flex sm:grid gap-1.5 sm:gap-2
+        overflow-x-auto sm:overflow-visible
+        [scrollbar-width:none] [&::-webkit-scrollbar]:hidden
         shadow-enhanced
         ${tabs.length <= 6
-          ? 'grid-cols-5 sm:grid-cols-6'
+          ? 'sm:grid-cols-6'
           : tabs.length <= 9
-            ? 'grid-cols-5 sm:grid-cols-6 md:grid-cols-9'
-            : 'grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-9'
+            ? 'sm:grid-cols-6 md:grid-cols-9'
+            : 'sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-9'
         }
       `}>
         {tabs.map((tab) => {
@@ -177,7 +179,7 @@ export function ArticleManagementTabs({
                 key={tab.id}
                 href={tab.href!}
                 className={`
-                  flex items-center justify-center gap-1 px-1.5 py-2 sm:px-2 sm:py-2.5 rounded-lg text-sm font-medium
+                  flex items-center justify-center gap-1 px-3 py-2 sm:px-2 sm:py-2.5 rounded-lg text-sm font-medium
                   transition-all duration-200 ease-out
                   hover:scale-[0.98] active:scale-[0.96]
                   bg-transparent text-neutral-600 dark:text-neutral-300
@@ -186,12 +188,12 @@ export function ArticleManagementTabs({
                   hover:text-theme dark:hover:text-theme
                   hover:border-theme/50 dark:hover:border-theme/50
                   shadow-sm hover:shadow-md
-                  min-h-[36px] sm:min-h-[44px] w-full
+                  min-h-[36px] sm:min-h-[44px] w-auto shrink-0 sm:w-full
                 `}
               >
                 <i className={`${tab.icon} text-sm flex-shrink-0`}></i>
                 {showButtonText && (
-                  <span className="hidden sm:inline text-xs lg:text-sm truncate">
+                  <span className="inline text-xs lg:text-sm whitespace-nowrap">
                     {tab.shortTitle}
                   </span>
                 )}
@@ -205,10 +207,10 @@ export function ArticleManagementTabs({
               key={tab.id}
               onClick={tab.onClick}
               className={`
-                flex items-center justify-center gap-1 px-1.5 py-2 sm:px-2 sm:py-2.5 rounded-lg text-sm font-medium
+                flex items-center justify-center gap-1 px-3 py-2 sm:px-2 sm:py-2.5 rounded-lg text-sm font-medium
                 transition-all duration-200 ease-out
                 hover:scale-[0.98] active:scale-[0.96]
-                min-h-[36px] sm:min-h-[44px] w-full
+                min-h-[36px] sm:min-h-[44px] w-auto shrink-0 sm:w-full
                 ${tab.active
                   ? 'bg-transparent text-theme shadow-md border-2 border-theme/60 dark:border-theme/50'
                   : 'bg-transparent text-neutral-600 dark:text-neutral-300 border border-neutral-300/70 dark:border-neutral-600/70 hover:bg-neutral-50/80 dark:hover:bg-neutral-750/80 hover:text-theme dark:hover:text-theme hover:border-theme/50 dark:hover:border-theme/50 shadow-sm hover:shadow-md'
@@ -218,7 +220,7 @@ export function ArticleManagementTabs({
             >
               <i className={`${tab.icon} text-sm flex-shrink-0`}></i>
               {showButtonText && (
-                <span className="hidden sm:inline text-xs lg:text-sm truncate">
+                <span className="inline text-xs lg:text-sm whitespace-nowrap">
                   {tab.shortTitle}
                 </span>
               )}

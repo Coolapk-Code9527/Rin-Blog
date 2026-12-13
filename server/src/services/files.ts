@@ -280,8 +280,32 @@ export function FileService() {
                                     modifiedAt: now,
                                     referencesCount: 0
                                 }));
-                            resultData = [...dbItems, ...virtualFolders];
-                            count = dbItems.length + virtualFolders.length;
+                            // 根目录与子目录保持同一语义：搜索按名称、类型按 mime 前缀
+                            // （文件夹始终保留以便导航），再排序、分页
+                            let rootItems: any[] = [...dbItems, ...virtualFolders];
+                            if (search) {
+                                const keyword = String(search).toLowerCase();
+                                rootItems = rootItems.filter(f => (f.name || '').toLowerCase().includes(keyword));
+                            }
+                            if (type) {
+                                rootItems = rootItems.filter(f => f.isFolder || (f.mimeType || '').startsWith(`${type}/`));
+                            }
+                            const sortKey = sort === 'size' ? 'size' : sort === 'date' ? 'modifiedAt' : 'name';
+                            const sortValue = (f: any) => {
+                                const v = f[sortKey];
+                                // DB 时间可能是 Date，虚拟文件夹是秒级时间戳，统一成毫秒数
+                                return v instanceof Date ? v.getTime() : (v ?? '');
+                            };
+                            rootItems.sort((a, b) => {
+                                const av = sortValue(a);
+                                const bv = sortValue(b);
+                                const cmp = typeof av === 'number' && typeof bv === 'number'
+                                    ? av - bv
+                                    : String(av).localeCompare(String(bv));
+                                return order === 'desc' ? -cmp : cmp;
+                            });
+                            count = rootItems.length;
+                            resultData = rootItems.slice(offset, offset + limit);
                         } else {
                         // 深度优化：简化查询条件，减少CPU消耗
                         const whereConditions = [
@@ -290,7 +314,7 @@ export function FileService() {
                         ];
 
                         if (userFilter) whereConditions.push(userFilter);
-                        if (type) whereConditions.push(like(files.mimeType, `${type}/%`));
+                        if (type) whereConditions.push(or(eq(files.isFolder, 1), like(files.mimeType, `${type}/%`))!);
                         if (search) whereConditions.push(like(files.name, `%${search}%`));
 
                         const result = await db
@@ -326,7 +350,7 @@ export function FileService() {
                                     ...(userFilter ? [userFilter] : []),
                                     eq(files.parentPath, path),
                                     sql`not (${files.name} like 'thumb_%')`,
-                                    ...(type ? [like(files.mimeType, `${type}/%`)] : []),
+                                    ...(type ? [or(eq(files.isFolder, 1), like(files.mimeType, `${type}/%`))!] : []),
                                     ...(search ? [like(files.name, `%${search}%`)] : [])
                                 )
                             );
@@ -335,7 +359,7 @@ export function FileService() {
                         // 深度优化：合并数组操作，减少遍历次数
                         const fileIds: number[] = [];
                         for (const f of resultData) {
-                            if (f.id > 0 && fileIds.length < 20) { // 限制数量并合并过滤逻辑
+                            if (f.id > 0 && fileIds.length < limit) { // 上限跟随分页条数（limit<=100），避免每页>20时后段引用徽标恒为0
                                 fileIds.push(f.id);
                             }
                         }

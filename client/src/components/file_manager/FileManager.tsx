@@ -108,12 +108,32 @@ export function FileManager({
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [isPageChanging, setIsPageChanging] = useState<boolean>(false);
-
-  // 使用缓存Hook替代直接API调用
-  const { data: filesData, loading: isLoading, error: cacheError, invalidate: invalidateFilesCache } = useFilesCache(
-    currentPage,
-    20 // itemsPerPage
+  // 每页数量（必须在查询前声明，查询 limit 与分页 UI 共用同一值）
+  const [itemsPerPage, setItemsPerPage] = useState<number>(15);
+  // 类型过滤：mime 前缀（image/video/audio/text/application），空为全部；
+  // allowedTypes 只给一种类型时默认按该类型过滤（文件夹仍保留以便导航）
+  const [typeFilter, setTypeFilter] = useState<string>(
+    allowedTypes && allowedTypes.length === 1 ? allowedTypes[0] : ''
   );
+  // 管理员全部文件切换（暂无 UI 入口，默认只看自己的文件）
+  const [showAll, setShowAll] = useState(false);
+
+  // 权限检查：只有管理员可以使用文件管理器
+  // 注意：这里只算布尔值，early return 必须放在全部 hooks 之后（见 return 前）
+  const isAdmin = profile?.permission === true;
+
+  // 目录/搜索/排序/每页条数/类型过滤全部传给查询，任一变化都会重新请求
+  const { data: filesData, loading: isLoading, error: cacheError, invalidate: invalidateFilesCache } = useFilesCache({
+    page: currentPage,
+    limit: itemsPerPage,
+    path: currentPath,
+    search: debouncedSearch.trim() || undefined,
+    sort: sortBy,
+    order: sortOrder,
+    type: typeFilter || undefined,
+    all: showAll,
+    enabled: isAdmin
+  });
 
   const files = filesData?.files || [];
   const totalItems = filesData?.total || 0;
@@ -170,25 +190,12 @@ export function FileManager({
   const [refDialogRefs, setRefDialogRefs] = useState<{id:number,title:string,type:string}[]>([]);
   const [refDialogError, setRefDialogError] = useState<string|null>(null);
 
-  // 新增：管理员全部文件切换
-  const [showAll, setShowAll] = useState(false);
-
-  // 权限检查：只有管理员可以使用文件管理器
-  const isAdmin = profile?.permission === true;
-
-  if (!isAdmin) {
-    return null;
-  }
-
   // 新增多选/单选切换
   const [multipleState, setMultiple] = useState(multiple);
   useEffect(() => { setMultiple(multiple); }, [multiple]);
 
   // 新增同步菜单状态
   const [showSyncMenu, setShowSyncMenu] = useState(false);
-
-  // 每页数量设置
-  const [itemsPerPage, setItemsPerPage] = useState<number>(15);
 
   // 搜索防抖效果
   useEffect(() => {
@@ -288,6 +295,7 @@ export function FileManager({
 
   // 首次进入时显示同步提示
   useEffect(() => {
+    if (!isAdmin) return;
     const hasShownSyncTip = sessionStorage.getItem('file-manager-sync-tip');
     if (!hasShownSyncTip) {
       // 延迟显示提示，避免与加载状态冲突
@@ -306,7 +314,7 @@ export function FileManager({
 
       return () => clearTimeout(timer);
     }
-  }, []); // 只在组件首次挂载时执行
+  }, [isAdmin]); // 管理员身份确认后首次显示
 
   // 更新面包屑
   useEffect(() => {
@@ -533,6 +541,7 @@ export function FileManager({
       setSortBy(newSortBy);
       setSortOrder('asc');
     }
+    setCurrentPage(1);
   };
 
   // 同步处理函数
@@ -916,7 +925,7 @@ export function FileManager({
                 <div className="absolute top-1 right-1 z-10">
                   <div
                     className={`
-                      flex items-center justify-center w-4 h-4 rounded-full text-xs font-medium
+                      flex items-center justify-center min-w-4 h-4 px-0.5 rounded-full text-xs font-medium
                       transition-all duration-200
                       ${file.referencesCount > 0
                         ? 'bg-blue-500 text-white cursor-pointer hover:bg-blue-600'
@@ -976,7 +985,7 @@ export function FileManager({
                 <div className="flex-1 min-h-0 min-w-0">
                   {/* 文件名 - 紧凑显示 */}
                   <h3
-                    className="text-sm font-medium text-gray-900 dark:text-white leading-tight line-clamp-1 mb-1 overflow-hidden text-ellipsis"
+                    className={`text-sm font-medium text-gray-900 dark:text-white leading-tight line-clamp-1 mb-1 overflow-hidden text-ellipsis ${file.isFolder ? '' : 'pr-6'}`}
                     title={file.name}
                   >
                     {file.name && !/^[a-f0-9]{32,}$/.test(file.name)
@@ -1270,6 +1279,11 @@ export function FileManager({
   // 移除file-upload-success事件监听器，因为FileManager组件自己处理文件上传后的缓存更新
   // 其他组件（如writing.tsx）的文件上传会触发此事件，但FileManager不需要监听自己的上传事件
 
+  // 权限检查的 early return 放在全部 hooks 之后，避免 hooks 顺序随权限变化
+  if (!isAdmin) {
+    return null;
+  }
+
   return (
     <UnifiedContainer
       heightType="responsive"
@@ -1423,6 +1437,34 @@ export function FileManager({
 
           {/* 控制按钮组 - 自然排列 */}
           <div className="flex items-center gap-2 flex-shrink-0">
+            {/* 类型过滤选择器 - 与每页数量选择器同一样式，文件夹始终保留以便导航 */}
+            <div className="relative">
+              <select
+                value={typeFilter}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+                  setTypeFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className={`
+                  h-10 px-3 border border-gray-300 dark:border-gray-600
+                  rounded-lg bg-transparent
+                  text-gray-900 dark:text-white
+                  focus:ring-2 focus:ring-theme/20 focus:border-theme
+                  transition-all duration-200 text-sm
+                  min-w-[80px] text-center appearance-none cursor-pointer
+                `}
+                title={t('files.type_filter', { defaultValue: '类型过滤' })}
+              >
+                <option value="" className="bg-white dark:bg-gray-800">{t('files.type_all', { defaultValue: '全部类型' })}</option>
+                <option value="image" className="bg-white dark:bg-gray-800">{t('files.type_image', { defaultValue: '图片' })}</option>
+                <option value="video" className="bg-white dark:bg-gray-800">{t('files.type_video', { defaultValue: '视频' })}</option>
+                <option value="audio" className="bg-white dark:bg-gray-800">{t('files.type_audio', { defaultValue: '音频' })}</option>
+                <option value="text" className="bg-white dark:bg-gray-800">{t('files.type_text', { defaultValue: '文本' })}</option>
+                <option value="application" className="bg-white dark:bg-gray-800">{t('files.type_document', { defaultValue: '文档/其他' })}</option>
+              </select>
+              <i className="ri-arrow-down-s-line absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none text-sm"></i>
+            </div>
+
             {/* 每页数量选择器 - 按钮样式 */}
             <div className="relative">
               <select

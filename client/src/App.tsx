@@ -146,6 +146,11 @@ function App() {
     return !!sessionStorage.getItem('config');
   });
 
+  // 配置加载失败/超时：降级用缓存/默认配置并提示重试，避免骨架屏无限等待
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [configRetrying, setConfigRetrying] = useState(false);
+  const configRequestRef = useRef(0);
+
   const [contentReady, setContentReady] = useState(false);
 
   // 初始加载状态 - 用于控制首屏渲染
@@ -177,17 +182,49 @@ function App() {
     }
   }
 
-  // 从服务器加载配置
+  // 从服务器加载配置（带超时/错误兜底：失败也标记已加载，页面用缓存/默认配置渲染）
   const loadConfigFromServer = () => {
-    client.config({ type: "client" }).get().then(({ data }) => {
+    const requestId = ++configRequestRef.current;
+    const isCurrent = () => configRequestRef.current === requestId;
+    let settled = false;
+
+    const fail = (message: string) => {
+      if (!isCurrent() || settled) return;
+      settled = true;
+      console.warn('Failed to load client config, using cached/default config:', message);
+      setConfigError(message);
+      setConfigLoaded(true); // 解除骨架等待，降级渲染
+      setConfigRetrying(false);
+    };
+
+    // 超时兜底：请求挂起时不再无限等待；迟到的成功响应仍会应用并清除错误态
+    const timer = setTimeout(() => fail('timeout'), 8000);
+
+    client.config({ type: "client" }).get().then(({ data, error }) => {
+      if (!isCurrent()) return;
       if (data && typeof data !== 'string') {
+        clearTimeout(timer);
+        settled = true;
         if (!('S3_ACCESS_HOST' in data)) data.S3_ACCESS_HOST = '';
         sessionStorage.setItem('config', JSON.stringify(data))
         const config = new ConfigWrapper(data, defaultClientConfig)
         setConfig(config)
         setConfigLoaded(true) // 标记配置已加载
+        setConfigError(null);
+        setConfigRetrying(false);
+      } else {
+        clearTimeout(timer);
+        fail(error ? String((error as any)?.message || error) : 'invalid response');
       }
+    }).catch((error) => {
+      clearTimeout(timer);
+      fail(String(error?.message || error));
     })
+  }
+
+  const retryConfig = () => {
+    setConfigRetrying(true);
+    loadConfigFromServer();
   }
 
   useEffect(() => {
@@ -260,7 +297,7 @@ function App() {
           <ToastProvider>
           {/* @ts-ignore - React Context Provider类型兼容性问题 */}
           <ClientConfigContext.Provider value={config}>
-            <ExtendedConfigProvider value={{ config, configLoaded, initialLoading }}>
+            <ExtendedConfigProvider value={{ config, configLoaded, initialLoading, configError, retryConfig }}>
               <MusicProvider>
               {/* @ts-ignore - React Context Provider类型兼容性问题 */}
               <ProfileContext.Provider value={profile}>
@@ -382,6 +419,33 @@ function App() {
               </Switch>
               <BackToTop />
               <GlobalMusicPlayer />
+              {configError && (
+                <div
+                  role="alert"
+                  className="fixed left-4 right-20 sm:right-auto sm:max-w-sm bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-xl border border-amber-300/70 dark:border-amber-700/60 bg-amber-50/95 dark:bg-amber-950/90 px-4 py-3 shadow-enhanced-lg backdrop-blur"
+                >
+                  <i className="ri-error-warning-line text-amber-500 text-lg shrink-0" aria-hidden="true"></i>
+                  <p className="text-xs text-amber-800 dark:text-amber-200 flex-1">
+                    {t('config.load_failed', { defaultValue: '站点配置加载失败，当前使用本地/默认配置。' })}
+                  </p>
+                  <button
+                    onClick={retryConfig}
+                    disabled={configRetrying}
+                    className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-theme text-white hover:bg-theme-hover transition-colors duration-200 disabled:opacity-50"
+                  >
+                    {configRetrying
+                      ? t('config.retrying', { defaultValue: '重试中…' })
+                      : t('config.retry', { defaultValue: '重试' })}
+                  </button>
+                  <button
+                    onClick={() => setConfigError(null)}
+                    aria-label={t('close', { defaultValue: '关闭' })}
+                    className="shrink-0 p-1 rounded-md text-amber-600 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors duration-200"
+                  >
+                    <i className="ri-close-line" aria-hidden="true"></i>
+                  </button>
+                </div>
+              )}
               <SimpleClickEffectCanvas />
             </ProfileContext.Provider>
               </MusicProvider>

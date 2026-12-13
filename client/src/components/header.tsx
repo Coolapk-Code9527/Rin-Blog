@@ -180,6 +180,19 @@ function NavItem({ menu, title, selected, href, when = true, onClick, iconKey }:
 // 移动端菜单组件
 function MobileMenu() {
     const profile = useContext(ProfileContext);
+    const config = useContext(ClientConfigContext);
+    // 抽屉头像数据源与顶栏不一致：顶栏用站点头像 process.env.AVATAR，
+    // 抽屉原先只用登录 profile.avatar，未登录/头像为空时只剩灰色占位（空白感）。
+    // 按 登录头像 → 作者头像配置 → 站点头像 兜底，加载失败再逐级降级。
+    const avatarCandidates = Array.from(new Set([
+        profile?.avatar,
+        config.get<string>('author.avatar'),
+        process.env.AVATAR,
+    ].filter((src): src is string => !!src)));
+    const [avatarIndex, setAvatarIndex] = useState(0);
+    useEffect(() => { setAvatarIndex(0); }, [profile?.avatar]);
+    const drawerAvatar = avatarCandidates[avatarIndex];
+    const drawerName = profile?.name || config.get<string>('author.name') || process.env.NAME;
     const { LoginModal, setIsOpened: setIsLoginModalOpened } = useLoginModal(onClose);
     const [isOpen, setOpen] = useState(false);
     const { t, i18n } = useTranslation();
@@ -404,41 +417,46 @@ function MobileMenu() {
                                     className="p-3 border-b border-neutral-200/60 dark:border-neutral-700/60 flex flex-col items-center space-y-3 pt-16"
                                     style={{ gridArea: 'header' }}
                                 >
-                                        {profile?.avatar ? (
-                                            <>
-                                                <div className="relative">
-                                                    <img
-                                                        src={profile.avatar}
-                                                        alt={profile.name || t('user')}
-                                                        className="w-16 h-16 rounded-full border-2 border-gray-300 dark:border-gray-600 shadow-md transition-transform duration-200 hover:scale-105"
-                                                    />
+                                        {/* 头像/名称始终展示（站点兜底），登录态只决定绿点与登录/退出按钮 */}
+                                        {drawerAvatar ? (
+                                            <div className="relative">
+                                                <img
+                                                    src={drawerAvatar}
+                                                    alt={drawerName || t('user')}
+                                                    onError={() => setAvatarIndex(i => i + 1)}
+                                                    className="w-16 h-16 rounded-full object-cover border-2 border-gray-300 dark:border-gray-600 shadow-md transition-transform duration-200 hover:scale-105"
+                                                />
+                                                {profile && (
                                                     <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white dark:border-gray-900 shadow-sm"></span>
-                                                </div>
-                                                <div className="text-center">
-                                                    <p className="text-base font-medium text-gray-800 dark:text-gray-200">{profile.name}</p>
-                                                    <p className="text-xs text-gray-500 dark:text-gray-400">{t('logged_in')}</p>
-                                                </div>
-                                                <button
-                                                    onClick={handleLogout}
-                                                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-red-50/80 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 transition-all duration-200 font-medium shadow-enhanced hover:shadow-enhanced-lg hover:scale-[0.98] active:scale-[0.96]"
-                                                >
-                                                    <i className="ri-logout-circle-line"></i>
-                                                    <span>{t('logout')}</span>
-                                                </button>
-                                            </>
+                                                )}
+                                            </div>
                                         ) : (
-                                            <>
-                                                <div className="w-16 h-16 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center border-2 border-gray-300 dark:border-gray-600 shadow-md">
-                                                    <i className="ri-user-fill text-3xl text-gray-500 dark:text-gray-400"></i>
-                                                </div>
-                                                <button
-                                                    onClick={() => setIsLoginModalOpened(true)}
-                                                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-theme/10 hover:bg-theme/20 text-theme transition-all duration-200 font-medium shadow-enhanced hover:shadow-enhanced-lg hover:scale-[0.98] active:scale-[0.96]"
-                                                >
-                                                    <i className="ri-github-fill"></i>
-                                                    <span>{t('github_login')}</span>
-                                                </button>
-                                            </>
+                                            <div className="w-16 h-16 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center border-2 border-gray-300 dark:border-gray-600 shadow-md">
+                                                <i className="ri-user-fill text-3xl text-gray-500 dark:text-gray-400"></i>
+                                            </div>
+                                        )}
+                                        <div className="text-center max-w-full">
+                                            <p className="text-base font-medium text-gray-800 dark:text-gray-200 truncate">{drawerName}</p>
+                                            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                                                {profile ? t('logged_in') : process.env.DESCRIPTION}
+                                            </p>
+                                        </div>
+                                        {profile ? (
+                                            <button
+                                                onClick={handleLogout}
+                                                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-red-50/80 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 transition-all duration-200 font-medium shadow-enhanced hover:shadow-enhanced-lg hover:scale-[0.98] active:scale-[0.96]"
+                                            >
+                                                <i className="ri-logout-circle-line"></i>
+                                                <span>{t('logout')}</span>
+                                            </button>
+                                        ) : (
+                                            <button
+                                                onClick={() => setIsLoginModalOpened(true)}
+                                                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-theme/10 hover:bg-theme/20 text-theme transition-all duration-200 font-medium shadow-enhanced hover:shadow-enhanced-lg hover:scale-[0.98] active:scale-[0.96]"
+                                            >
+                                                <i className="ri-github-fill"></i>
+                                                <span>{t('github_login')}</span>
+                                            </button>
                                         )}
                                     </div>
                                     <LoginModal /> {/* Ensure LoginModal is rendered to be usable */}

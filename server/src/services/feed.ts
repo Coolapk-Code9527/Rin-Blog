@@ -135,12 +135,43 @@ import { getR2FileMeta, setR2FileMeta } from '../utils/s3';
 import { getEnv } from '../utils/di';
 import { normalizePath } from '../utils/s3';
 
+// 文章列表排序：latest=置顶优先+时间倒序（默认），oldest=置顶优先+时间正序，
+// popular=置顶优先+访问量（visits 计数）倒序，time=旧 sortByTime 兼容（纯时间倒序，不看置顶）
+type FeedListSort = 'latest' | 'oldest' | 'popular' | 'time';
+
+function resolveFeedListSort(sort: string | undefined, sortByTime: boolean | undefined): FeedListSort {
+    if (sort === 'latest' || sort === 'oldest' || sort === 'popular' || sort === 'time') return sort;
+    return sortByTime ? 'time' : 'latest';
+}
+
+function feedListOrderBy(sort: FeedListSort) {
+    switch (sort) {
+        case 'oldest':
+            return [desc(feeds.top), asc(feeds.createdAt), asc(feeds.id)];
+        case 'popular':
+            return [desc(feeds.top), desc(sql`(SELECT COUNT(*) FROM visits WHERE visits.feed_id = ${feeds.id})`), desc(feeds.createdAt), desc(feeds.id)];
+        case 'time':
+            return [desc(feeds.createdAt), desc(feeds.id)];
+        default:
+            return [desc(feeds.top), desc(feeds.createdAt), desc(feeds.id)];
+    }
+}
+
+// 游标格式 v2："top|createdAt毫秒|id"，与默认排序键 (top desc, createdAt desc, id desc) 一一对应，
+// 避免置顶文章时间较旧时被旧游标（仅时间|id）的条件跳过/重复。
+// 旧格式 "createdAt毫秒|id" 仍可解析：按 top=0 段处理（与旧行为一致，不产生重复），
+// 客户端拿到新游标后即进入 v2；oldest/popular 不接受旧游标/popular 游标，见列表接口。
+function encodeFeedCursor(item: { top?: number | null; createdAt: Date | string; id: number } | undefined | null): string | null {
+    if (!item) return null;
+    return `${item.top ?? 0}|${new Date(item.createdAt).getTime()}|${item.id}`;
+}
+
 export function FeedService() {
     return new Elysia({ aot: false })
         .use(setup())
         .group('/feed', (group) =>
             group
-                .get('/', async ({ admin, set, query: { page, limit, type, cursor, sortByTime, lightweight }, request }) => {
+                .get('/', async ({ admin, set, query: { page, limit, type, cursor, sort, sortByTime, lightweight }, request }) => {
                     const db: DB = getDB();
                     if ((type === 'draft' || type === 'unlisted') && !admin) {
                         set.status = 403;
@@ -154,10 +185,12 @@ export function FeedService() {
                         set.status = 400;
                         return `Invalid limit parameter: ${limitParseResult.error}`;
                     }
-                    const limit_num = limitParseResult.value!; // 移除限制：允许客户端控制批次大小
+                    const limit_num = Math.min(limitParseResult.value!, 100); // 单页上限 100，防止一次拉取全量文章
+                    const effectiveSort = resolveFeedListSort(sort, sortByTime);
                     
                     let cacheKey = '';
                     let hasNext = false;
+                    let page_num = 0;
                     let feed_list = [];
                     
                     const where = type === 'draft' ? eq(feeds.draft, 1) : type === 'unlisted' ? and(eq(feeds.draft, 0), eq(feeds.listed, 0)) : and(eq(feeds.draft, 0), eq(feeds.listed, 1));
@@ -182,32 +215,54 @@ export function FeedService() {
                     
                     if (cursor) {
                         // 游标分页不使用缓存，因为数据是动态的
-                        // 深度优化：优化cursor解析，减少字符串操作
-                        const pipeIndex = cursor.indexOf('|');
-                        if (pipeIndex === -1) {
+                        if (effectiveSort === 'popular') {
+                            set.status = 400;
+                            return 'Cursor pagination is not supported for popular sort, use page pagination';
+                        }
+                        const cursorParts = cursor.split('|');
+                        const isLegacyCursor = cursorParts.length === 2;
+                        if (!isLegacyCursor && cursorParts.length !== 3) {
+                            set.status = 400;
+                            return 'Invalid cursor format';
+                        }
+                        if (isLegacyCursor && effectiveSort === 'oldest') {
+                            set.status = 400;
+                            return 'Legacy cursor is not supported for oldest sort, restart from the first page';
+                        }
+
+                        // v2: top|timestamp|id；旧格式: timestamp|id（按 top=0 段兼容）
+                        const topParseResult = isLegacyCursor
+                            ? { success: true, value: 0 }
+                            : safeParseInt(cursorParts[0], { allowNegative: true, allowZero: true, min: -2147483648, max: 2147483647 });
+                        const timestampParseResult = safeParseInt(cursorParts[isLegacyCursor ? 0 : 1], { allowNegative: false, min: 0 });
+                        const idParseResult = safeParseId(cursorParts[isLegacyCursor ? 1 : 2]);
+
+                        if (!topParseResult.success || !timestampParseResult.success || !idParseResult.success) {
                             set.status = 400;
                             return 'Invalid cursor format';
                         }
 
-                        // 安全的cursor解析
-                        const timestampParseResult = safeParseInt(cursor.slice(0, pipeIndex), { allowNegative: false, min: 0 });
-                        const idParseResult = safeParseId(cursor.slice(pipeIndex + 1));
-
-                        if (!timestampParseResult.success || !idParseResult.success) {
-                            set.status = 400;
-                            return 'Invalid cursor format';
-                        }
-
-                        const cursorTimestamp = timestampParseResult.value!;
+                        const cursorTop = topParseResult.value!;
+                        const cursorDate = new Date(timestampParseResult.value!);
                         const cursorId = idParseResult.value!;
 
-                        const cursorCondition = or(
-                            lt(feeds.createdAt, new Date(cursorTimestamp)),
-                            and(
-                                eq(feeds.createdAt, new Date(cursorTimestamp)),
-                                lt(feeds.id, cursorId)
+                        // keyset 条件必须与排序键完全同序，否则置顶/同时间文章会被跳过或重复
+                        const cursorCondition = effectiveSort === 'time'
+                            ? or(
+                                lt(feeds.createdAt, cursorDate),
+                                and(eq(feeds.createdAt, cursorDate), lt(feeds.id, cursorId))
                             )
-                        );
+                            : effectiveSort === 'oldest'
+                                ? or(
+                                    lt(feeds.top, cursorTop),
+                                    and(eq(feeds.top, cursorTop), gt(feeds.createdAt, cursorDate)),
+                                    and(eq(feeds.top, cursorTop), eq(feeds.createdAt, cursorDate), gt(feeds.id, cursorId))
+                                )
+                                : or(
+                                    lt(feeds.top, cursorTop),
+                                    and(eq(feeds.top, cursorTop), lt(feeds.createdAt, cursorDate)),
+                                    and(eq(feeds.top, cursorTop), eq(feeds.createdAt, cursorDate), lt(feeds.id, cursorId))
+                                );
 
                         // 优化：添加更严格的限制和超时保护
                         const maxLimit = limit_num + 1; // 移除限制：允许获取请求数量+1用于判断hasNext
@@ -230,7 +285,7 @@ export function FeedService() {
                                     columns: { id: true, username: true, avatar: true }
                                 }
                             },
-                            orderBy: sortByTime ? [desc(feeds.createdAt), desc(feeds.id)] : [desc(feeds.top), desc(feeds.createdAt), desc(feeds.id)],
+                            orderBy: feedListOrderBy(effectiveSort),
                             limit: maxLimit,
                         });
 
@@ -294,7 +349,7 @@ export function FeedService() {
                             size: size[0].count as number,
                             data: feed_list.slice(0, limit_num),
                             hasNext,
-                            cursor: feed_list.length > 0 ? `${feed_list[feed_list.length - 1]?.createdAt.getTime()}|${feed_list[feed_list.length - 1]?.id}` : null
+                            cursor: hasNext ? encodeFeedCursor(feed_list[limit_num - 1]) : null
                         };
 
                         // 添加HTTP缓存控制头
@@ -313,8 +368,8 @@ export function FeedService() {
                             return `Invalid page parameter: ${pageParseResult.error}`;
                         }
 
-                        const page_num = pageParseResult.value! - 1; // 转换为0基索引
-                        cacheKey = `feeds_type:${type}_page:${page_num}_limit:${limit_num}_sort:${sortByTime ? 'time' : 'default'}`;
+                        page_num = pageParseResult.value! - 1; // 转换为0基索引
+                        cacheKey = `feeds_v2_type:${type}_page:${page_num}_limit:${limit_num}_sort:${effectiveSort}`;
                         
                         // 检查缓存是否存在（草稿/未列出列表不读公共缓存）
                         const isNormalType = type === undefined || type === 'normal' || type === '';
@@ -358,7 +413,7 @@ export function FeedService() {
                                 columns: { id: true, username: true, avatar: true }
                             }
                         },
-                            orderBy: sortByTime ? [desc(feeds.createdAt), desc(feeds.id)] : [desc(feeds.top), desc(feeds.createdAt), desc(feeds.id)],
+                            orderBy: feedListOrderBy(effectiveSort),
                         offset: page_num * limit_num,
                         limit: limit_num + 1,
                     });
@@ -420,20 +475,18 @@ export function FeedService() {
                     
                     let nextCursor = null;
                     if (feed_list.length === limit_num + 1) {
-                        const lastItem = feed_list.pop();
+                        feed_list.pop();
                         hasNext = true;
-                        
-                        if (lastItem) {
-                            const createdAt = new Date(lastItem.createdAt).getTime();
-                            nextCursor = `${createdAt}|${lastItem.id}`;
-                        }
+                        nextCursor = effectiveSort === 'popular' ? null : encodeFeedCursor(feed_list[feed_list.length - 1]);
                     }
                     
                     const data = {
                         size: size[0].count,
                         data: feed_list,
                         hasNext,
-                        cursor: nextCursor
+                        cursor: nextCursor,
+                        page: page_num + 1,
+                        limit: limit_num
                     }
                     
                     if (type === undefined || type === 'normal' || type === '') {
@@ -446,7 +499,9 @@ export function FeedService() {
                         size: size[0].count as number,
                         data: data.data,
                         hasNext: data.hasNext,
-                        cursor: data.cursor
+                        cursor: data.cursor,
+                        page: data.page,
+                        limit: data.limit
                     };
 
                     // 生成ETag并设置HTTP缓存控制头
@@ -472,6 +527,7 @@ export function FeedService() {
                         limit: t.Optional(t.Numeric()),
                         type: t.Optional(t.String()),
                         cursor: t.Optional(t.String()),
+                        sort: t.Optional(t.String()),
                         sortByTime: t.Optional(t.Boolean()),
                         lightweight: t.Optional(t.Boolean())
                     })

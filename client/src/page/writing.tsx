@@ -532,6 +532,49 @@ function ArticleInfoEditor({ title, setTitle }: {
   );
 }
 
+// 标签统一格式：逗号分隔（如 "技术, 生活"）。
+// 兼容旧格式输入/缓存："#技术 #生活"、"#技术,#生活"、"#技术#生活"，剥离 # 后拆分；
+// 无 # 的多词标签（如 "hello world, 技术"）按逗号拆分，内部空格保留，不会被合并成一个标签。
+function parseTags(raw: string): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const segment of raw.split(/[,，、]/)) {
+    const parts = segment.includes('#') ? segment.split('#') : [segment];
+    for (const part of parts) {
+      const tag = part.trim().replace(/^#+/, '').trim();
+      if (tag && !seen.has(tag)) {
+        seen.add(tag);
+        result.push(tag);
+      }
+    }
+  }
+  return result;
+}
+
+function normalizeTagString(raw: string): string {
+  return parseTags(raw).join(', ');
+}
+
+function formatTags(tags: string[]): string {
+  return parseTags(tags.join(', ')).join(', ');
+}
+
+// 错误对象转可渲染字符串，避免把 Error/对象直接渲染或传给弹窗
+function errorToMessage(error: unknown): string {
+  if (!error) return '';
+  if (typeof error === 'string') return error;
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
+    return (error as { message: string }).message;
+  }
+  try {
+    return JSON.stringify(error) || String(error);
+  } catch {
+    return String(error);
+  }
+}
+
 // 优化的标签管理组件 - 移到组件外部
 function TagManager({ tags, setTags }: {
   tags: string;
@@ -542,9 +585,7 @@ function TagManager({ tags, setTags }: {
   const [showTagInput, setShowTagInput] = useState(false);
 
   // 解析标签字符串为数组
-  const tagArray = useMemo(() =>
-    tags ? tags.split(',').map(tag => tag.trim()).filter(tag => tag) : []
-  , [tags]);
+  const tagArray = useMemo(() => parseTags(tags), [tags]);
 
   // 标签颜色配置（与其他页面保持一致的鲜艳颜色）
   const tagColors = useMemo(() => [
@@ -571,8 +612,10 @@ function TagManager({ tags, setTags }: {
 
   // 添加标签
   const addTag = useCallback(() => {
-    if (tagInput.trim() && !tagArray.includes(tagInput.trim())) {
-      const newTags = [...tagArray, tagInput.trim()];
+    // 输入框可一次输入多个标签：逗号分隔为主，兼容旧 # 格式
+    const incoming = parseTags(tagInput);
+    if (incoming.length > 0) {
+      const newTags = [...tagArray, ...incoming.filter(tag => !tagArray.includes(tag))];
       setTags(newTags.join(', '));
       setTagInput('');
       setShowTagInput(false);
@@ -590,7 +633,7 @@ function TagManager({ tags, setTags }: {
       {tagArray.map((tag, index) => (
         <span
           key={index}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium shadow-sm hover:shadow-md transition-all duration-200 ${getTagColor(tag)}`}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium shadow-sm hover:shadow-md transition-all duration-200 max-w-full break-words ${getTagColor(tag)}`}
         >
           <i className="ri-price-tag-3-line text-xs opacity-80"></i>
           {tag}
@@ -605,7 +648,7 @@ function TagManager({ tags, setTags }: {
 
       {/* 添加标签按钮或输入框 */}
       {showTagInput ? (
-        <div className="flex items-center space-x-2 h-8">
+        <div className="flex items-center gap-2 h-8 w-full min-w-0 sm:w-auto">
           <input
             type="text"
             value={tagInput}
@@ -617,7 +660,7 @@ function TagManager({ tags, setTags }: {
               }
             }}
             placeholder={t('writing.tag_name_placeholder')}
-            className="px-3 py-2 text-xs border border-orange-300 dark:border-orange-600 rounded-lg bg-white/80 dark:bg-gray-700/80 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-orange-500 focus:border-transparent w-28 backdrop-blur-sm shadow-sm h-8"
+            className="px-3 py-2 text-xs border border-orange-300 dark:border-orange-600 rounded-lg bg-white/80 dark:bg-gray-700/80 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-orange-500 focus:border-transparent flex-1 min-w-0 sm:w-28 sm:flex-none backdrop-blur-sm shadow-sm h-8"
             autoFocus
           />
           <button
@@ -1341,8 +1384,8 @@ const useEditorDragDrop = (editorRef: React.RefObject<editor.IStandaloneCodeEdit
               }]);
               resolve();
             }, (error) => {
-              showAlert(error);
-              reject(new Error(error));
+              showAlert(errorToMessage(error));
+              reject(new Error(errorToMessage(error)));
             });
           } else {
             uploadImage(file, (url) => {
@@ -1368,8 +1411,8 @@ const useEditorDragDrop = (editorRef: React.RefObject<editor.IStandaloneCodeEdit
               }]);
               resolve();
             }, (error) => {
-              showAlert(error);
-              reject(new Error(error));
+              showAlert(errorToMessage(error));
+              reject(new Error(errorToMessage(error)));
             });
           }
         });
@@ -1635,7 +1678,7 @@ async function uploadFileWithThumbnail(file: File, onSuccess: (url: string, thum
     }
   } catch (e: any) {
     console.error(e);
-    showAlert(t("upload.failed", { error: e.message || JSON.stringify(e) || 'Server error' }));
+    showAlert(t("upload.failed", { error: errorToMessage(e) || 'Server error' }));
   }
 }
 
@@ -1681,7 +1724,7 @@ async function uploadImage(file: File, onSuccess: (url: string) => void, showAle
     }
   } catch (e: any) {
     console.error(e);
-    showAlert(t("upload.failed", { error: e.message || JSON.stringify(e) || 'Server error' }));
+    showAlert(t("upload.failed", { error: errorToMessage(e) || 'Server error' }));
   }
 }
 
@@ -2044,7 +2087,7 @@ export function WritingPage({ id }: { id?: number }) {
       title: currentTitle,
       content,
       summary,
-      tags,
+      tags: normalizeTagString(tags),
       alias
     });
     showAlert(t('drafts.save_success'));
@@ -2057,7 +2100,7 @@ export function WritingPage({ id }: { id?: number }) {
     setContent(draft.content);
     setTitle(draft.title);
     setSummary(draft.summary);
-    setTags(draft.tags);
+    setTags(normalizeTagString(draft.tags));
     setAlias(draft.alias);
     
     // 如果编辑器实例存在，更新其内容
@@ -2173,11 +2216,7 @@ export function WritingPage({ id }: { id?: number }) {
     // 防止重复提交
     if (publishing || publishFeedMutation.isPending) return;
 
-    const tagsplit =
-      tags
-        .split("#")
-        .filter((tag: string) => tag !== "")
-        .map((tag: string) => tag.trim()) || [];
+    const tagsplit = parseTags(tags);
 
     // 验证必填字段
     if (!title) {
@@ -2230,7 +2269,7 @@ export function WritingPage({ id }: { id?: number }) {
       onError: (error: any) => {
         setPublishing(false)
         setIsPublishing(false); // 重置发布状态
-        showAlert(error.message || t("notification.save_failed"));
+        showAlert(errorToMessage(error) || t("notification.save_failed"));
       }
     });
   }
@@ -2259,7 +2298,7 @@ export function WritingPage({ id }: { id?: number }) {
 
       if (cachedTitle == "" && extendedFeedData.title) setTitle(extendedFeedData.title);
       if (cachedTags == "" && extendedFeedData.hashtags)
-        setTags(extendedFeedData.hashtags.map(({ name }) => `#${name}`).join(" "));
+        setTags(formatTags(extendedFeedData.hashtags.map(({ name }) => name)));
       if (cachedAlias == "" && extendedFeedData.alias) setAlias(extendedFeedData.alias);
       if (cachedContent == "") setContent(extendedFeedData.content);
       if (cachedSummary == "") setSummary(extendedFeedData.summary || "");

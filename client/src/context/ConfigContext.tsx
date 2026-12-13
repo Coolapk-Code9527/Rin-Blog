@@ -13,6 +13,10 @@ export interface ExtendedConfigContextType {
   configLoaded: boolean;
   /** 初始加载状态 - 用于控制首屏渲染 */
   initialLoading?: boolean;
+  /** 配置加载失败/超时信息（已降级为缓存/默认配置，configLoaded 仍为 true 避免骨架无限等待） */
+  configError?: string | null;
+  /** 重新从服务器加载配置 */
+  retryConfig?: () => void;
 }
 
 /**
