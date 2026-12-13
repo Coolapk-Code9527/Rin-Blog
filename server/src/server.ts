@@ -17,13 +17,17 @@ import { StatsService } from './services/stats';
 export const app = () => new Elysia({ aot: false })
     .use(cors({
         aot: false,
-        origin: '*',
+        // 仅自有域名 + 本地开发，保留 credentials 时禁止 *
+        origin: [
+            'https://blog.115694.xyz',
+            'https://gblog.115694.xyz',
+            /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
+        ],
         methods: '*',
         allowedHeaders: [
             'authorization',
             'content-type',
-            'x-thumbnail-key',
-            'x-content-type'
+            'x-thumbnail-parent'
         ],
         maxAge: 600,
         credentials: true,

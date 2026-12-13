@@ -316,8 +316,9 @@ export function FeedService() {
                         const page_num = pageParseResult.value! - 1; // 转换为0基索引
                         cacheKey = `feeds_type:${type}_page:${page_num}_limit:${limit_num}_sort:${sortByTime ? 'time' : 'default'}`;
                         
-                        // 检查缓存是否存在
-                        const cached = await cache.get(cacheKey);
+                        // 检查缓存是否存在（草稿/未列出列表不读公共缓存）
+                        const isNormalType = type === undefined || type === 'normal' || type === '';
+                        const cached = isNormalType ? await cache.get(cacheKey) : null;
                         
                         // 如果存在缓存，检查If-None-Match和ETag是否匹配
                         if (cached && cached.etag) {
@@ -458,9 +459,11 @@ export function FeedService() {
                         set.headers[key] = value;
                     });
 
-                    // 存储ETag到缓存中
-                    const resultWithEtag = { ...result, etag };
-                    await cache.set(cacheKey, resultWithEtag);
+                    // 存储ETag到缓存中（仅公开列表进公共缓存）
+                    if ((type === undefined || type === 'normal' || type === '') && cacheKey) {
+                        const resultWithEtag = { ...result, etag };
+                        await cache.set(cacheKey, resultWithEtag);
+                    }
 
                     return result;
                 }, {
@@ -591,7 +594,8 @@ export function FeedService() {
                     const cached = await cache.get(cacheKey);
                     
                     // 如果有缓存且包含etag，设置HTTP缓存控制头
-                    if (cached && (cached as any).etag) {
+                    // 仅公开文章缓存可直接返回；草稿/未列出/旧格式缓存一律回源判权限
+                    if (cached && (cached as any).etag && (cached as any).draft === 0 && (cached as any).listed === 1) {
                         const etag = (cached as any).etag;
                         // 添加HTTP缓存控制头
                         const maxAgeSeconds = Math.floor(SERVER_CACHE_CONFIG.FEEDS.SINGLE / 1000);
@@ -684,8 +688,8 @@ export function FeedService() {
                         uv
                     };
 
-                    // 只有公开文章才进入公共缓存
-                    const shouldCache = !feed.draft;
+                    // 只有公开且已列出文章才进入公共缓存
+                    const shouldCache = !feed.draft && feed.listed === 1;
                     if (shouldCache) {
                         // 计算缓存时间（秒）
                         const maxAgeSeconds = Math.floor(SERVER_CACHE_CONFIG.FEEDS.SINGLE / 1000);
@@ -1053,7 +1057,7 @@ export function FeedService() {
 
             // 修复：优化搜索查询，添加数据库级分页
             const searchResults = await cache.getOrSet(cacheKey, async () => {
-                const baseWhere = admin ? whereClause : and(whereClause, eq(feeds.draft, 0));
+                const baseWhere = admin ? whereClause : and(whereClause, eq(feeds.draft, 0), eq(feeds.listed, 1));
 
                 // 获取总数（用于分页）
                 const totalCount = await db

@@ -1573,7 +1573,7 @@ async function uploadFileWithThumbnail(file: File, onSuccess: (url: string, thum
           .map(b => b.toString(16).padStart(2, '0'))
           .join('');
 
-        // 构造缩略图key（统一命名规则：thumb_ + hash）
+        // key 由服务端按内容哈希生成，前端只传父目录提示
         const thumbnailKey = `${S3_FOLDER}/thumb_${thumbnailHash}`;
 
         // 直接上传缩略图到R2（统一逻辑）
@@ -1583,8 +1583,7 @@ async function uploadFileWithThumbnail(file: File, onSuccess: (url: string, thum
             method: 'POST',
             headers: {
               'Content-Type': 'application/octet-stream',
-              'X-Thumbnail-Key': thumbnailKey,
-              'X-Content-Type': 'image/jpeg',
+              'X-Thumbnail-Parent': '/' + S3_FOLDER,
               ...headersWithAuth()
             },
             body: thumbnailBuffer

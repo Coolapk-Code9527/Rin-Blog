@@ -86,7 +86,7 @@ export async function uploadFile(
           .map(b => b.toString(16).padStart(2, '0'))
           .join('');
 
-        // 构造缩略图key（统一命名规则：thumb_ + hash）
+        // key 由服务端按内容哈希生成，前端只传父目录提示
         const thumbnailKey = parentPath === '/'
           ? `thumb_${thumbnailHash}`
           : `${parentPath.replace(/^\//, '')}/thumb_${thumbnailHash}`;
@@ -98,8 +98,7 @@ export async function uploadFile(
             method: 'POST',
             headers: {
               'Content-Type': 'application/octet-stream',
-              'X-Thumbnail-Key': thumbnailKey,
-              'X-Content-Type': 'image/jpeg',
+              'X-Thumbnail-Parent': parentPath,
               ...headersWithAuth()
             },
             body: thumbnailBuffer

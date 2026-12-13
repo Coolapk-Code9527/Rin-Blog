@@ -13,6 +13,38 @@ import { safeParseId, safeParsePage, safeParseLimit } from "../utils/validation"
 import { SERVER_CACHE_CONFIG } from "../utils/cacheConstants";
 import { PublicCache } from "../utils/cache";
 
+// P0 安全止血：自有域名白名单（proxy）与上传校验
+const OWN_HOSTS = new Set([
+    'blog.115694.xyz',
+    'gblog.115694.xyz',
+    'blogserver.115694.xyz',
+    'blogbucket.115694.xyz',
+    'localhost',
+    '127.0.0.1',
+]);
+const MAX_FILE_SIZE = 200 * 1024 * 1024; // 文件管理单文件上限 200MB
+const MAX_THUMBNAIL_SIZE = 2 * 1024 * 1024; // 缩略图上限 2MB
+const MAX_PROXY_SIZE = 10 * 1024 * 1024; // 代理响应上限 10MB
+// 可在公开域名下直接执行的危险类型，禁止上传（管理员也不行）
+const BLOCKED_UPLOAD_EXT = new Set(['html', 'htm', 'xhtml', 'js', 'mjs', 'cjs', 'php', 'jsp', 'asp', 'aspx', 'exe', 'sh', 'bat', 'cmd', 'ps1']);
+const BLOCKED_UPLOAD_MIME = new Set(['text/html', 'application/xhtml+xml', 'text/javascript', 'application/javascript', 'application/x-javascript']);
+
+function isSafePathSegment(seg: string): boolean {
+    return !!seg && seg !== '.' && seg !== '..' && !/[\\/\u0000-\u001f]/.test(seg);
+}
+function isSafeParentPath(p: string): boolean {
+    if (p === '/' || p === '') return true;
+    return p.split('/').filter(Boolean).every(isSafePathSegment);
+}
+// 图片魔数嗅探，返回真实 MIME 或 null
+function sniffImageMime(buf: Uint8Array): string | null {
+    if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+    if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+    if (buf.length >= 6 && buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return 'image/gif';
+    if (buf.length >= 12 && buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 && buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50) return 'image/webp';
+    return null;
+}
+
 // 优化：哈希计算缓存，避免重复计算（扩大缓存容量）
 const hashCache = new Map<string, string>();
 const LARGE_FILE_THRESHOLD = 10 * 1024 * 1024; // 10MB阈值，大文件使用分块哈希
@@ -359,10 +391,18 @@ export function FileService() {
                 })
                 
                 // 创建文件夹
-                .post('/folder', async ({ body, uid, set }) => {
+                .post('/folder', async ({ body, uid, admin, set }) => {
                     if (!uid) {
                         set.status = 401;
                         return { error: 'Unauthorized' };
+                    }
+                    if (!admin) {
+                        set.status = 403;
+                        return { error: 'Permission denied' };
+                    }
+                    if (!isSafePathSegment(body.name) || !isSafeParentPath(body.parentPath || '/')) {
+                        set.status = 400;
+                        return { error: 'Invalid folder name or path' };
                     }
                     const db = getDB();
                     if (!db) {
@@ -446,10 +486,31 @@ export function FileService() {
                 })
                 
                 // 上传文件
-                .post('/', async ({ body, uid, set }) => {
+                .post('/', async ({ body, uid, admin, set }) => {
                     if (!uid) {
                         set.status = 401;
                         return { error: 'Unauthorized' };
+                    }
+                    if (!admin) {
+                        set.status = 403;
+                        return { error: 'Permission denied' };
+                    }
+                    if (body.file && body.file.size > MAX_FILE_SIZE) {
+                        set.status = 413;
+                        return { error: 'File too large' };
+                    }
+                    {
+                        const fname = (body.name || body.file?.name || '').toLowerCase();
+                        const ext = fname.includes('.') ? fname.split('.').pop() || '' : '';
+                        const mime = (body.file?.type || '').toLowerCase();
+                        if (BLOCKED_UPLOAD_EXT.has(ext) || BLOCKED_UPLOAD_MIME.has(mime)) {
+                            set.status = 400;
+                            return { error: 'File type not allowed' };
+                        }
+                        if (!isSafeParentPath(body.parentPath || '/')) {
+                            set.status = 400;
+                            return { error: 'Invalid parent path' };
+                        }
                     }
                     const db = getDB();
                     if (!db) {
@@ -591,7 +652,7 @@ export function FileService() {
                 })
 
                 // 获取单个文件信息
-                .get('/:id', async ({ params, uid, set }) => {
+                .get('/:id', async ({ params, uid, admin, set }) => {
                     if (!uid) {
                         set.status = 401;
                         return { error: 'Unauthorized' };
@@ -642,7 +703,8 @@ export function FileService() {
                             })
                             .from(feedFiles)
                             .innerJoin(feeds, eq(feedFiles.feedId, feeds.id))
-                            .where(eq(feedFiles.fileId, fileId));
+                            // 非管理员只看公开文章的引用，草稿/未列出标题不泄露
+                            .where(admin ? eq(feedFiles.fileId, fileId) : and(eq(feedFiles.fileId, fileId), eq(feeds.draft, 0), eq(feeds.listed, 1)));
 
                         return {
                             ...file,
@@ -1133,14 +1195,40 @@ export function FileService() {
                 })
 
                 // 新增通用代理接口，解决前端 fetch 跨域问题
-                .get('/proxy', async ({ query, set }) => {
+                .get('/proxy', async ({ query, admin, set }) => {
+                    if (!admin) {
+                        set.status = 403;
+                        return { error: 'Permission denied' };
+                    }
                     const { url } = query;
                     if (!url || typeof url !== 'string') {
                         set.status = 400;
                         return { error: 'Missing url param' };
                     }
+                    let target: URL;
                     try {
-                        const resp = await fetch(url);
+                        target = new URL(url);
+                    } catch {
+                        set.status = 400;
+                        return { error: 'Invalid url' };
+                    }
+                    const isLocal = target.hostname === 'localhost' || target.hostname === '127.0.0.1';
+                    if (!OWN_HOSTS.has(target.hostname) || (target.protocol !== 'https:' && !(isLocal && target.protocol === 'http:'))) {
+                        set.status = 403;
+                        return { error: 'Host not allowed' };
+                    }
+                    try {
+                        const resp = await fetch(target.toString(), { signal: AbortSignal.timeout(10000) });
+                        // 重定向后复查最终域名
+                        if (resp.url && !OWN_HOSTS.has(new URL(resp.url).hostname)) {
+                            set.status = 403;
+                            return { error: 'Redirect host not allowed' };
+                        }
+                        const declaredSize = Number(resp.headers.get('content-length') || 0);
+                        if (declaredSize > MAX_PROXY_SIZE) {
+                            set.status = 413;
+                            return { error: 'Response too large' };
+                        }
                         let contentType = resp.headers.get('content-type') || '';
                         // 补充 charset
                         if (
@@ -1161,11 +1249,12 @@ export function FileService() {
                                 contentType = guessed;
                             }
                         }
-                        set.headers['Access-Control-Allow-Origin'] = '*';
-                        set.headers['Access-Control-Allow-Methods'] = 'GET,OPTIONS';
-                        set.headers['Access-Control-Allow-Headers'] = '*';
                         set.headers['Content-Type'] = contentType;
                         const buf = await resp.arrayBuffer();
+                        if (buf.byteLength > MAX_PROXY_SIZE) {
+                            set.status = 413;
+                            return { error: 'Response too large' };
+                        }
                         return new Response(buf, { headers: set.headers });
                     } catch (e) {
                         set.status = 502;
@@ -1301,10 +1390,18 @@ export function FileService() {
                     })
                 })
                 // 新增：更新文件缩略图的端点
-                .patch('/:id/thumbnail', async ({ params: { id }, body: { thumbnailHash }, uid, set }) => {
+                .patch('/:id/thumbnail', async ({ params: { id }, body: { thumbnailHash }, uid, admin, set }) => {
                     if (!uid) {
                         set.status = 401;
                         return 'Unauthorized';
+                    }
+                    if (!admin) {
+                        set.status = 403;
+                        return 'Permission denied';
+                    }
+                    if (!/^[a-f0-9]{40}$/.test(thumbnailHash)) {
+                        set.status = 400;
+                        return 'Invalid thumbnail hash';
                     }
 
                     const db = getDB();
@@ -1355,34 +1452,50 @@ export function FileService() {
                 })
 
                 // 直接上传缩略图到R2（统一逻辑）
-                .post('/upload-thumbnail', async ({ headers, body, uid, set }) => {
+                .post('/upload-thumbnail', async ({ headers, body, uid, admin, set }) => {
                     if (!uid) {
                         set.status = 401;
                         return { error: 'Unauthorized' };
                     }
+                    if (!admin) {
+                        set.status = 403;
+                        return { error: 'Permission denied' };
+                    }
 
-                    const thumbnailKey = headers['x-thumbnail-key'];
-                    const contentType = headers['x-content-type'] || 'image/jpeg';
-
-                    if (!thumbnailKey) {
+                    // key 由服务端按内容哈希生成，客户端只能给父目录提示，禁止任意 key 覆盖
+                    const parentHint = headers['x-thumbnail-parent'] || '/';
+                    if (!isSafeParentPath(parentHint)) {
                         set.status = 400;
-                        return { error: 'Missing thumbnail key' };
+                        return { error: 'Invalid thumbnail parent path' };
+                    }
+                    const buf = body instanceof Uint8Array ? body : new Uint8Array(body as ArrayBuffer);
+                    if (buf.byteLength === 0 || buf.byteLength > MAX_THUMBNAIL_SIZE) {
+                        set.status = 413;
+                        return { error: 'Thumbnail too large' };
+                    }
+                    const contentType = sniffImageMime(buf);
+                    if (!contentType) {
+                        set.status = 400;
+                        return { error: 'Thumbnail must be a jpeg/png/gif/webp image' };
                     }
 
                     try {
                         const env = getEnv();
                         const s3 = createS3Client();
                         const bucket = env.S3_BUCKET;
+                        const hashArray = await crypto.subtle.digest('SHA-1', buf);
+                        const thumbnailHash = [...new Uint8Array(hashArray)].map(b => b.toString(16).padStart(2, '0')).join('');
+                        const parent = parentHint.replace(/^\/+|\/+$/g, '');
+                        const thumbnailKey = (parent ? parent + '/' : '') + 'thumb_' + thumbnailHash;
 
-                        // 直接上传到R2
                         await s3.send(new PutObjectCommand({
                             Bucket: bucket,
                             Key: thumbnailKey,
-                            Body: new Uint8Array(body as ArrayBuffer),
+                            Body: buf,
                             ContentType: contentType,
                         }));
 
-                        return { success: true, key: thumbnailKey };
+                        return { success: true, key: thumbnailKey, hash: thumbnailHash };
                     } catch (error: any) {
                         console.error('Error uploading thumbnail:', error);
                         set.status = 500;

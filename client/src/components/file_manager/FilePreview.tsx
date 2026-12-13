@@ -8,6 +8,7 @@ import mammoth from 'mammoth';
 import JSZip from 'jszip';
 // @ts-ignore
 import ePub from 'epubjs';
+import { headersWithAuth } from '../../utils/auth';
 import {
   MODAL_Z_INDEX,
   MODAL_CONTAINER_CLASSES,
@@ -229,10 +230,11 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
           }
           setTextLoading(false);
         })
-        .catch(() => {
-          // fallback 到后端代理
-          const proxyUrl = `/api/proxy?url=${encodeURIComponent(file.url)}`;
-          fetch(proxyUrl)
+        .catch(async () => {
+          // fallback 到后端管理员代理（仅自有域名）
+          const { endpoint } = await import('../../main');
+          const proxyUrl = `${endpoint}/files/proxy?url=${encodeURIComponent(file.url)}`;
+          fetch(proxyUrl, { headers: headersWithAuth() })
             .then(async r => {
               const txt = await r.text();
               if (

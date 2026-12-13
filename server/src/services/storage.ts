@@ -25,7 +25,7 @@ export function StorageService() {
         .use(setup())
         .group('/storage', (group) =>
             group
-                .post('/', async ({ uid, set, body: { key, file } }) => {
+                .post('/', async ({ uid, admin, set, body: { key, file } }) => {
 
                     if (!endpoint) {
                         set.status = 500;
@@ -46,6 +46,22 @@ export function StorageService() {
                     if (!uid) {
                         set.status = 401;
                         return 'Unauthorized';
+                    }
+                    if (!admin) {
+                        set.status = 403;
+                        return 'Permission denied';
+                    }
+                    if (file.size > 50 * 1024 * 1024) {
+                        set.status = 413;
+                        return 'File too large';
+                    }
+                    {
+                        const ext = (key.includes('.') ? key.split('.').pop() || '' : '').toLowerCase();
+                        const allowed = ['jpg','jpeg','png','gif','webp','avif','mp4','webm','mov','mp3','wav','ogg','pdf','txt','md','zip'];
+                        if (!allowed.includes(ext)) {
+                            set.status = 400;
+                            return 'File type not allowed';
+                        }
                     }
                     // 安全的文件扩展名提取，防止undefined
                     const suffix = key.includes(".") ? (key.split('.').pop() || "") : "";

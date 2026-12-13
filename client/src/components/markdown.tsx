@@ -8,6 +8,43 @@ import {
 } from "react-syntax-highlighter/dist/esm/styles/prism";
 import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+
+// Markdown 消毒白名单：默认 GitHub schema + 本站媒体标签；
+// iframe 仅 https 且渲染层再做域名白名单+sandbox；embed/object/svg 不放行。
+const sanitizeSchema = {
+  ...defaultSchema,
+  tagNames: [
+    ...(defaultSchema.tagNames || []),
+    "video", "audio", "source", "iframe",
+  ],
+  attributes: {
+    ...defaultSchema.attributes,
+    "*": [...((defaultSchema.attributes && defaultSchema.attributes["*"]) || []), "className"],
+    video: ["src", "controls", "poster", "preload", "width", "height", "loop", "muted", "playsInline"],
+    audio: ["src", "controls", "preload", "loop"],
+    source: ["src", "type"],
+    iframe: ["src", "width", "height", "title", "allow", "allowFullScreen", "loading", "referrerPolicy"],
+    input: [["type", "checkbox"], "checked", "disabled"],
+  },
+  protocols: {
+    ...defaultSchema.protocols,
+    src: ["http", "https", "data"],
+    poster: ["http", "https", "data"],
+  },
+};
+// iframe 域名白名单（视频/演示嵌入）
+const IFRAME_HOSTS = [
+  "www.youtube.com", "www.youtube-nocookie.com", "player.vimeo.com",
+  "player.bilibili.com", "codepen.io", "codesandbox.io",
+];
+function isAllowedIframeSrc(src?: string): boolean {
+  if (!src) return false;
+  try {
+    const u = new URL(src);
+    return u.protocol === "https:" && IFRAME_HOSTS.includes(u.hostname);
+  } catch { return false; }
+}
 import gfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import remarkMermaid from "../remark/remarkMermaid";
@@ -380,7 +417,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
       className="toc-content markdown-body dark:text-gray-200"
       remarkPlugins={[gfm, remarkBreaks, remarkMermaid, remarkMath, remarkAlert]}
       children={content}
-      rehypePlugins={[rehypeKatex, rehypeRaw]}
+      rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatex]}
       components={{
         img({ node, src, ...props }) {
           // 类型安全修复：安全地获取offset，避免非空断言风险
@@ -1043,15 +1080,16 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             </button>
           );
         },
-        iframe({ src, ...props }) {
-          // 移除原有width/height，统一用样式控制
-          // 过滤掉不支持的属性
-          const { allowTransparency, ...validProps } = props;
+        iframe({ src }) {
+          if (!isAllowedIframeSrc(src)) return null;
           return (
             <div className="w-full my-4 rounded-xl overflow-hidden" style={{ position: 'relative', paddingBottom: '56.25%', height: 0 }}>
               <iframe
                 src={src}
-                {...validProps}
+                title="embedded-content"
+                sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
                 width="100%"
                 height="100%"
                 style={{
@@ -1069,50 +1107,9 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             </div>
           );
         },
-        embed({ src, ...props }) {
-          return (
-            <div className="w-full my-4 rounded-xl overflow-hidden" style={{ position: 'relative', paddingBottom: '56.25%', height: 0 }}>
-              <embed
-                src={src}
-                {...props}
-                width="100%"
-                height="100%"
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  height: '100%',
-                  border: 0,
-                  borderRadius: '12px',
-                  background: '#000'
-                }}
-              />
-            </div>
-          );
-        },
-        object({ data, ...props }) {
-          return (
-            <div className="w-full my-4 rounded-xl overflow-hidden" style={{ position: 'relative', paddingBottom: '56.25%', height: 0 }}>
-              <object
-                data={data}
-                {...props}
-                width="100%"
-                height="100%"
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  height: '100%',
-                  border: 0,
-                  borderRadius: '12px',
-                  background: '#000'
-                }}
-              />
-            </div>
-          );
-        },
+        // embed/object 不再渲染（消毒层亦不放行），避免插件型 XSS 面
+        embed() { return null; },
+        object() { return null; },
         svg({ children, ...props }) {
           return (
             <svg {...props} style={{ maxWidth: '100%', height: 'auto', display: 'block', margin: '0 auto' }}>

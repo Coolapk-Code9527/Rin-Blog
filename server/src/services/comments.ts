@@ -20,7 +20,7 @@ export function CommentService() {
         .use(setup())
         .group('/feed/comment', (group) =>
             group
-                .get('/:feed', async ({ params: { feed }, set }) => {
+                .get('/:feed', async ({ params: { feed }, admin, set }) => {
                     // 检查评论功能是否启用
                     const commentEnabled = await ClientConfig().getOrDefault('comment.enabled', true);
                     if (!commentEnabled) {
@@ -34,6 +34,16 @@ export function CommentService() {
                         return `Invalid feed ID: ${parseResult.error}`;
                     }
                     const feedId = parseResult.value!;
+                    // 文章可见性：草稿/未列出文章的评论非管理员不可见
+                    const feedRecord = await db.query.feeds.findFirst({ where: eq(feeds.id, feedId) });
+                    if (!feedRecord) {
+                        set.status = 404;
+                        return 'Feed not found';
+                    }
+                    if (!admin && (feedRecord.draft !== 0 || feedRecord.listed !== 1)) {
+                        set.status = 403;
+                        return 'Permission denied';
+                    }
                     try {
                     try {
                         // 优化：限制评论数量，避免CPU超时
@@ -56,6 +66,8 @@ export function CommentService() {
                             if (comment.nickname) {
                                 return {
                                     ...comment,
+                                    // nickname 存的是 昵称|邮箱，API 永不返回邮箱部分
+                                    nickname: comment.nickname.split('|')[0],
                                     userId: undefined,
                                     user: undefined
                                 };
@@ -136,7 +148,7 @@ export function CommentService() {
                         return [];
                     }
                 })
-                .post('/:feed', async ({ uid, set, params: { feed }, body: { content, nickname, isAnonymous, email, parentId } }) => {
+                .post('/:feed', async ({ uid, admin, set, params: { feed }, body: { content, nickname, isAnonymous, email, parentId } }) => {
                     // 检查评论功能是否启用
                     const commentEnabled = await ClientConfig().getOrDefault('comment.enabled', true);
                     if (!commentEnabled) {
@@ -178,6 +190,10 @@ export function CommentService() {
                     if (!exist) {
                         set.status = 400;
                         return 'Feed not found';
+                    }
+                    if (!admin && (exist.draft !== 0 || exist.listed !== 1)) {
+                        set.status = 403;
+                        return 'Permission denied';
                     }
 
                     try {
@@ -329,7 +345,7 @@ export function CommentService() {
                         
                         // 简化权限判断逻辑：管理员可以删除任何评论，普通用户只能删除自己的评论
                         // 匿名评论使用ANONYMOUS_USER_ID，普通用户不能删除这些评论
-                        const userId = parseInt(uid);
+                        const userId = Number(uid);
                         if (!admin && comment.userId !== userId) {
                         set.status = 403;
                         return 'Permission denied';
