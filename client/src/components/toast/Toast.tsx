@@ -155,7 +155,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }): JSX.
     <>
       {children}
       <div
-        className="fixed top-5 right-5 flex flex-col gap-3 items-end pointer-events-none select-none"
+        className="fixed top-5 right-5 left-5 sm:left-auto flex flex-col gap-3 items-end pointer-events-none select-none"
         style={{ zIndex: MODAL_Z_INDEX.CRITICAL }}
       >
         {toasts.map((toast) => (
@@ -260,7 +260,7 @@ function ToastItemComponent({ toast, onRemove }: { toast: ToastItem; onRemove: (
       aria-live={getAriaLive()}
       aria-label={getAriaLabel()}
       tabIndex={toast.persistent ? 0 : -1}
-      className={`pointer-events-auto min-w-[220px] max-w-sm rounded-lg shadow-enhanced-lg ${toastGlassClass} text-sm font-medium animate-toastSlideIn transition-all duration-300 hover:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2 ${getToastStyles()}`}
+      className={`pointer-events-auto w-full sm:w-auto min-w-0 sm:min-w-[220px] max-w-full sm:max-w-sm rounded-lg shadow-enhanced-lg ${toastGlassClass} text-sm font-medium animate-toastSlideIn transition-all duration-300 hover:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2 ${getToastStyles()}`}
     >
       {/* 进度条（仅在progress类型时显示） */}
       {toast.type === 'progress' && typeof toast.progress === 'number' && (
@@ -276,7 +276,7 @@ function ToastItemComponent({ toast, onRemove }: { toast: ToastItem; onRemove: (
         <i className={`${getToastIcon()} text-lg flex-shrink-0`}></i>
 
         <div className="flex-1 min-w-0">
-          <span className="block truncate">{toast.message}</span>
+          <span className="block break-words">{toast.message}</span>
           {toast.type === 'progress' && typeof toast.progress === 'number' && (
             <span className="text-xs opacity-75 mt-1 block">{Math.round(toast.progress)}%</span>
           )}
@@ -286,7 +286,7 @@ function ToastItemComponent({ toast, onRemove }: { toast: ToastItem; onRemove: (
         <div className="flex items-center gap-1 flex-shrink-0">
           {toast.action && (
             <button
-              className="text-xs px-2 py-1 rounded bg-white/20 hover:bg-white/30 dark:bg-black/20 dark:hover:bg-black/30 transition-colors duration-150"
+              className="text-xs px-2 py-1 rounded whitespace-nowrap bg-white/20 hover:bg-white/30 dark:bg-black/20 dark:hover:bg-black/30 transition-colors duration-150"
               onClick={toast.action.onClick}
             >
               {toast.action.label}

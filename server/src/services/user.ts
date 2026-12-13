@@ -103,6 +103,8 @@ export function UserService() {
                     query: t.Object({
                         state: t.String(),
                         code: t.String(),
+                        // GitHub OAuth 回调新增 iss 参数（RFC 9207），不允许会拒绝登录
+                        iss: t.Optional(t.String()),
                     })
                 })
                 .get('/profile', async ({ set, uid }) => {
