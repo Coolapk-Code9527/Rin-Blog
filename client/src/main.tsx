@@ -12,7 +12,6 @@ import './components.css'
 import { listenSystemMode, initializeTheme } from './utils/darkModeUtils'
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { ApiClient } from './types/api';
-import { StagewiseToolbar } from '@stagewise/toolbar-react';
 import { setupGlobalErrorHandlers } from './components/ErrorBoundary';
 
 // 模拟API服务器类型，临时替代 'rin-server/src/server' 模块
@@ -93,7 +92,10 @@ if (isDev) {
     toolbarRoot.id = 'stagewise-toolbar-root';
     document.body.appendChild(toolbarRoot);
   }
-  ReactDOM.createRoot(toolbarRoot).render(
-    <StagewiseToolbar config={toolbarConfig} />
-  );
+  // 动态导入，开发工具栏不进生产主包
+  import('@stagewise/toolbar-react').then(({ StagewiseToolbar }) => {
+    ReactDOM.createRoot(toolbarRoot).render(
+      <StagewiseToolbar config={toolbarConfig} />
+    );
+  });
 }

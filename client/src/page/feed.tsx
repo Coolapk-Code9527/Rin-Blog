@@ -18,7 +18,6 @@ import {timeago} from "../utils/timeago";
 import {Button, IconButton} from "../components/button";
 import {Tips} from "../components/tips";
 import {useLoginModal} from "../hooks/useLoginModal";
-import mermaid from "mermaid";
 import {AdjacentSection} from "../components/adjacent_feed.tsx";
 
 import { Pagination } from "../components/pagination";
@@ -532,73 +531,7 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
   );
 }
 
-export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
-  const [isOpened, setIsOpened] = React.useState(false);
-  const { t } = useTranslation();
-
-  // 使用智能毛玻璃效果
-  const glassClass = useGlassEffect(GLASS_LAYERS.STRONG);
-
-  return (
-    <div className="lg:hidden">
-      <IconButton
-        icon="ri-menu-2-fill"
-        onClick={() => setIsOpened(true)}
-        title="显示目录"
-        variant="secondary"
-        size="medium"
-      />
-      <ReactModal
-        isOpen={isOpened}
-        style={{
-          content: {
-            top: "50%",
-            left: "50%",
-            right: "auto",
-            bottom: "auto",
-            marginRight: "-50%",
-            transform: "translate(-50%, -50%)",
-            padding: "0",
-            border: "none",
-            borderRadius: "16px",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "center",
-            alignItems: "center",
-            background: "none",
-            maxHeight: "80vh",
-            maxWidth: "90vw",
-          },
-          overlay: {
-            backgroundColor: "rgba(0, 0, 0, 0.5)",
-            zIndex: 1000,
-          },
-        }}
-        onRequestClose={() => setIsOpened(false)}
-      >
-        <div className={`w-[85vw] sm:w-[60vw] lg:w-[40vw] overflow-hidden relative t-primary ${glassClass} rounded-2xl p-5 max-h-[70vh] overflow-y-auto shadow-enhanced-xl border border-neutral-200/60 dark:border-neutral-700/60`}>
-          <div className="flex justify-between items-center mb-2 pb-2 border-b border-gray-100 dark:border-gray-700">
-            <h3 className="font-medium flex items-center gap-2">
-              <i className="ri-list-unordered text-theme"></i>
-              {t("toc.title", { defaultValue: "目录" })}
-            </h3>
-            <IconButton
-              icon="ri-close-line"
-              onClick={() => setIsOpened(false)}
-              title="关闭目录"
-              variant="secondary"
-              size="small"
-            />
-          </div>
-          <div className="custom-scrollbar overflow-y-auto max-h-[50vh] pt-1 pl-1">
-            <TOC />
-          </div>
-        </div>
-      </ReactModal>
-    </div>
-  );
-}
-
+export { TOCHeader } from "../components/toc-header";
 function CommentInput({
   id,
   onRefresh,

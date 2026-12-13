@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+// 本仓 React 类型声明缺 lazy/Suspense 具名导出，走 React 命名空间
+const { lazy, Suspense } = React as any
 import { Helmet } from 'react-helmet-async'
 import { getCookie } from 'typescript-cookie'
 import { DefaultParams, PathPattern, Route, Switch, useRoute } from 'wouter'
@@ -10,24 +12,40 @@ import useTableOfContents from './hooks/useTableOfContents.tsx'
 import { client } from './main'
 import { BackgroundProvider } from './context/BackgroundContext'
 import { BackgroundManager, GlassOverlay } from './components/BackgroundManager'
-import { CallbackPage } from './page/callback'
-import { FeedPage, TOCHeader } from './page/feed'
 import { FeedsPage } from './page/feeds'
-import { FilesPage } from './page/files'
-import { FriendsPage } from './page/friends'
-import { HashtagPage } from './page/hashtag.tsx'
-import { HashtagsPage } from './page/hashtags.tsx'
-import { Settings } from "./page/settings.tsx"
-import { TimelinePage } from './page/timeline'
-import { WritingPage } from './page/writing'
+import { TOCHeader } from './components/toc-header'
+
+// 路由级分包：除首页外页面按需加载（writing 含 monaco、files 含 xlsx/mammoth/epub、
+// feed 含 markdown/mermaid 等重依赖不再进首屏主包）
+const CallbackPage = lazy(() => import('./page/callback').then(m => ({ default: m.CallbackPage })))
+const FeedPage = lazy(() => import('./page/feed').then(m => ({ default: m.FeedPage })))
+const FilesPage = lazy(() => import('./page/files').then(m => ({ default: m.FilesPage })))
+const FriendsPage = lazy(() => import('./page/friends').then(m => ({ default: m.FriendsPage })))
+const HashtagPage = lazy(() => import('./page/hashtag.tsx').then(m => ({ default: m.HashtagPage })))
+const HashtagsPage = lazy(() => import('./page/hashtags.tsx').then(m => ({ default: m.HashtagsPage })))
+const Settings = lazy(() => import('./page/settings.tsx').then(m => ({ default: m.Settings })))
+const TimelinePage = lazy(() => import('./page/timeline').then(m => ({ default: m.TimelinePage })))
+const WritingPage = lazy(() => import('./page/writing').then(m => ({ default: m.WritingPage })))
+const SearchPage = lazy(() => import('./page/search.tsx').then(m => ({ default: m.SearchPage })))
+const NotFoundPage = lazy(() => import('./page/not-found.tsx').then(m => ({ default: m.NotFoundPage })))
+
+// 页面 chunk 加载兜底：保留页眉页脚，内容区骨架占位，窄屏不白屏不跳版
+function PageFallback() {
+  return (
+    <div className="w-full max-w-3xl mx-auto px-4 py-10 animate-pulse" aria-busy="true">
+      <div className="h-8 w-2/5 rounded-lg bg-neutral-200/70 dark:bg-neutral-700/50 mb-6" />
+      <div className="h-4 w-full rounded bg-neutral-200/60 dark:bg-neutral-700/40 mb-3" />
+      <div className="h-4 w-11/12 rounded bg-neutral-200/60 dark:bg-neutral-700/40 mb-3" />
+      <div className="h-4 w-3/5 rounded bg-neutral-200/60 dark:bg-neutral-700/40" />
+    </div>
+  )
+}
 import { ClientConfigContext, ConfigWrapper, defaultClientConfig } from './state/config.tsx'
 import { Profile, ProfileContext } from './state/profile'
 import { headersWithAuth } from './utils/auth'
 import { tryInt } from './utils/int'
-import { SearchPage } from './page/search.tsx'
 import { Tips, TipsPage } from './components/tips.tsx'
 import { useTranslation } from 'react-i18next'
-import { NotFoundPage } from './page/not-found.tsx'
 import { ToastProvider } from './components/toast/Toast'
 import { GlobalDialogProvider } from './components/dialog'
 import { GlobalMusicPlayer } from './components/GlobalMusicPlayer'
@@ -474,7 +492,9 @@ function RouteMe({ path, children, headerComponent, paddingClassName }:
             </Header>
             <main className="flex-1 relative z-10 min-h-[calc(100vh-240px)]">
               <Padding className={paddingClassName}>
-                {typeof children === 'function' ? children(params) : children}
+                <Suspense fallback={<PageFallback />}>
+                  {typeof children === 'function' ? children(params) : children}
+                </Suspense>
               </Padding>
             </main>
 

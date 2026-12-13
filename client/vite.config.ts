@@ -24,6 +24,21 @@ export default defineConfig(({ mode }) => {
     define: {
       'process.env': JSON.stringify(publicEnv)
     },
+    build: {
+      rollupOptions: {
+        output: {
+          // 首屏必需的框架层单独成包（长缓存）；页面重依赖靠路由 lazy 自然分包，
+          // 不在此强行归组，避免把 lazy 页面的依赖拉回首屏
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (/node_modules\/(react|react-dom|scheduler|wouter)\//.test(id)) return 'vendor-react';
+            if (id.includes('@tanstack/react-query')) return 'vendor-query';
+            if (/node_modules\/(i18next|react-i18next|i18next-browser-languagedetector|i18next-http-backend)\//.test(id)) return 'vendor-i18n';
+            return undefined;
+          },
+        },
+      },
+    },
     plugins: [
       react(),
       // 仅 analyze 模式生成包分析，避免每次构建弹窗/产出 stats

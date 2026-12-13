@@ -1,7 +1,7 @@
 import {Link} from "wouter";
 import {useTranslation} from "react-i18next";
 import {HashTag} from "./hashtag";
-import {SimplifiedMarkdown} from "./markdown";
+import {SimplifiedMarkdown} from "./simplified-markdown";
 import React, { useMemo, useCallback } from "react";
 import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
 import { ViewMode } from "./view_toggle";
