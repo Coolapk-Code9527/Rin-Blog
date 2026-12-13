@@ -18,9 +18,10 @@ export const app = () => new Elysia({ aot: false })
     .use(cors({
         aot: false,
         // 仅自有域名 + 本地开发，保留 credentials 时禁止 *
+        // 注意：@elysiajs/cors 1.0.2 的字符串 origin 比较有 bug（剥协议后与完整 origin 比较永不相等），必须用 RegExp
         origin: [
-            'https://blog.115694.xyz',
-            'https://gblog.115694.xyz',
+            /^https:\/\/blog\.115694\.xyz$/,
+            /^https:\/\/gblog\.115694\.xyz$/,
             /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
         ],
         methods: '*',
