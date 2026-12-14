@@ -4450,3 +4450,23 @@ main h1, [role="complementary"] h3, aside h3 {
 }
 
 
+
+/* 深色正文强调兜底（高特异性，确保胜过 prose 变量/旧 @apply 规则/懒加载 chunk 顺序）：
+   线上验收 feed/19 深色 strong 仍黑字，本地产物规则链虽指向 token，
+   仍加 html 前缀双保险（data 属性与 .dark class 两条路径），不用 !important。 */
+html[data-color-mode="dark"] .markdown-body strong,
+html[data-color-mode="dark"] .toc-content strong,
+html[data-color-mode="dark"] .wmde-markdown strong,
+html.dark .markdown-body strong,
+html.dark .toc-content strong,
+html.dark .wmde-markdown strong,
+html[data-color-mode="dark"] .prose strong,
+html.dark .prose strong {
+  color: rgb(var(--text-1-rgb));
+}
+html[data-color-mode="dark"] .markdown-body em,
+html[data-color-mode="dark"] .toc-content em,
+html.dark .markdown-body em,
+html.dark .toc-content em {
+  color: rgb(var(--text-2-rgb));
+}
