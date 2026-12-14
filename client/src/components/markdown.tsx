@@ -687,8 +687,12 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             </blockquote>
           );
         },
-        hr({ children, ...props }) {
-          return <hr className="my-8 h-2 border-0 rounded-full bg-gradient-to-r from-gray-200 via-blue-400 to-gray-200 opacity-80 animate-fadeIn" {...props} />;
+        // 分隔线：---/*** /___ 解析后都是 <hr>，按源码首字符区分样式
+        hr({ node }) {
+          const offset = node?.position?.start?.offset ?? 0;
+          const src = content.slice(offset, offset + 12).trimStart();
+          const kind = src.startsWith("*") ? "stars" : src.startsWith("_") ? "underscores" : "dashes";
+          return <hr className={`md-hr md-hr-${kind}`} data-hr={kind} />;
         },
         em({ children, ...props }) {
           return (
