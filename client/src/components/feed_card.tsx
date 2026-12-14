@@ -265,17 +265,18 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                 }>
                     {hashtags.length > 0 ? (
                         <div className={viewMode === 'list'
-                            ? "flex flex-row flex-wrap items-center gap-1 h-full"
-                            : "flex flex-row flex-wrap items-center gap-1.5 sm:gap-2 h-full"
+                            ? "flex flex-row flex-nowrap overflow-hidden items-center gap-1 h-full"
+                            : "flex flex-row flex-nowrap overflow-hidden items-center gap-1.5 sm:gap-2 h-full"
                         }>
-                            {(viewMode === 'list' ? hashtags.slice(0, 2) : hashtags).map(({id, name}) => (
-                                <div key={id} className="animate-fadeIn">
+                            {/* 网格固定高度：标签单行截断+计数，旧实现 flex-wrap 全量被卡片裁切 */}
+                            {hashtags.slice(0, viewMode === 'list' ? 2 : 3).map(({id, name}) => (
+                                <div key={id} className="animate-fadeIn min-w-0">
                                     <HashTag name={name} />
                                 </div>
                             ))}
-                            {viewMode === 'list' && hashtags.length > 2 && (
-                                <span className="text-xs text-gray-400 dark:text-gray-500">
-                                    +{hashtags.length - 2}
+                            {hashtags.length > (viewMode === 'list' ? 2 : 3) && (
+                                <span className="text-xs text-gray-400 dark:text-gray-500 flex-shrink-0">
+                                    +{hashtags.length - (viewMode === 'list' ? 2 : 3)}
                                 </span>
                             )}
                         </div>

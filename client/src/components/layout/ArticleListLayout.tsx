@@ -162,7 +162,7 @@ function ArticleListLayoutComponent({
         {/* 侧边栏区域 - 与内容自然对齐 */}
         {shouldReserveSidebarSpace && (
           <aside
-            className={`hidden lg:block sticky top-[5.5rem] self-start flex flex-col z-20 ${transitionClass}`}
+            className={`hidden lg:block sticky top-[5.5rem] self-start flex flex-col z-20 max-h-[calc(100dvh-6.5rem)] overflow-y-auto overscroll-contain pr-1 pb-2 ${transitionClass}`}
             role="complementary"
             aria-label="侧边栏"
             style={{

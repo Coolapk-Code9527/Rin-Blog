@@ -133,3 +133,53 @@ export function shouldWarnBeforeUnload(opts: {
 }): boolean {
   return opts.dirty && !opts.isPublishing && !opts.pathname.includes("/feed/");
 }
+
+/** 编辑已有文章时服务器字段（水合用）。 */
+export interface ServerFeedFields {
+  title?: string;
+  tags?: string;
+  alias?: string;
+  summary?: string;
+  content?: string;
+  listed?: boolean;
+  draft?: boolean;
+  createdAt?: string | number | Date;
+}
+
+export type FeedField = keyof ServerFeedFields;
+
+/**
+ * 服务器数据水合计划（P1：后台刷新覆盖编辑）。
+ * 背景：useFeed 在窗口聚焦等时机后台 refetch，feedData 引用变化会重跑
+ * 水合 effect；旧逻辑无条件回写 listed/draft/createdAt，且用户清空的
+ * 标题/正文等字段因缓存为空被服务器值回填，编辑被静默覆盖。
+ * 规则：同一篇文章只水合一次（hydrated 后返回空计划，后台刷新一律
+ * 不动本地编辑）；首次水合时，用户已触碰过的字段（touched）不覆盖，
+ * 文本字段仅在本地缓存为空时填入服务器值。
+ */
+export function planFeedHydration(opts: {
+  hydrated: boolean;
+  touched: ReadonlySet<FeedField>;
+  cached: Partial<Record<'title' | 'tags' | 'alias' | 'summary' | 'content', string>>;
+  server: ServerFeedFields;
+}): Partial<ServerFeedFields> {
+  if (opts.hydrated) return {};
+  const plan: Partial<ServerFeedFields> = {};
+  const textFields = ['title', 'tags', 'alias', 'summary', 'content'] as const;
+  for (const field of textFields) {
+    if (opts.touched.has(field)) continue;
+    if ((opts.cached[field] ?? '') !== '') continue;
+    const value = opts.server[field];
+    if (value !== undefined && (field === 'summary' || value !== '')) {
+      plan[field] = value;
+    }
+  }
+  for (const field of ['listed', 'draft', 'createdAt'] as const) {
+    if (opts.touched.has(field)) continue;
+    const value = opts.server[field];
+    if (value !== undefined) {
+      (plan as Record<string, unknown>)[field] = value;
+    }
+  }
+  return plan;
+}

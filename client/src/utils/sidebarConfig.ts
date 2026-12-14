@@ -24,6 +24,12 @@ export interface AuthorConfig {
     twitter?: string;
     telegram?: string;
     qq?: string;
+    bilibili?: string;
+    youtube?: string;
+    weibo?: string;
+    instagram?: string;
+    linkedin?: string;
+    discord?: string;
   };
 }
 
@@ -71,8 +77,9 @@ export function getSidebarConfig(config: ConfigWrapper): SidebarConfig {
 // 从配置包装器中获取作者配置
 export function getAuthorConfig(config: ConfigWrapper): AuthorConfig {
   return {
-    name: config?.get<string>('author.name') || '博主',
-    bio: config?.get<string>('author.bio') || '热爱分享技术与生活的博主。',
+    // ?? 而非 ||：用户清空姓名/简介（""）要尊重，不顶回默认文案
+    name: config?.get<string>('author.name') ?? '博主',
+    bio: config?.get<string>('author.bio') ?? '热爱分享技术与生活的博主。',
     avatar: config?.get<string>('author.avatar') || undefined,
     social: {
       github: config?.get<string>('author.social.github') || undefined,
@@ -81,6 +88,13 @@ export function getAuthorConfig(config: ConfigWrapper): AuthorConfig {
       twitter: config?.get<string>('author.social.twitter') || undefined,
       telegram: config?.get<string>('author.social.telegram') || undefined,
       qq: config?.get<string>('author.social.qq') || undefined,
+      // 设置页可填的其余 6 个平台此前漏读，填了也不显示
+      bilibili: config?.get<string>('author.social.bilibili') || undefined,
+      youtube: config?.get<string>('author.social.youtube') || undefined,
+      weibo: config?.get<string>('author.social.weibo') || undefined,
+      instagram: config?.get<string>('author.social.instagram') || undefined,
+      linkedin: config?.get<string>('author.social.linkedin') || undefined,
+      discord: config?.get<string>('author.social.discord') || undefined,
     }
   };
 }

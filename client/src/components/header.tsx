@@ -440,7 +440,10 @@ function MobileMenu() {
                                                 <i className="ri-logout-circle-line" aria-hidden="true"></i>
                                                 <span>{t('logout')}</span>
                                             </Button>
-                                        ) : (
+                                        ) : !config.get<boolean>('login.enabled') ? null : (
+                                            // 与桌面顶栏同口径：login.enabled=false 时移动端抽屉
+                                            // 也不露登录入口（此前无条件显示，隐藏登录被绕过），
+                                            // 入口只剩页脚「Powered by Rin」连击
                                             <Button
                                                 variant="primary"
                                                 onClick={() => setIsLoginModalOpened(true)}
@@ -875,13 +878,20 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
         }
     }, [isExpanded]);
     
-    // 监听快捷键(Ctrl+K或Command+K)打开搜索框
+    // 监听快捷键(Ctrl+K或Command+K)打开搜索框。
+    // 焦点在输入框/文本域/可编辑区（含写作编辑器）或弹窗打开时不劫持，
+    // 否则编辑中按 Ctrl+K 会被顶栏搜索抢走；Shift/Alt 组合也不触发。
     useEffect(() => {
         const handleKeyPress = (e: KeyboardEvent) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-                e.preventDefault();
-                setIsExpanded(true);
+            if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
+            const target = e.target as HTMLElement | null;
+            if (target && (target.isContentEditable
+                || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+                || target.closest('.monaco-editor, [role="dialog"], .ReactModal__Content'))) {
+                return;
             }
+            e.preventDefault();
+            setIsExpanded(true);
         };
         
         window.addEventListener('keydown', handleKeyPress);

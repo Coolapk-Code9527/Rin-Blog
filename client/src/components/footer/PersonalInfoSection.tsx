@@ -74,7 +74,7 @@ export function PersonalInfoSection() {
       'from-yellow-400 to-yellow-600',
       'from-teal-400 to-teal-600',
     ];
-    const index = name.charCodeAt(0) % colors.length;
+    const index = (name?.charCodeAt(0) || 0) % colors.length;
     return colors[index];
   };
 
@@ -156,7 +156,7 @@ export function PersonalInfoSection() {
             className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br ${getAvatarPlaceholder(authorConfig.name)} flex items-center justify-center text-white font-bold text-lg sm:text-xl shadow-lg transition-all duration-200 hover:scale-105 ${authorConfig.avatar ? 'hidden' : 'flex'}`}
             style={{ display: authorConfig.avatar ? 'none' : 'flex' }}
           >
-            {authorConfig.name.charAt(0).toUpperCase()}
+            {(authorConfig.name || '?').charAt(0).toUpperCase()}
           </div>
         </div>
       )}

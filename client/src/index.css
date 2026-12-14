@@ -664,8 +664,9 @@ html[data-color-mode="dark"][style*="--background-active: 1"] .tag-enhanced {
   height: 100dvh; /* 动态视口高度，处理移动端地址栏 */
   max-height: 100vh;
   max-height: 100dvh;
-  /* 防止内容溢出 */
-  overflow: hidden;
+  /* 短屏（横屏/小屏）时整抽屉可滚，不再 overflow:hidden 把底部导航裁掉 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   /* 硬件加速 */
   transform: translateZ(0);
   will-change: transform;
@@ -674,8 +675,8 @@ html[data-color-mode="dark"][style*="--background-active: 1"] .tag-enhanced {
 /* 移动端侧边栏网格布局优化 */
 .mobile-sidebar-grid {
   display: grid;
-  height: 100%;
-  grid-template-rows: auto auto 1fr;
+  min-height: 100%;
+  grid-template-rows: auto auto minmax(0, 1fr);
   grid-template-areas:
     "header"
     "search"
@@ -687,11 +688,9 @@ html[data-color-mode="dark"][style*="--background-active: 1"] .tag-enhanced {
 /* 移动端侧边栏导航区域 */
 .mobile-sidebar-nav {
   grid-area: nav;
-  /* 确保滚动区域有足够的最小高度 */
-  min-height: 200px;
-  /* 动态计算最大高度，考虑固定区域的空间占用 */
-  max-height: calc(100vh - 200px);
-  max-height: calc(100dvh - 200px);
+  /* 不设 min-height/max-height 硬限：短屏时由外层容器整体滚动，
+     此前 min-height:200px + 头部/搜索区超出视口会被裁切且滚不到 */
+  min-height: 0;
   /* 滚动优化 */
   overflow-y: auto;
   overscroll-behavior: contain;

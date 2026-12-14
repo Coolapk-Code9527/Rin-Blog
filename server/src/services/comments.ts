@@ -10,6 +10,7 @@ import { getDB, getEnv } from "../utils/di";
 import { notify } from "../utils/webhook";
 import { safeParseId, validateStringLength, validateEmail, createSafeErrorResponse } from "../utils/validation";
 import { validateCommentParent, PARENT_VALIDATION_MESSAGES } from "../utils/comment-parent";
+import { buildCommentTree, paginateCommentRoots } from "../utils/public-pages";
 
 // 匿名评论时使用的系统用户ID，通常是第一个用户
 const ANONYMOUS_USER_ID = 1;
@@ -26,7 +27,7 @@ export function CommentService() {
         .use(setup())
         .group('/feed/comment', (group) =>
             group
-                .get('/:feed', async ({ params: { feed }, admin, set }) => {
+                .get('/:feed', async ({ params: { feed }, admin, set, query }) => {
                     // 检查评论功能是否启用
                     const commentEnabled = await ClientConfig().getOrDefault('comment.enabled', true);
                     if (!commentEnabled) {
@@ -51,9 +52,8 @@ export function CommentService() {
                         return 'Permission denied';
                     }
                     try {
-                    try {
-                        // 优化：限制评论数量，避免CPU超时
-                        const maxComments = 200; // 最大评论数量
+                        // 不再截断 200 条：全量建树后按根评论分页返回，
+                        // >200 的新评论经分页/加载更多可见（旧实现 asc 取前 200，新评论永不可见）
                         const all_comments = await db.query.comments.findMany({
                             where: eq(comments.feedId, feedId),
                             columns: { feedId: false },
@@ -62,17 +62,12 @@ export function CommentService() {
                                     columns: { id: true, username: true, avatar: true, permission: true }
                                 }
                             },
-                            // 修复：按创建时间正序获取，便于构建正确的父子关系
                             orderBy: [comments.createdAt],
-                            limit: maxComments
                         });
-
-                        // 处理匿名评论的显示
                         const processedComments = all_comments.map(comment => {
                             if (comment.nickname) {
                                 return {
                                     ...comment,
-                                    // nickname 存的是 昵称|邮箱，API 永不返回邮箱部分
                                     nickname: comment.nickname.split('|')[0],
                                     userId: undefined,
                                     user: undefined
@@ -80,79 +75,22 @@ export function CommentService() {
                             }
                             return comment;
                         });
-
-                        // 深度优化：单次遍历构建树形结构，显著减少CPU消耗
-                        const buildCommentTree = (comments: any[]) => {
-                            // 深度优化：限制处理的评论数量，避免CPU超时
-                            const limitedComments = comments.slice(0, 200); // 最多处理200条评论
-                            const commentMap = new Map();
-                            const rootComments: any[] = [];
-                            const maxDepth = 3; // 深度优化：减少最大嵌套深度从5到3
-                            const maxRepliesPerLevel = 20; // 深度优化：减少每层最大回复数从50到20
-
-                            // 修复：两次遍历构建树形结构，确保父子关系正确
-                            // 第一次遍历：创建所有评论节点的映射
-                            for (const comment of limitedComments) {
-                                const commentNode = { ...comment, replies: [], depth: 0 };
-                                commentMap.set(comment.id, commentNode);
-                            }
-
-                            // 第二次遍历：构建父子关系
-                            for (const comment of limitedComments) {
-                                const commentNode = commentMap.get(comment.id);
-                                if (!commentNode) continue;
-
-                                if (comment.parentId) {
-                                    const parent = commentMap.get(comment.parentId);
-                                    if (parent && parent.depth < maxDepth && parent.replies.length < maxRepliesPerLevel) {
-                                        // 设置深度并添加到父评论
-                                        commentNode.depth = parent.depth + 1;
-                                        parent.replies.push(commentNode);
-                                    } else {
-                                        // 超过深度限制或父评论回复数量限制，作为根评论
-                                        rootComments.push(commentNode);
-                                    }
-                                } else {
-                                    // 根评论
-                                    rootComments.push(commentNode);
-                                }
-                            }
-
-                            // 修复：统一排序逻辑，确保回复按时间正序排列（旧的在前）
-                            const sortQueue = [...rootComments];
-                            while (sortQueue.length > 0) {
-                                const comment = sortQueue.shift()!;
-                                if (comment.replies && comment.replies.length > 0) {
-                                    // 修复：回复按时间正序排序（旧的在前），保持对话的连续性
-                                    comment.replies.sort((a: any, b: any) =>
-                                        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-                                    );
-                                    // 将子回复加入排序队列
-                                    sortQueue.push(...comment.replies);
-                                }
-                            }
-
-                            // 修复：根评论按时间倒序排序（新的在前）
-                            rootComments.sort((a: any, b: any) =>
-                                new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-                            );
-
-                            return rootComments;
-                        };
-
-                        return buildCommentTree(processedComments);
+                        const tree = buildCommentTree(processedComments as any);
+                        // 带分页参数返回分页结构；无参数保持旧数组形态兼容
+                        if (query?.page !== undefined || query?.limit !== undefined) {
+                            return paginateCommentRoots(tree as any, query.page || 1, query.limit || 5, processedComments.length);
+                        }
+                        return tree;
                     } catch (error: any) {
                         console.error("Error fetching comments:", error);
-                        // 如果出错，返回空列表而不是报错
-                        return [];
+                        set.status = 500;
+                        return 'Failed to fetch comments';
                     }
-                        
-
-                    } catch (error) {
-                        console.error("Error fetching comments:", error);
-                        // 如果出错，返回空列表而不是报错
-                        return [];
-                    }
+                }, {
+                    query: t.Object({
+                        page: t.Optional(t.Numeric()),
+                        limit: t.Optional(t.Numeric())
+                    })
                 })
                 .post('/:feed', async ({ uid, admin, set, params: { feed }, body: { content, nickname, isAnonymous, email, parentId } }) => {
                     // 检查评论功能是否启用

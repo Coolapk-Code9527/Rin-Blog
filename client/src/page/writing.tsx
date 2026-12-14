@@ -4,7 +4,7 @@ import i18n from 'i18next';
 import _ from 'lodash';
 import { monaco, setMonacoInstance, type MonacoEditor } from '../utils/monaco';
 // 发布时间用原生 datetime-local，移除 primereact 全量 CSS（writing CSS 大头）
-import Editor from '@monaco-editor/react';
+import Editor, { loader as monacoLoader } from '@monaco-editor/react';
 import React, {useCallback, useContext, useEffect, useRef, useState, useMemo} from "react";
 import {Helmet} from "react-helmet-async";
 import {useTranslation} from "react-i18next";
@@ -38,7 +38,8 @@ import { generateVideoThumbnail, isVideoFile } from '../utils/videoThumbnail';
 import { generateImageThumbnail, isImageFile } from '../utils/imageThumbnail';
 import { uploadThumbnailBlob } from '../utils/fileUpload';
 import { PageContainer } from '../components/container';
-import { makeUploadToken, uploadPlaceholder, findUploadPlaceholder, processUploadQueue, SaveTracker, shouldWarnBeforeUnload } from '../utils/writingEditor';
+import { makeUploadToken, uploadPlaceholder, findUploadPlaceholder, processUploadQueue, SaveTracker, shouldWarnBeforeUnload, planFeedHydration, replaceUploadPlaceholder, removeUploadPlaceholder, type FeedField } from '../utils/writingEditor';
+import { isPlausibleUploadUrl } from '../utils/uploadResult';
 import { TOKENS } from '../lib/tokens';
 
 // 处理process.env问题
@@ -510,14 +511,19 @@ interface ExtendedFeed extends Feed {
 }
 
 // 优化的文章信息编辑器 - 移到组件外部避免重新创建
-function ArticleInfoEditor({ title, setTitle }: {
+function ArticleInfoEditor({ title, setTitle, summary, setSummary }: {
   title: string;
   setTitle: (title: string) => void;
+  summary: string;
+  setSummary: (summary: string) => void;
 }): JSX.Element {
   const { t } = useTranslation();
   const handleTitleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setTitle(e.target.value);
   }, [setTitle]);
+  const handleSummaryChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setSummary(e.target.value);
+  }, [setSummary]);
 
   return (
     <div className="w-full">
@@ -529,6 +535,23 @@ function ArticleInfoEditor({ title, setTitle }: {
           onChange={handleTitleChange}
           placeholder={t('writing.title_placeholder')}
           className="w-full text-lg font-bold bg-transparent border-none outline-none placeholder-gray-400 dark:placeholder-gray-500 text-gray-900 dark:text-gray-100 focus:ring-0 py-1"
+        />
+      </div>
+      {/* 摘要编辑入口：summary 一直参与发布/草稿，但此前无任何输入框，
+          只能被服务器值填充、无法修改（P1 摘要无入口） */}
+      <div className="relative border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1 mt-1.5">
+        <label className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400" htmlFor="writing-summary">
+          <i className="ri-file-text-line" aria-hidden="true"></i>
+          {t('summary', { defaultValue: '摘要' })}
+          <span className="ml-auto tabular-nums">{summary.length}</span>
+        </label>
+        <textarea
+          id="writing-summary"
+          value={summary}
+          onChange={handleSummaryChange}
+          rows={2}
+          placeholder={t('writing.summary_placeholder', { defaultValue: '文章摘要（留空则自动截取正文）' })}
+          className="w-full text-sm bg-transparent border-none outline-none resize-y placeholder-gray-400 dark:placeholder-gray-500 text-gray-900 dark:text-gray-100 focus:ring-0 py-0.5"
         />
       </div>
     </div>
@@ -870,6 +893,27 @@ function MarkdownToolbar({
   editor?: MonacoEditor
 }) {
   const { t } = useTranslation();
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+
+  // 溢出菜单：点击外部 / Esc 关闭
+  useEffect(() => {
+    if (!overflowOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (toolbarRef.current && !toolbarRef.current.contains(e.target as Node)) {
+        setOverflowOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOverflowOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [overflowOpen]);
 
   // 逐行包裹格式化（用于加粗、斜体、删除线等）
   const wrapEachLine = useCallback((before: string, after: string, defaultText: string = '') => {
@@ -1218,80 +1262,119 @@ function MarkdownToolbar({
     }
   }, [editor]);
 
+  // 工具栏收敛（P1：44 个按钮平铺换行占满窄屏）：常用项常显，
+  // 其余按组收进「更多」溢出菜单，功能一个不少。
+  type ToolbarAction = { icon: string; title: string; onClick: () => void; group: string; primary?: boolean };
+  const actions: ToolbarAction[] = [
+    { icon: 'ri-arrow-go-back-line', title: t('toolbar.undo.title'), onClick: handleUndo, group: 'edit', primary: true },
+    { icon: 'ri-arrow-go-forward-line', title: t('toolbar.redo.title'), onClick: handleRedo, group: 'edit', primary: true },
+    { icon: 'ri-format-clear', title: t('toolbar.clearFormat.title'), onClick: clearFormatting, group: 'edit' },
+    { icon: 'ri-bold', title: t('toolbar.bold.title'), onClick: () => wrapEachLine('**', '**', t('toolbar.bold.defaultText')), group: 'format', primary: true },
+    { icon: 'ri-italic', title: t('toolbar.italic.title'), onClick: () => wrapEachLine('*', '*', t('toolbar.italic.defaultText')), group: 'format', primary: true },
+    { icon: 'ri-strikethrough', title: t('toolbar.strikethrough.title'), onClick: () => wrapEachLine('~~', '~~', t('toolbar.strikethrough.defaultText')), group: 'format', primary: true },
+    { icon: 'ri-mark-pen-line', title: t('toolbar.highlight.title'), onClick: () => wrapEachLine('==', '==', t('toolbar.highlight.defaultText')), group: 'format' },
+    { icon: 'ri-underline', title: t('toolbar.underline.title'), onClick: () => wrapEachLine('<u>', '</u>', t('toolbar.underline.defaultText')), group: 'format' },
+    { icon: 'ri-h-1', title: t('toolbar.heading.h1.title'), onClick: () => prefixEachLine('# ', t('toolbar.heading.h1.defaultText')), group: 'heading', primary: true },
+    { icon: 'ri-h-2', title: t('toolbar.heading.h2.title'), onClick: () => prefixEachLine('## ', t('toolbar.heading.h2.defaultText')), group: 'heading', primary: true },
+    { icon: 'ri-h-3', title: t('toolbar.heading.h3.title'), onClick: () => prefixEachLine('### ', t('toolbar.heading.h3.defaultText')), group: 'heading' },
+    { icon: 'ri-list-unordered', title: '无序列表 (支持多行)', onClick: () => insertMultiLineList('unordered'), group: 'list', primary: true },
+    { icon: 'ri-list-ordered', title: '有序列表 (支持多行)', onClick: () => insertMultiLineList('ordered'), group: 'list', primary: true },
+    { icon: 'ri-list-check-2', title: t('toolbar.list.task.title'), onClick: () => prefixEachLine('- [ ] ', t('toolbar.list.task.defaultText')), group: 'list' },
+    { icon: 'ri-checkbox-line', title: t('toolbar.list.completed.title'), onClick: () => prefixEachLine('- [x] ', t('toolbar.list.completed.defaultText')), group: 'list' },
+    { icon: 'ri-double-quotes-l', title: '引用 (支持多行)', onClick: insertMultiLineQuote, group: 'list', primary: true },
+    { icon: 'ri-link', title: '智能插入链接 (自动识别URL)', onClick: insertSmartLink, group: 'insert', primary: true },
+    { icon: 'ri-image-line', title: '智能插入图片 (自动识别图片URL)', onClick: insertSmartImage, group: 'insert', primary: true },
+    { icon: 'ri-video-line', title: t('toolbar.video.title'), onClick: () => insertText('<video controls>\n  <source src="视频链接" type="video/mp4">\n</video>', '', ''), group: 'insert' },
+    { icon: 'ri-music-line', title: t('toolbar.audio.title'), onClick: () => insertText('<audio controls>\n  <source src="音频链接" type="audio/mp3">\n</audio>', '', ''), group: 'insert' },
+    { icon: 'ri-code-line', title: t('toolbar.code.inline.title'), onClick: () => wrapEachLine('`', '`', t('toolbar.code.inline.defaultText')), group: 'code', primary: true },
+    { icon: 'ri-code-s-slash-line', title: t('toolbar.code.block.title'), onClick: () => insertText('```\n', '\n```', t('toolbar.code.block.defaultText')), group: 'code', primary: true },
+    { icon: 'ri-functions', title: t('toolbar.math.title'), onClick: () => insertText('$$\n', '\n$$', 'LaTeX公式'), group: 'code' },
+    { icon: 'ri-table-line', title: t('toolbar.table.title'), onClick: () => insertText('| 表头1 | 表头2 | 表头3 |\n| --- | --- | --- |\n| 内容1 | 内容2 | 内容3 |\n'), group: 'structure' },
+    { icon: 'ri-separator', title: t('toolbar.separator.title'), onClick: () => insertText('---\n'), group: 'structure' },
+    { icon: 'ri-layout-grid-line', title: t('toolbar.details.title'), onClick: () => insertText('<details>\n<summary>点击展开</summary>\n\n隐藏内容\n\n</details>', '', ''), group: 'structure' },
+    { icon: 'ri-text-spacing', title: t('toolbar.style.center.title'), onClick: () => wrapEachLine('<center>', '</center>', t('toolbar.style.center.defaultText')), group: 'style' },
+    { icon: 'ri-palette-line', title: t('toolbar.style.color.title'), onClick: () => wrapEachLine('<span style="color: red;">', '</span>', t('toolbar.style.color.defaultText')), group: 'style' },
+    { icon: 'ri-star-line', title: t('toolbar.mark.star.title'), onClick: () => prefixEachLine('⭐ ', t('toolbar.mark.star.defaultText')), group: 'mark' },
+    { icon: 'ri-lightbulb-line', title: t('toolbar.mark.tip.title'), onClick: () => prefixEachLine('💡 ', t('toolbar.mark.tip.defaultText')), group: 'mark' },
+    { icon: 'ri-fire-line', title: t('toolbar.mark.hot.title'), onClick: () => prefixEachLine('🔥 ', t('toolbar.mark.hot.defaultText')), group: 'mark' },
+    { icon: 'ri-bookmark-line', title: t('toolbar.mark.bookmark.title'), onClick: () => prefixEachLine('📌 ', t('toolbar.mark.bookmark.defaultText')), group: 'mark' },
+    { icon: 'ri-information-line', title: t('toolbar.note.title'), onClick: () => insertText('> [!NOTE]\n> ', '', '注意事项'), group: 'callout' },
+    { icon: 'ri-alert-line', title: t('toolbar.warning.title'), onClick: () => insertText('> [!WARNING]\n> ', '', '警告信息'), group: 'callout' },
+    { icon: 'ri-file-text-line', title: t('toolbar.comment.title'), onClick: () => wrapEachLine('<!-- ', ' -->', t('toolbar.comment.defaultText')), group: 'callout' },
+    { icon: 'ri-time-line', title: t('toolbar.time.title'), onClick: insertCurrentTime, group: 'quick' },
+    { icon: 'ri-calendar-2-line', title: t('toolbar.date.title'), onClick: () => insertText(new Date().toLocaleDateString('zh-CN')), group: 'quick' },
+    { icon: 'ri-user-line', title: t('toolbar.mention.title'), onClick: () => insertText('@', '', '用户名'), group: 'quick' },
+    { icon: 'ri-hashtag', title: t('toolbar.hashtag.title'), onClick: () => insertText('#', '', '标签'), group: 'quick' },
+    { icon: 'ri-external-link-line', title: t('toolbar.external_link.title'), onClick: () => insertText('[外部链接](https://)', '', ''), group: 'quick' },
+    { icon: 'ri-download-line', title: t('toolbar.download.title'), onClick: () => insertText('[下载文件](文件链接)', '', ''), group: 'quick' },
+    { icon: 'ri-keyboard-line', title: t('toolbar.keyboard.title'), onClick: () => wrapEachLine('<kbd>', '</kbd>', t('toolbar.keyboard.defaultText')), group: 'quick' },
+    { icon: 'ri-text-wrap', title: t('toolbar.linebreak.title'), onClick: () => insertText('<br>', '', ''), group: 'quick' },
+  ];
+  const groupLabels: Record<string, string> = {
+    edit: t('writing.toolbar_group.edit', { defaultValue: '编辑' }),
+    format: t('writing.toolbar_group.format', { defaultValue: '格式' }),
+    heading: t('writing.toolbar_group.heading', { defaultValue: '标题' }),
+    list: t('writing.toolbar_group.list', { defaultValue: '列表' }),
+    insert: t('writing.toolbar_group.insert', { defaultValue: '插入' }),
+    code: t('writing.toolbar_group.code', { defaultValue: '代码' }),
+    structure: t('writing.toolbar_group.structure', { defaultValue: '结构' }),
+    style: t('writing.toolbar_group.style', { defaultValue: '样式' }),
+    mark: t('writing.toolbar_group.mark', { defaultValue: '标记' }),
+    callout: t('writing.toolbar_group.callout', { defaultValue: '提示' }),
+    quick: t('writing.toolbar_group.quick', { defaultValue: '快速插入' }),
+  };
+  const primaryActions = actions.filter((a) => a.primary);
+  const overflowGroups = Object.keys(groupLabels)
+    .map((group) => ({ group, items: actions.filter((a) => !a.primary && a.group === group) }))
+    .filter((g) => g.items.length > 0);
+
   return (
-    <div className="flex items-center space-x-0.5 flex-wrap gap-y-1">
-      {/* 编辑操作工具 */}
-      <ToolbarButton icon="ri-arrow-go-back-line" onClick={handleUndo} title={t('toolbar.undo.title')} variant="ghost" />
-      <ToolbarButton icon="ri-arrow-go-forward-line" onClick={handleRedo} title={t('toolbar.redo.title')} variant="ghost" />
-      <ToolbarButton icon="ri-format-clear" onClick={clearFormatting} title={t('toolbar.clearFormat.title')} variant="ghost" />
-
-      {/* 基础格式工具 - 支持多行处理 */}
-      <ToolbarButton icon="ri-bold" onClick={() => wrapEachLine('**', '**', t('toolbar.bold.defaultText'))} title={t('toolbar.bold.title')} variant="ghost" />
-      <ToolbarButton icon="ri-italic" onClick={() => wrapEachLine('*', '*', t('toolbar.italic.defaultText'))} title={t('toolbar.italic.title')} variant="ghost" />
-      <ToolbarButton icon="ri-strikethrough" onClick={() => wrapEachLine('~~', '~~', t('toolbar.strikethrough.defaultText'))} title={t('toolbar.strikethrough.title')} variant="ghost" />
-      <ToolbarButton icon="ri-mark-pen-line" onClick={() => wrapEachLine('==', '==', t('toolbar.highlight.defaultText'))} title={t('toolbar.highlight.title')} variant="ghost" />
-      <ToolbarButton icon="ri-underline" onClick={() => wrapEachLine('<u>', '</u>', t('toolbar.underline.defaultText'))} title={t('toolbar.underline.title')} variant="ghost" />
-
-
-      {/* 标题工具 - 支持多行处理 */}
-      <ToolbarButton icon="ri-h-1" onClick={() => prefixEachLine('# ', t('toolbar.heading.h1.defaultText'))} title={t('toolbar.heading.h1.title')} variant="ghost" />
-      <ToolbarButton icon="ri-h-2" onClick={() => prefixEachLine('## ', t('toolbar.heading.h2.defaultText'))} title={t('toolbar.heading.h2.title')} variant="ghost" />
-      <ToolbarButton icon="ri-h-3" onClick={() => prefixEachLine('### ', t('toolbar.heading.h3.defaultText'))} title={t('toolbar.heading.h3.title')} variant="ghost" />
-
-      {/* 列表工具 */}
-      <ToolbarButton icon="ri-list-unordered" onClick={() => insertMultiLineList('unordered')} title="无序列表 (支持多行)" variant="ghost" />
-      <ToolbarButton icon="ri-list-ordered" onClick={() => insertMultiLineList('ordered')} title="有序列表 (支持多行)" variant="ghost" />
-      <ToolbarButton icon="ri-list-check-2" onClick={() => prefixEachLine('- [ ] ', t('toolbar.list.task.defaultText'))} title={t('toolbar.list.task.title')} variant="ghost" />
-      <ToolbarButton icon="ri-checkbox-line" onClick={() => prefixEachLine('- [x] ', t('toolbar.list.completed.defaultText'))} title={t('toolbar.list.completed.title')} variant="ghost" />
-      <ToolbarButton icon="ri-double-quotes-l" onClick={insertMultiLineQuote} title="引用 (支持多行)" variant="ghost" />
-
-      {/* 插入工具 */}
-      <ToolbarButton icon="ri-link" onClick={insertSmartLink} title="智能插入链接 (自动识别URL)" variant="ghost" />
-      <ToolbarButton icon="ri-image-line" onClick={insertSmartImage} title="智能插入图片 (自动识别图片URL)" variant="ghost" />
-      <ToolbarButton icon="ri-video-line" onClick={() => insertText('<video controls>\n  <source src="视频链接" type="video/mp4">\n</video>', '', '')} title={t('toolbar.video.title')} variant="ghost" />
-      <ToolbarButton icon="ri-music-line" onClick={() => insertText('<audio controls>\n  <source src="音频链接" type="audio/mp3">\n</audio>', '', '')} title={t('toolbar.audio.title')} variant="ghost" />
-
-      {/* 代码工具 - 支持多行处理 */}
-      <ToolbarButton icon="ri-code-line" onClick={() => wrapEachLine('`', '`', t('toolbar.code.inline.defaultText'))} title={t('toolbar.code.inline.title')} variant="ghost" />
-      <ToolbarButton icon="ri-code-s-slash-line" onClick={() => insertText('```\n', '\n```', t('toolbar.code.block.defaultText'))} title={t('toolbar.code.block.title')} variant="ghost" />
-      <ToolbarButton icon="ri-functions" onClick={() => insertText('$$\n', '\n$$', 'LaTeX公式')} title={t('toolbar.math.title')} variant="ghost" />
-
-      {/* 结构工具 */}
-      <ToolbarButton
-        icon="ri-table-line"
-        onClick={() => insertText('| 表头1 | 表头2 | 表头3 |\n| --- | --- | --- |\n| 内容1 | 内容2 | 内容3 |\n')}
-        title={t('toolbar.table.title')}
-        variant="ghost"
-      />
-      <ToolbarButton icon="ri-separator" onClick={() => insertText('---\n')} title={t('toolbar.separator.title')} variant="ghost" />
-      <ToolbarButton icon="ri-layout-grid-line" onClick={() => insertText('<details>\n<summary>点击展开</summary>\n\n隐藏内容\n\n</details>', '', '')} title={t('toolbar.details.title')} variant="ghost" />
-
-      {/* 样式工具 - 支持多行处理 */}
-      <ToolbarButton icon="ri-text-spacing" onClick={() => wrapEachLine('<center>', '</center>', t('toolbar.style.center.defaultText'))} title={t('toolbar.style.center.title')} variant="ghost" />
-      <ToolbarButton icon="ri-palette-line" onClick={() => wrapEachLine('<span style="color: red;">', '</span>', t('toolbar.style.color.defaultText'))} title={t('toolbar.style.color.title')} variant="ghost" />
-
-      {/* 标记工具 - 支持多行处理 */}
-      <ToolbarButton icon="ri-star-line" onClick={() => prefixEachLine('⭐ ', t('toolbar.mark.star.defaultText'))} title={t('toolbar.mark.star.title')} variant="ghost" />
-      <ToolbarButton icon="ri-lightbulb-line" onClick={() => prefixEachLine('💡 ', t('toolbar.mark.tip.defaultText'))} title={t('toolbar.mark.tip.title')} variant="ghost" />
-      <ToolbarButton icon="ri-fire-line" onClick={() => prefixEachLine('🔥 ', t('toolbar.mark.hot.defaultText'))} title={t('toolbar.mark.hot.title')} variant="ghost" />
-      <ToolbarButton icon="ri-bookmark-line" onClick={() => prefixEachLine('📌 ', t('toolbar.mark.bookmark.defaultText'))} title={t('toolbar.mark.bookmark.title')} variant="ghost" />
-
-      {/* 提示工具 */}
-      <ToolbarButton icon="ri-information-line" onClick={() => insertText('> [!NOTE]\n> ', '', '注意事项')} title={t('toolbar.note.title')} variant="ghost" />
-      <ToolbarButton icon="ri-alert-line" onClick={() => insertText('> [!WARNING]\n> ', '', '警告信息')} title={t('toolbar.warning.title')} variant="ghost" />
-      <ToolbarButton icon="ri-file-text-line" onClick={() => wrapEachLine('<!-- ', ' -->', t('toolbar.comment.defaultText'))} title={t('toolbar.comment.title')} variant="ghost" />
-
-      {/* 快速插入工具 */}
-      <ToolbarButton icon="ri-time-line" onClick={insertCurrentTime} title={t('toolbar.time.title')} variant="ghost" />
-      <ToolbarButton icon="ri-calendar-2-line" onClick={() => insertText(new Date().toLocaleDateString('zh-CN'))} title={t('toolbar.date.title')} variant="ghost" />
-      <ToolbarButton icon="ri-user-line" onClick={() => insertText('@', '', '用户名')} title={t('toolbar.mention.title')} variant="ghost" />
-      <ToolbarButton icon="ri-hashtag" onClick={() => insertText('#', '', '标签')} title={t('toolbar.hashtag.title')} variant="ghost" />
-      <ToolbarButton icon="ri-external-link-line" onClick={() => insertText('[外部链接](https://)', '', '')} title={t('toolbar.external_link.title')} variant="ghost" />
-      <ToolbarButton icon="ri-download-line" onClick={() => insertText('[下载文件](文件链接)', '', '')} title={t('toolbar.download.title')} variant="ghost" />
-      <ToolbarButton icon="ri-keyboard-line" onClick={() => wrapEachLine('<kbd>', '</kbd>', t('toolbar.keyboard.defaultText'))} title={t('toolbar.keyboard.title')} variant="ghost" />
-
-      {/* 新增常用工具 */}
-      <ToolbarButton icon="ri-text-wrap" onClick={() => insertText('<br>', '', '')} title={t('toolbar.linebreak.title')} variant="ghost" />
+    <div ref={toolbarRef} className="relative flex items-center space-x-0.5 flex-wrap gap-y-1">
+      {primaryActions.map((action) => (
+        <span key={action.icon + action.title} className="contents">
+          <ToolbarButton icon={action.icon} onClick={action.onClick} title={action.title} variant="ghost" />
+        </span>
+      ))}
+      <button
+        type="button"
+        onClick={() => setOverflowOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={overflowOpen}
+        title={t('writing.toolbar_more', { defaultValue: '更多工具' })}
+        className="h-8 px-2 inline-flex items-center gap-1 rounded-lg text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+      >
+        <i className="ri-more-2-line" aria-hidden="true"></i>
+        <span className="hidden sm:inline">{t('writing.toolbar_more', { defaultValue: '更多' })}</span>
+        <i className={`ri-arrow-down-s-line transition-transform ${overflowOpen ? 'rotate-180' : ''}`} aria-hidden="true"></i>
+      </button>
+      {overflowOpen && (
+        <div
+          role="menu"
+          aria-label={t('writing.toolbar_more', { defaultValue: '更多工具' })}
+          className="absolute left-0 top-full z-30 mt-1 w-[min(92vw,430px)] max-h-[min(60dvh,480px)] overflow-y-auto custom-scrollbar rounded-xl border border-gray-200 dark:border-gray-700 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md shadow-enhanced-lg p-2"
+        >
+          {overflowGroups.map(({ group, items }) => (
+            <div key={group} className="mb-1.5 last:mb-0">
+              <div className="px-1.5 py-1 text-xs font-medium text-gray-500 dark:text-gray-400">{groupLabels[group]}</div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
+                {items.map((action) => (
+                  <button
+                    key={action.icon + action.title}
+                    type="button"
+                    role="menuitem"
+                    title={action.title}
+                    onClick={() => { action.onClick(); setOverflowOpen(false); }}
+                    className="min-h-[40px] flex items-center gap-1.5 px-2 rounded-lg text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                  >
+                    <i className={`${action.icon} shrink-0`} aria-hidden="true"></i>
+                    <span className="truncate">{action.title}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -1498,7 +1581,7 @@ async function uploadFileWithThumbnail(file: File): Promise<{ url: string; thumb
       fileUrl = response.data;
     }
 
-    if (!fileUrl) {
+    if (!isPlausibleUploadUrl(fileUrl)) {
       throw uploadError(t("upload.failed", { error: 'No url returned' }));
     }
 
@@ -1624,7 +1707,7 @@ async function uploadImage(file: File): Promise<string> {
     if (!imageUrl && typeof response.data === 'string') {
       imageUrl = response.data;
     }
-    if (!imageUrl) {
+    if (!isPlausibleUploadUrl(imageUrl)) {
       throw uploadError(t("upload.failed", { error: 'No url returned' }));
     }
     // 图片缩略图客户端生成并关联（失败不影响插入）
@@ -1923,6 +2006,17 @@ export function WritingPage({ id }: { id?: number }) {
 
   // 编辑器加载状态
   const [editorLoaded, setEditorLoaded] = useState(false);
+  // Monaco CDN 加载失败/超时降级（P1）：切 textarea 兜底，不白屏卡死
+  const [editorLoadFailed, setEditorLoadFailed] = useState(false);
+  const [editorAttempt, setEditorAttempt] = useState(0);
+  const fallbackTextareaRef = useRef<HTMLTextAreaElement>(null);
+  // 脏状态保护（P1：后台刷新覆盖编辑）：记录用户已触碰字段与已水合文章，
+  // 服务器数据只在首次水合时填入未触碰字段，之后 refetch 一律不动本地编辑
+  const touchedFieldsRef = useRef<Set<FeedField>>(new Set());
+  const hydratedForRef = useRef<number | null>(null);
+  const markTouched = useCallback((...fields: FeedField[]) => {
+    fields.forEach((field) => touchedFieldsRef.current.add(field));
+  }, []);
 
   // 移除复杂的高度计算，使用CSS Grid来解决布局问题
 
@@ -1934,6 +2028,22 @@ export function WritingPage({ id }: { id?: number }) {
   const [customTemplates, setCustomTemplates] = useState<{name: string, content: string}[]>([]);
   const [showSaveTemplateForm, setShowSaveTemplateForm] = useState(false);
   const [newTemplateName, setNewTemplateName] = useState('');
+
+  // Monaco 从 CDN 加载：失败或 12 秒未就绪即降级 textarea（可重试）
+  useEffect(() => {
+    if (editorLoaded || editorLoadFailed) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (!cancelled) setEditorLoadFailed(true);
+    }, 12000);
+    (monacoLoader as unknown as { init: () => Promise<unknown> }).init().catch(() => {
+      if (!cancelled) setEditorLoadFailed(true);
+    });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [editorLoaded, editorLoadFailed, editorAttempt]);
 
   // 优化的写作统计计算 - 使用 useMemo 避免重复计算
   const writingStats = useMemo(() => {
@@ -1980,14 +2090,45 @@ export function WritingPage({ id }: { id?: number }) {
   }, [saveHistory]);
 
   const handleContentChange = useCallback((data: string | undefined) => {
+    markTouched('content');
     const newContent = data ?? "";
     latestRef.current = { ...latestRef.current, content: newContent };
     setContent(newContent);
     setSaveStatus(saveTrackerRef.current!.isDirty(newContent) ? i18n.t('editing') : i18n.t('save'));
-  }, [setContent]);
+  }, [setContent, markTouched]);
   
+  // 通用文本插入（模板/文件选择共用）：Monaco 未加载或已降级时
+  // 插到 textarea 光标处，功能不因 CDN 失败而失效
+  const insertEditorText = useCallback((text: string) => {
+    markTouched('content');
+    const editor = editorRef.current;
+    if (editor) {
+      const selection = editor.getSelection();
+      if (selection) {
+        editor.executeEdits('', [{ range: selection, text }]);
+        editor.focus();
+        return;
+      }
+    }
+    const textarea = fallbackTextareaRef.current;
+    const current = latestRef.current.content;
+    const start = textarea?.selectionStart ?? current.length;
+    const end = textarea?.selectionEnd ?? current.length;
+    const next = current.slice(0, start) + text + current.slice(end);
+    latestRef.current = { ...latestRef.current, content: next };
+    setContent(next);
+    requestAnimationFrame(() => {
+      const el = fallbackTextareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(start + text.length, start + text.length);
+      }
+    });
+  }, [markTouched, setContent]);
+
   // 恢复历史记录
   const restoreHistory = useCallback((historyItem: HistoryItem) => {
+    markTouched('content');
     setContent(historyItem.content);
     
     // 如果编辑器实例存在，更新其内容
@@ -2040,6 +2181,7 @@ export function WritingPage({ id }: { id?: number }) {
   
   // 加载草稿
   const loadDraftContent = useCallback((draft: Draft) => {
+    markTouched('content', 'title', 'summary', 'tags', 'alias');
     // 更新编辑器内容
     setContent(draft.content);
     setTitle(draft.title);
@@ -2223,6 +2365,39 @@ export function WritingPage({ id }: { id?: number }) {
     });
   }
 
+  // 降级 textarea 粘贴图片（Monaco 不可用时粘贴上传不失效）
+  const handleFallbackPaste = useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const imageFiles = Array.from(event.clipboardData.files).filter((f) => f.type.startsWith('image/'));
+    if (imageFiles.length === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const jobs = imageFiles
+      .filter((file) => {
+        if (file.size > 20 * 1024000) {
+          showAlert(t("upload.failed$size", { size: 20 }));
+          return false;
+        }
+        return true;
+      })
+      .map((file) => ({ file, token: makeUploadToken() }));
+    if (jobs.length === 0) return;
+    insertEditorText(jobs.map(({ file, token }) => uploadPlaceholder(file.name, token, t('uploading'))).join(''));
+    void processUploadQueue(jobs, async ({ file, token }) => {
+      try {
+        const url = await uploadImage(file);
+        const next = replaceUploadPlaceholder(latestRef.current.content, token, `![${file.name}](${url})\n`).content;
+        latestRef.current = { ...latestRef.current, content: next };
+        setContent(next);
+      } catch (error) {
+        const next = removeUploadPlaceholder(latestRef.current.content, token);
+        latestRef.current = { ...latestRef.current, content: next };
+        setContent(next);
+        showAlert(errorToMessage(error));
+        throw error;
+      }
+    });
+  }, [insertEditorText, setContent, showAlert, t]);
+
   // 优化的粘贴处理函数
   const handlePasteProxy = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
     handlePaste(event, editorRef, () => {}, showAlert).catch((e) => showAlert(errorToMessage(e)));
@@ -2233,33 +2408,50 @@ export function WritingPage({ id }: { id?: number }) {
 
   useEffect(() => {
     // 只有当id存在且大于0时才从缓存或服务器加载文章内容
-    // 这确保新文章页面不会被覆盖
-    if (id && id > 0 && feedData) {
-      // 将feedData转换为ExtendedFeed类型
-      const extendedFeedData = feedData as unknown as ExtendedFeed;
-
-      // 检查localStorage中的缓存内容，而不是React状态
-      const cachedTitle = cache.get("title") || "";
-      const cachedTags = cache.get("tags") || "";
-      const cachedAlias = cache.get("alias") || "";
-      const cachedContent = cache.get("content") || "";
-      const cachedSummary = cache.get("summary") || "";
-
-      if (cachedTitle == "" && extendedFeedData.title) setTitle(extendedFeedData.title);
-      if (cachedTags == "" && extendedFeedData.hashtags)
-        setTags(formatTags(extendedFeedData.hashtags.map(({ name }) => name)));
-      if (cachedAlias == "" && extendedFeedData.alias) setAlias(extendedFeedData.alias);
-      if (cachedContent == "") {
-        setContent(extendedFeedData.content);
-        latestRef.current = { ...latestRef.current, content: extendedFeedData.content };
-        saveTrackerRef.current!.resetBaseline(extendedFeedData.content);
-      }
-      if (cachedSummary == "") setSummary(extendedFeedData.summary || "");
-      setListed(extendedFeedData.listed === 1);
-      setDraft(extendedFeedData.draft === 1);
-      setCreatedAt(new Date(extendedFeedData.createdAt));
+    // 这确保新文章页面不会被覆盖。同一篇文章只水合一次：
+    // 后台 refetch（窗口聚焦等）不再回写任何字段，用户编辑不被覆盖；
+    // 首次水合也跳过用户已触碰字段（见 planFeedHydration）。
+    if (!id || id <= 0 || !feedData) return;
+    if (hydratedForRef.current === id) return;
+    const extendedFeedData = feedData as unknown as ExtendedFeed;
+    const plan = planFeedHydration({
+      hydrated: false,
+      touched: touchedFieldsRef.current,
+      cached: {
+        title: cache.get("title") || "",
+        tags: cache.get("tags") || "",
+        alias: cache.get("alias") || "",
+        content: cache.get("content") || "",
+        summary: cache.get("summary") || "",
+      },
+      server: {
+        title: extendedFeedData.title ?? undefined,
+        tags: extendedFeedData.hashtags
+          ? formatTags(extendedFeedData.hashtags.map(({ name }) => name))
+          : undefined,
+        alias: extendedFeedData.alias,
+        content: extendedFeedData.content,
+        summary: extendedFeedData.summary || "",
+        listed: extendedFeedData.listed === 1,
+        draft: extendedFeedData.draft === 1,
+        createdAt: extendedFeedData.createdAt,
+      },
+    });
+    if (plan.title !== undefined) setTitle(plan.title);
+    if (plan.tags !== undefined) setTags(plan.tags);
+    if (plan.alias !== undefined) setAlias(plan.alias);
+    if (plan.summary !== undefined) setSummary(plan.summary);
+    if (plan.content !== undefined) {
+      setContent(plan.content);
+      latestRef.current = { ...latestRef.current, content: plan.content };
+      saveTrackerRef.current!.resetBaseline(plan.content);
     }
-  }, [id, feedData]); // 添加feedData作为依赖
+    if (plan.listed !== undefined) setListed(plan.listed);
+    if (plan.draft !== undefined) setDraft(plan.draft);
+    if (plan.createdAt !== undefined) setCreatedAt(new Date(plan.createdAt));
+    hydratedForRef.current = id;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, feedData]);
 
   // 加载自定义模板
   useEffect(() => {
@@ -2313,11 +2505,8 @@ export function WritingPage({ id }: { id?: number }) {
 
   // 文件插入逻辑
   useEffect(() => {
-    if (!selectedFiles || !editorRef.current) return;
+    if (!selectedFiles) return;
     const files = Array.isArray(selectedFiles) ? selectedFiles : [selectedFiles];
-    const editor = editorRef.current;
-    const selection = editor.getSelection();
-    if (!selection) return;
     let insertText = '';
     files.forEach((file, idx) => {
       if (!file.url) return;
@@ -2345,10 +2534,10 @@ export function WritingPage({ id }: { id?: number }) {
     // 合并多余空行
     insertText = insertText.replace(/\n{3,}/g, '\n\n');
     if (insertText) {
-      editor.executeEdits('', [{ range: selection, text: insertText }]);
+      insertEditorText(insertText);
     }
     setSelectedFiles(null);
-  }, [selectedFiles]);
+  }, [selectedFiles, insertEditorText]);
 
 
 
@@ -2409,11 +2598,10 @@ export function WritingPage({ id }: { id?: number }) {
             <div className="flex-1 lg:flex-[3] writing-main-area">
               {/* 编辑器卡片 - 统一卡片样式，高度与右侧面板对齐 */}
               <div
-                className={`${editorGlassClass} rounded-2xl shadow-enhanced overflow-hidden editor-container mobile-editor-card h-full`}
+                className={`${editorGlassClass} rounded-2xl shadow-enhanced overflow-hidden editor-container mobile-editor-card h-[calc(100dvh-260px)] lg:h-[calc(100vh-200px)]`}
                 style={{
-                  height: 'calc(100vh - 200px)', // 与右侧面板相同的高度
-                  minHeight: '400px', // 移动端最小高度调整
-                  maxHeight: 'calc(100vh - 150px)', // 最大高度限制
+                  minHeight: '400px',
+                  maxHeight: 'calc(100dvh - 150px)',
                   display: 'grid',
                   gridTemplateRows: 'auto auto auto auto 1fr', // 前4行自适应，最后一行占剩余空间
                   gridTemplateColumns: '1fr'
@@ -2519,9 +2707,20 @@ export function WritingPage({ id }: { id?: number }) {
                     display: focusMode ? 'none' : 'block'
                   }}
                 >
-                  <div className="pb-0 border-b border-line-subtle/60">
+                  <div className="pb-0 border-b border-line-subtle/60 relative z-30">
                     {editorLoaded && editorRef.current ? (
                       <MarkdownToolbar editor={editorRef.current} />
+                    ) : editorLoadFailed ? (
+                      <div className="min-h-8 py-1 flex flex-wrap items-center justify-center gap-2 text-amber-600 dark:text-amber-400 text-sm" role="alert">
+                        <span>{t('writing.editor_fallback', { defaultValue: '编辑器加载失败，已切换到纯文本编辑（内容不受影响）' })}</span>
+                        <button
+                          type="button"
+                          className="px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-900/30 transition-colors"
+                          onClick={() => { setEditorLoadFailed(false); setEditorAttempt((a) => a + 1); }}
+                        >
+                          {t('retry', { defaultValue: '重试' })}
+                        </button>
+                      </div>
                     ) : (
                       <div className="h-8 flex items-center justify-center text-gray-400 text-sm">
                         {t('writing.editor_loading')}
@@ -2533,20 +2732,20 @@ export function WritingPage({ id }: { id?: number }) {
                 {/* 区域3：标签区域 - Grid第3行，减小高度和间距 */}
                 <div className="px-4 py-0" style={{ gridRow: '3' }}>
                   <div className="flex items-center gap-1 sm:gap-2 pb-0 border-b border-line-subtle/60 min-h-[32px]">
-                    <TagManager tags={tags} setTags={setTags} />
+                    <TagManager tags={tags} setTags={(v) => { markTouched('tags'); setTags(v); }} />
                   </div>
                 </div>
 
                 {/* 区域4：标题区域 - Grid第4行，减小高度和间距 */}
                 <div className="px-4 py-0" style={{ gridRow: '4' }}>
                   <div className="min-h-[28px] flex items-center">
-                    <ArticleInfoEditor title={title} setTitle={setTitle} />
+                    <ArticleInfoEditor title={title} setTitle={(v) => { markTouched('title'); setTitle(v); }} summary={summary} setSummary={(v) => { markTouched('summary'); setSummary(v); }} />
                   </div>
                 </div>
 
                 {/* 编辑器和预览区域 - Grid第5行，占据剩余空间 */}
                 <div
-                  className={`${preview === 'comparison' ? "flex" : ""} relative overflow-hidden`}
+                  className={`${preview === 'comparison' ? "flex flex-col lg:flex-row" : ""} relative overflow-hidden`}
                   style={{
                     gridRow: '5',
                     minHeight: '0' // 重要：允许Grid子项收缩
@@ -2554,7 +2753,7 @@ export function WritingPage({ id }: { id?: number }) {
                 >
                   {/* 编辑器区域 */}
                   <div
-                    className={`${preview === 'preview' ? "hidden" : ""} ${preview === 'comparison' ? "w-1/2" : "w-full"} relative h-full overflow-hidden`}
+                    className={`${preview === 'preview' ? "hidden" : ""} ${preview === 'comparison' ? "w-full h-1/2 lg:w-1/2 lg:h-full" : "w-full h-full"} relative overflow-hidden`}
                     onDragOver={dragDropHandlers.handleDragOver}
                     onDragLeave={dragDropHandlers.handleDragLeave}
                     onDrop={dragDropHandlers.handleDrop}
@@ -2570,7 +2769,18 @@ export function WritingPage({ id }: { id?: number }) {
                       </div>
                     )}
 
-                    <div className="w-full h-full">
+                    <div key={editorAttempt} className="w-full h-full">
+                      {editorLoadFailed ? (
+                        <textarea
+                          ref={fallbackTextareaRef}
+                          value={content}
+                          onChange={(e) => handleContentChange(e.target.value)}
+                          onPaste={handleFallbackPaste}
+                          placeholder={t('content.writing_placeholder', { defaultValue: '开始写作…' })}
+                          aria-label={t('writing.title', { defaultValue: '写作' })}
+                          className="w-full h-full resize-none bg-transparent p-4 font-mono text-sm leading-relaxed text-gray-900 dark:text-gray-100 outline-none"
+                        />
+                      ) : (
                       <Editor
                         onMount={(editor, monaco) => {
                           setMonacoInstance(monaco);
@@ -2692,12 +2902,13 @@ export function WritingPage({ id }: { id?: number }) {
                           },
                         }}
                       />
+                      )}
                     </div>
                   </div>
 
                   {/* 预览区域 */}
                   {preview !== 'edit' && (
-                    <div className={`${preview === 'comparison' ? "w-1/2 border-l border-line-subtle/60" : "w-full"} h-full`}>
+                    <div className={`${preview === 'comparison' ? "w-full h-1/2 border-t lg:w-1/2 lg:h-full lg:border-t-0 lg:border-l border-line-subtle/60" : "w-full h-full"}`}>
                       <div
                         ref={previewRef}
                         onScroll={handlePreviewScroll}
@@ -2803,7 +3014,7 @@ export function WritingPage({ id }: { id?: number }) {
                       <input
                         type="text"
                         value={alias}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAlias(e.target.value)}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => { markTouched('alias'); setAlias(e.target.value); }}
                         placeholder="about"
                         className="w-full px-2.5 py-1.5 sm:py-2 text-sm sm:text-base border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent mobile-publish-input min-h-[44px] touch-manipulation"
                       />
@@ -2821,7 +3032,7 @@ export function WritingPage({ id }: { id?: number }) {
                           <input
                             type="checkbox"
                             checked={draft}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDraft(e.target.checked)}
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => { markTouched('draft'); setDraft(e.target.checked); }}
                             className="w-3.5 h-3.5 text-purple-600 bg-gray-100 border-gray-300 rounded focus:ring-purple-500 dark:focus:ring-purple-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                           />
                         </div>
@@ -2835,7 +3046,7 @@ export function WritingPage({ id }: { id?: number }) {
                           <input
                             type="checkbox"
                             checked={listed}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setListed(e.target.checked)}
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => { markTouched('listed'); setListed(e.target.checked); }}
                             className="w-3.5 h-3.5 text-purple-600 bg-gray-100 border-gray-300 rounded focus:ring-purple-500 dark:focus:ring-purple-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                           />
                         </div>
@@ -2854,7 +3065,7 @@ export function WritingPage({ id }: { id?: number }) {
                       <input
                         type="datetime-local"
                         value={createdAt ? new Date(createdAt.getTime() - createdAt.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCreatedAt(e.target.value ? new Date(e.target.value) : undefined)}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => { markTouched('createdAt'); setCreatedAt(e.target.value ? new Date(e.target.value) : undefined); }}
                         className="w-full px-2.5 py-1.5 text-xs border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-left"
                       />
                     </div>
@@ -2884,6 +3095,41 @@ export function WritingPage({ id }: { id?: number }) {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* 窄屏固定操作栏（P1：发布区屏外）：编辑器占满首屏时发布按钮
+              原本在右侧面板底部、要滚过整个编辑器才够得着；窄屏 sticky
+              底栏常驻保存状态/私密切换/发布，桌面端隐藏（面板内已有）。 */}
+          <div className="sticky bottom-2 z-40 mt-4 lg:hidden">
+            <div className={`${sidebarGlassClass} rounded-2xl shadow-enhanced-lg border border-line-subtle/60 px-3 py-2 flex items-center gap-3`} style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+              <span className="text-xs text-gray-500 dark:text-gray-400 shrink-0" aria-live="polite">{saveStatus}</span>
+              <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 shrink-0 min-h-[44px]">
+                <input
+                  type="checkbox"
+                  checked={draft}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => { markTouched('draft'); setDraft(e.target.checked); }}
+                  className="w-4 h-4 rounded"
+                />
+                {t('writing.publish_settings.private_short', { defaultValue: '私密' })}
+              </label>
+              <button
+                onClick={publishButton}
+                disabled={publishing}
+                className="flex-1 bg-blue-700 hover:bg-blue-800 active:bg-blue-700 disabled:bg-gray-400 text-white py-2.5 rounded-lg font-medium transition-all duration-200 flex items-center justify-center space-x-2 text-sm min-h-[48px] touch-manipulation shadow-sm"
+              >
+                {publishing ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span>发布中...</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="ri-send-plane-fill text-sm"></i>
+                    <span>{t('writing.publish_settings.publish_button')}</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>
@@ -2916,6 +3162,7 @@ export function WritingPage({ id }: { id?: number }) {
         isOpen={fileSelectorOpen}
         onClose={() => setFileSelectorOpen(false)}
         onSelect={(files) => setSelectedFiles(files)}
+        multiple
         allowedTypes={undefined} // 后续可根据需要传递类型
         title={t('files.select_title')}
       />
@@ -2991,16 +3238,7 @@ export function WritingPage({ id }: { id?: number }) {
                       key={index}
                       className="group relative p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-yellow-300 dark:hover:border-yellow-500 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 cursor-pointer transition-all"
                       onClick={() => {
-                        if (editorRef.current) {
-                          const selection = editorRef.current.getSelection();
-                          if (selection) {
-                            editorRef.current.executeEdits('', [{
-                              range: selection,
-                              text: template.content
-                            }]);
-                            editorRef.current.focus();
-                          }
-                        }
+                        insertEditorText(template.content);
                         setShowTemplateDialog(false);
                       }}
                     >
@@ -3055,16 +3293,7 @@ ${t('templates.article.content_description')}
 ## ${t('templates.article.summary')}
 ${t('templates.article.summary_content')}
 `;
-                  if (editorRef.current) {
-                    const selection = editorRef.current.getSelection();
-                    if (selection) {
-                      editorRef.current.executeEdits('', [{
-                        range: selection,
-                        text: template
-                      }]);
-                      editorRef.current.focus();
-                    }
-                  }
+                  insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
                 className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-blue-300 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 cursor-pointer transition-all"
@@ -3107,16 +3336,7 @@ ${t('templates.technical.usage_function')}
 ${t('templates.technical.question')}
 ${t('templates.technical.answer')}
 `;
-                  if (editorRef.current) {
-                    const selection = editorRef.current.getSelection();
-                    if (selection) {
-                      editorRef.current.executeEdits('', [{
-                        range: selection,
-                        text: template
-                      }]);
-                      editorRef.current.focus();
-                    }
-                  }
+                  insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
                 className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-green-300 dark:hover:border-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 cursor-pointer transition-all"
@@ -3149,16 +3369,7 @@ ${t('templates.diary.thoughts_content')}
 ## ${t('templates.diary.plans')}
 ${t('templates.diary.plans_content')}
 `;
-                  if (editorRef.current) {
-                    const selection = editorRef.current.getSelection();
-                    if (selection) {
-                      editorRef.current.executeEdits('', [{
-                        range: selection,
-                        text: template
-                      }]);
-                      editorRef.current.focus();
-                    }
-                  }
+                  insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
                 className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-purple-300 dark:hover:border-purple-500 hover:bg-purple-50 dark:hover:bg-purple-900/20 cursor-pointer transition-all"
@@ -3202,16 +3413,7 @@ ${t('templates.meeting.action_items_content')}
 ## ${t('templates.meeting.next_meeting')}
 ${t('templates.meeting.next_meeting_content')}
 `;
-                  if (editorRef.current) {
-                    const selection = editorRef.current.getSelection();
-                    if (selection) {
-                      editorRef.current.executeEdits('', [{
-                        range: selection,
-                        text: template
-                      }]);
-                      editorRef.current.focus();
-                    }
-                  }
+                  insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
                 className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-orange-300 dark:hover:border-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20 cursor-pointer transition-all"
@@ -3231,16 +3433,7 @@ ${t('templates.meeting.next_meeting_content')}
 | 内容1 | 内容2 | 内容3 |
 | 内容4 | 内容5 | 内容6 |
 `;
-                  if (editorRef.current) {
-                    const selection = editorRef.current.getSelection();
-                    if (selection) {
-                      editorRef.current.executeEdits('', [{
-                        range: selection,
-                        text: template
-                      }]);
-                      editorRef.current.focus();
-                    }
-                  }
+                  insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
                 className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-indigo-300 dark:hover:border-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 cursor-pointer transition-all"
@@ -3265,16 +3458,7 @@ function hello() {
 hello();
 \`\`\`
 `;
-                  if (editorRef.current) {
-                    const selection = editorRef.current.getSelection();
-                    if (selection) {
-                      editorRef.current.executeEdits('', [{
-                        range: selection,
-                        text: template
-                      }]);
-                      editorRef.current.focus();
-                    }
-                  }
+                  insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
                 className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-red-300 dark:hover:border-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 cursor-pointer transition-all"

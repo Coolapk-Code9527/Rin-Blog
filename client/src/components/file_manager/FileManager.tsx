@@ -23,6 +23,8 @@ import { UnifiedContainer } from '../UnifiedContainer';
 // 导入FileItem类型
 import type { FileItem } from '../../types/api';
 import { uploadFiles } from '../../utils/fileUpload';
+import { summarizeUploadResults } from '../../utils/uploadResult';
+import { toggleFileSelection, singleFileSelection, trimSelectionForSingle, countOffPageSelection } from '../../utils/fileSelection';
 import {
   normalizeParentPath,
   validateParentPathInput,
@@ -198,9 +200,14 @@ export function FileManager({
   const [refDialogRefs, setRefDialogRefs] = useState<{id:number,title:string,type:string}[]>([]);
   const [refDialogError, setRefDialogError] = useState<string|null>(null);
 
-  // 新增多选/单选切换
+  // 选择模式语义（P1）：选择器（showSelector）恒为选择模式，点文件只选中、
+  // 点确认才回调关闭（单选也不再即点即关）；管理页默认浏览模式（点文件
+  // 预览），经工具栏按钮进入多选模式做批量操作，退出时清空选中集。
   const [multipleState, setMultiple] = useState(multiple);
   useEffect(() => { setMultiple(multiple); }, [multiple]);
+  const [selectionMode, setSelectionMode] = useState(showSelector);
+  const selecting = showSelector || selectionMode;
+  const effectiveMultiple = showSelector ? multipleState : true;
 
   // 新增同步菜单状态
   const [showSyncMenu, setShowSyncMenu] = useState(false);
@@ -255,7 +262,9 @@ export function FileManager({
   const [previewIndex, setPreviewIndex] = useState(0);
 
   // 获取当前目录下所有可预览文件（类型与isPreviewable保持一致）
-  const previewableFiles = files.filter(isPreviewable);
+  // memo：此前每渲染 filter 出新数组，FilePreview 的 [files] effect
+  // 随之反复重置索引/重拉内容（P1 预览重渲染重置）
+  const previewableFiles = React.useMemo(() => files.filter(isPreviewable), [files]);
 
   // 处理可预览文件点击
   const handlePreviewClick = (file: FileItem) => {
@@ -272,31 +281,33 @@ export function FileManager({
     if (file.isFolder) {
       setCurrentPath(file.path);
       setCurrentPage(1);
-      setSelectedFiles([]);
-    } else if (!showSelector && isPreviewable(file)) {
-      // 非选择模式下，点击直接预览
+      // 选中集跨页/跨目录保留，批量栏会提示含其他页个数，不静默清空
+    } else if (!selecting && isPreviewable(file)) {
+      // 浏览模式（管理页默认）下，点击直接预览
       handlePreviewClick(file);
-    } else if (showSelector) {
-      // 选择模式下，点击只做选择
-      if (multipleState) {
-        setSelectedFiles(prev => {
-          const exists = prev.some(f => f.id === file.id);
-          return exists 
-            ? prev.filter(f => f.id !== file.id)
-            : [...prev, file];
-        });
+    } else if (selecting) {
+      // 选择模式下，点击只做选择；确认统一走批量栏确认按钮，
+      // 单选也不再点选即回调关闭（P1 文件选择器单选即关）
+      if (effectiveMultiple) {
+        setSelectedFiles(prev => toggleFileSelection(prev, file));
       } else {
-        setSelectedFiles([file]);
-        onSelect?.(file);
+        setSelectedFiles(singleFileSelection(file));
       }
     }
   };
 
   // 移除loadFiles函数，现在由useFilesCache Hook处理数据获取
 
-  // 关闭错误消息对话框（缓存错误会自动处理，这里只需要刷新）
+  // 错误弹窗（P1：逼刷新）：关闭只关弹窗（记住已忽略的错误文案，
+  // 同一错误不反复弹），重试只失效缓存重新拉取，均不整页 reload
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+  const visibleError = errorMessage && errorMessage !== dismissedError ? errorMessage : null;
   const closeErrorDialog = () => {
-    refreshFiles(true);
+    setDismissedError(errorMessage);
+  };
+  const retryAfterError = () => {
+    setDismissedError(null);
+    refreshFiles();
   };
 
   // 移除loadFiles相关的useEffect，现在由useFilesCache Hook自动处理数据获取
@@ -348,7 +359,7 @@ export function FileManager({
       return;
     }
 
-    if (multipleState) {
+    if (effectiveMultiple) {
       onSelect?.(selectedFiles);
     } else {
       onSelect?.(selectedFiles[0]);
@@ -402,8 +413,9 @@ export function FileManager({
     let uploadToastId: number | null = null;
 
     try {
-      // 使用新的上传工具
-      await uploadFiles(
+      // 使用新的上传工具；返回值必须校验（单文件失败被吞进结果数组，
+      // 忽略返回值无条件报成功即假成功，P1）
+      const uploadResults = await uploadFiles(
         fileArray,
         {
           parentPath: currentPath || '/',
@@ -437,12 +449,24 @@ export function FileManager({
         }
       );
 
-      notification.success(t('files.upload_success'));
-      refreshFiles(); // 刷新文件列表
-
-      // 触发文件上传成功事件，通知其他组件
-      if (window.dispatchEvent) {
-        window.dispatchEvent(new CustomEvent('file-upload-success'));
+      const summary = summarizeUploadResults(uploadResults);
+      if (summary.allSucceeded) {
+        notification.success(t('files.upload_success'));
+      } else {
+        const failedNames = summary.failed.map(f => f.name).join('、');
+        setUploadError(failedNames);
+        notification.error(t('files.upload_partial_failed', {
+          success: summary.succeeded.length,
+          failed: summary.failed.length,
+          names: failedNames,
+          defaultValue: `上传完成：成功 ${summary.succeeded.length} 个，失败 ${summary.failed.length} 个（${failedNames}）`,
+        }));
+      }
+      if (summary.succeeded.length > 0) {
+        refreshFiles(); // 刷新文件列表
+        if (window.dispatchEvent) {
+          window.dispatchEvent(new CustomEvent('file-upload-success'));
+        }
       }
     } catch (error: any) {
       console.error('文件上传失败:', error);
@@ -1029,10 +1053,10 @@ export function FileManager({
   }, [isAdmin]);
 
   // 弹窗键盘事件和body锁定 - 统一管理所有弹窗状态
-  const hasAnyModalOpen = showNewFolderDialog || !!errorMessage || refDialogOpen || showMoveDialog || showRenameDialog || syncDetailOpen;
+  const hasAnyModalOpen = showNewFolderDialog || !!visibleError || refDialogOpen || showMoveDialog || showRenameDialog || syncDetailOpen;
 
   useModalKeyboard(showNewFolderDialog, () => setShowNewFolderDialog(false));
-  useModalKeyboard(!!errorMessage, closeErrorDialog);
+  useModalKeyboard(!!visibleError, closeErrorDialog);
   useModalKeyboard(refDialogOpen, () => setRefDialogOpen(false));
   useModalKeyboard(showMoveDialog, () => setShowMoveDialog(false));
   useModalKeyboard(showRenameDialog, () => setShowRenameDialog(false));
@@ -1108,7 +1132,7 @@ export function FileManager({
               onClick={() => handleFileClick(file)}
             >
               {/* 多选模式显式复选框（与列表一致），选中态不只靠边框颜色 */}
-              {showSelector && multipleState && (
+              {selecting && (
                 <label
                   className="absolute top-1 right-1 z-10 w-10 h-10 flex items-center justify-center rounded-control cursor-pointer"
                   onClick={(e: React.MouseEvent) => e.stopPropagation()}
@@ -1118,12 +1142,9 @@ export function FileManager({
                     aria-label={file.name}
                     checked={isSelected}
                     onChange={() => {
-                      setSelectedFiles(prev => {
-                        const exists = prev.some(f => f.id === file.id);
-                        return exists
-                          ? prev.filter(f => f.id !== file.id)
-                          : [...prev, file];
-                      });
+                      setSelectedFiles(prev => effectiveMultiple
+                        ? toggleFileSelection(prev, file)
+                        : (prev.some(f => f.id === file.id) ? [] : singleFileSelection(file)));
                     }}
                     className="w-5 h-5 rounded-control border-line accent-brand focus:ring-brand cursor-pointer"
                   />
@@ -1168,7 +1189,7 @@ export function FileManager({
 
                 <div className="flex-1 min-w-0">
                   <h3
-                    className={`text-sm font-medium text-ink leading-snug line-clamp-2 break-all ${showSelector && multipleState ? 'pr-9' : ''}`}
+                    className={`text-sm font-medium text-ink leading-snug line-clamp-2 break-all ${selecting ? 'pr-9' : ''}`}
                     title={file.name}
                   >
                     {file.name && !/^[a-f0-9]{32,}$/.test(file.name)
@@ -1288,7 +1309,7 @@ export function FileManager({
         <table className="min-w-[560px] w-full divide-y divide-line-subtle">
           <thead className="border-b border-line">
             <tr>
-              {showSelector && multipleState && (
+              {selecting && (
                 <th scope="col" className="px-2 py-3 w-12"></th>
               )}
               {sortHeader('name', t('files.columns.name'))}
@@ -1306,7 +1327,7 @@ export function FileManager({
                 className={`${isSelected ? 'bg-brand/10' : 'hover:bg-brand/5'} cursor-pointer transition-colors duration-base`}
                 onClick={() => handleFileClick(file)}
               >
-                {showSelector && multipleState && (
+                {selecting && (
                   <td className="px-2 py-1 w-12">
                     <label
                       className="w-10 h-10 flex items-center justify-center rounded-control cursor-pointer"
@@ -1317,12 +1338,9 @@ export function FileManager({
                         aria-label={file.name}
                         checked={isSelected}
                         onChange={() => {
-                          setSelectedFiles(prev => {
-                            const exists = prev.some(f => f.id === file.id);
-                            return exists
-                              ? prev.filter(f => f.id !== file.id)
-                              : [...prev, file];
-                          });
+                          setSelectedFiles(prev => effectiveMultiple
+                            ? toggleFileSelection(prev, file)
+                            : (prev.some(f => f.id === file.id) ? [] : singleFileSelection(file)));
                         }}
                         className="w-5 h-5 rounded-control border-line accent-brand focus:ring-brand cursor-pointer"
                       />
@@ -1414,7 +1432,7 @@ export function FileManager({
             })}
             {displayFiles.length === 0 && !isLoading && (
               <tr>
-                <td colSpan={showSelector && multipleState ? 5 : 4} className="py-16 px-4 text-center">
+                <td colSpan={selecting ? 5 : 4} className="py-16 px-4 text-center">
                   <div className="flex flex-col items-center justify-center">
                     <div className="w-16 h-16 rounded-pill bg-surface-secondary flex items-center justify-center mb-4">
                       <i className="ri-inbox-line text-2xl text-ink-3" aria-hidden="true"></i>
@@ -1443,7 +1461,6 @@ export function FileManager({
               onClick={() => {
                 setCurrentPath(crumb.path);
                 setCurrentPage(1);
-                setSelectedFiles([]);
               }}
               className={`h-10 px-2.5 rounded-control transition-all duration-base whitespace-nowrap ${
                 index === breadcrumbs.length - 1
@@ -1600,12 +1617,28 @@ export function FileManager({
           </div>
           <div className="flex items-center gap-2 ml-auto shrink-0" role="group" aria-label={t('files.title')}>
             <IconButton
-              icon={`ri-checkbox-${multipleState ? 'multiple' : 'blank'}-line`}
-              onClick={() => setMultiple(m => !m)}
-              title={multipleState ? t('files.single_select') : t('files.multi_select')}
+              icon={`ri-checkbox-${selecting ? 'multiple' : 'blank'}-line`}
+              onClick={() => {
+                if (showSelector) {
+                  // 选择器：单/多选切换，切单选时收敛选中集
+                  setMultiple(m => {
+                    if (m) setSelectedFiles(prev => trimSelectionForSingle(prev));
+                    return !m;
+                  });
+                } else {
+                  // 管理页：进/出选择模式，退出清空选中集
+                  setSelectionMode(v => {
+                    if (v) setSelectedFiles([]);
+                    return !v;
+                  });
+                }
+              }}
+              title={showSelector
+                ? (multipleState ? t('files.single_select') : t('files.multi_select'))
+                : (selectionMode ? t('files.exit_select_mode', { defaultValue: '退出选择模式' }) : t('files.enter_select_mode', { defaultValue: '选择模式（批量操作）' }))}
               variant="secondary"
               size="medium"
-              selected={multipleState}
+              selected={selecting}
             />
             <Button
               onClick={() => setShowNewFolderDialog(true)}
@@ -1826,7 +1859,7 @@ export function FileManager({
       </div>
 
         {/* 文件列表主体 - 使用统一容器高度 */}
-        <div className={`${showSelector && multipleState && selectedFiles.length > 0 ? 'pb-20' : ''}`}>
+        <div>
           {isLoading ? (
             viewMode === 'grid' ? (
               <FileSkeleton />
@@ -1842,14 +1875,23 @@ export function FileManager({
           )}
         </div>
       
-      {/* 批量操作栏：悬浮于列表底部（absolute），出现/消失不挤压列表、不跳版。
+      {/* 批量操作栏（P1：底部遮挡）：sticky 粘在滚动容器底部，在流内占位
+          不遮挡最后一行/分页，选择器弹窗内也不必滚到底才够得着确认。
           顺序稳定：计数 | 下载/移动（次级）| 删除（危险填充）| 确认选择（主色，最右） */}
-      {showSelector && multipleState && selectedFiles.length > 0 && (
-        <div className="absolute bottom-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-20 rounded-card border border-line-subtle/60 bg-surface shadow-enhanced-lg px-3 py-2">
+      {selecting && selectedFiles.length > 0 && (
+        <div className="sticky bottom-3 z-20 mx-3 sm:mx-auto sm:w-fit max-w-full rounded-card border border-line-subtle/60 bg-surface shadow-enhanced-lg px-3 py-2">
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="inline-flex items-center gap-1.5 h-10 px-2 text-sm font-medium text-ink-2" aria-live="polite">
               <i className="ri-checkbox-multiple-line text-brand-text" aria-hidden="true"></i>
               {t('files.selected', { count: selectedFiles.length })}
+              {countOffPageSelection(selectedFiles, files) > 0 && (
+                <span className="text-xs text-ink-3">
+                  {t('files.selected_off_page', {
+                    count: countOffPageSelection(selectedFiles, files),
+                    defaultValue: `（含其他页 ${countOffPageSelection(selectedFiles, files)} 个）`,
+                  })}
+                </span>
+              )}
             </span>
             <button
               type="button"
@@ -1891,6 +1933,7 @@ export function FileManager({
               <i className="ri-delete-bin-line" aria-hidden="true"></i>
               <span className="hidden sm:inline">{t('files.delete')}</span>
             </button>
+            {onSelect && (
             <button
               type="button"
               onClick={handleConfirmSelection}
@@ -1901,6 +1944,7 @@ export function FileManager({
               <i className="ri-check-line" aria-hidden="true"></i>
               <span className="hidden sm:inline">{t('confirm')}</span>
             </button>
+            )}
           </div>
         </div>
       )}
@@ -1931,21 +1975,20 @@ export function FileManager({
         </AppModal>
       )}
       
-      {/* 错误信息对话框 */}
-      {errorMessage && (
+      {/* 错误信息对话框（P1：可关闭重试，不逼整页刷新） */}
+      {visibleError && (
         <AppModal
-          isOpen={!!errorMessage}
+          isOpen={!!visibleError}
           onRequestClose={closeErrorDialog}
           style={macOSModalStyles}
           ariaHideApp={false}
         >
           <div className={`${MODAL_CONTAINER_CLASSES.standard} max-w-md w-full`}>
             <h3 className="text-base font-semibold text-danger-text mb-4">{t('alert')}</h3>
-            <p className="mb-6 text-ink-2 break-words">{t('files.load_error', { error: errorMessage })}</p>
+            <p className="mb-6 text-ink-2 break-words">{t('files.load_error', { error: visibleError })}</p>
             <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
-              <Button onClick={() => { closeErrorDialog(); window.location.href = '/'; }} title={t('index.back')} secondary className="min-w-[88px]" />
               <Button onClick={closeErrorDialog} title={t('close')} secondary className="min-w-[88px]" />
-              <Button onClick={() => refreshFiles(true)} title={t('reload')} className="min-w-[88px]" />
+              <Button onClick={retryAfterError} title={t('retry', { defaultValue: '重试' })} className="min-w-[88px]" />
             </div>
           </div>
         </AppModal>

@@ -51,7 +51,7 @@ export function HashTag({ name }: { name: string }) {
         button.classList.add('scale-95');
         setTimeout(() => {
             button.classList.remove('scale-95');
-            setLocation(`/hashtag/${name}`);
+            setLocation(`/hashtag/${encodeURIComponent(name)}`); // 特殊字符标签（C#、a/b、?）必须编码
         }, 150);
     };
     

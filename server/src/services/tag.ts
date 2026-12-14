@@ -6,6 +6,7 @@ import { getDB } from "../utils/di";
 import { setup } from "../setup";
 import { backfillSummaryCover } from "../utils/feed-precompute";
 import { t } from "elysia";
+import { decodeSlashParam, sortAndPaginateTagFeeds, visibleTagCount } from "../utils/public-pages";
 
 export function TagService() {
     const db: DB = getDB();
@@ -13,24 +14,29 @@ export function TagService() {
         .use(setup())
         .group('/tag', (group) =>
             group
-                .get('/', async () => {
+                .get('/', async ({ admin }) => {
                     const tag_list = await db.query.hashtags.findMany({
                         with: {
                             feeds: {
-                                columns: { feedId: true }
+                                columns: { feedId: true },
+                                with: {
+                                    feed: { columns: { draft: true, listed: true } }
+                                }
                             }
                         }
                     });
+                    // 计数口径与单标签页一致：非管理员只数已发布且列出的文章，
+                    // 草稿/未列出不再把标签计数撑大（点进去却没文章）
                     return tag_list.map((tag) => {
                         return {
                             ...tag,
-                            feeds: tag.feeds.length,
+                            feeds: visibleTagCount(tag.feeds as any, !!admin),
                             description: tag.description || ''
                         }
                     })
                 })
-                .get('/:name', async ({ admin, set, params: { name } }) => {
-                    const nameDecoded = decodeURI(name)
+                .get('/:name', async ({ admin, set, params: { name }, query }) => {
+                    const nameDecoded = decodeSlashParam(name)
                     const tag = await db.query.hashtags.findFirst({
                         where: eq(hashtags.name, nameDecoded),
                         with: {
@@ -61,9 +67,15 @@ export function TagService() {
                             }
                         }
                     });
-                    const rawFeeds = (tag?.feeds || []).map((t: any) => t.feed).filter(Boolean).slice(0, 100);
-                    await backfillSummaryCover(db, rawFeeds);
-                    const tagFeeds = rawFeeds.map((feed: any) => {
+                    if (!tag) {
+                        set.status = 404;
+                        return 'Not found';
+                    }
+                    // 全量先排序再分页（旧实现客户端只排当前页、服务端截 100 条）
+                    const allFeeds = (tag.feeds || []).map((t: any) => t.feed).filter(Boolean);
+                    const paged = sortAndPaginateTagFeeds(allFeeds, query?.sort, query?.page || 1, query?.limit || 10);
+                    await backfillSummaryCover(db, paged.data);
+                    const tagFeeds = paged.data.map((feed: any) => {
                         const { cover, hashtags, ...rest } = feed;
                         return {
                             ...rest,
@@ -71,15 +83,21 @@ export function TagService() {
                             hashtags: hashtags.map((t: any) => t.hashtag)
                         }
                     });
-                    if (!tag) {
-                        set.status = 404;
-                        return 'Not found';
-                    }
                     return {
                         ...tag,
                         feeds: tagFeeds,
+                        size: paged.size,
+                        page: paged.page,
+                        limit: paged.limit,
+                        hasNext: paged.hasNext,
                         description: tag.description || ''
                     };
+                }, {
+                    query: t.Object({
+                        page: t.Optional(t.Numeric()),
+                        limit: t.Optional(t.Numeric()),
+                        sort: t.Optional(t.String())
+                    })
                 })
                 .post('/update-description', async ({ body, set, admin }) => {
                     if (!admin) {

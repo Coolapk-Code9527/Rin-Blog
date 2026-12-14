@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { Link } from "wouter";
 import { UnifiedContainer } from "./UnifiedContainer";
 import { EmptyState } from "./states";
+import { isValidFeedDate, sortFeedsByTime } from "../utils/public-pages";
 
 // 定义组件Props接口 - 避免与HTML元素的onToggle冲突
 interface UnifiedTimelineItemProps {
@@ -148,9 +149,9 @@ export function UnifiedTimeline({ feeds, t }: { feeds: any[], t: any }) {
   const timelineItems = useMemo(() => {
     const items: any[] = [];
 
-    // 按年份分组
+    // 按年份分组（无效日期不进时间轴，避免 NaN 年份/排序）
     const yearGroups: { [key: string]: any[] } = {};
-    feeds.forEach(feed => {
+    feeds.filter(isValidFeedDate).forEach(feed => {
       const year = new Date(feed.createdAt).getFullYear().toString();
       if (!yearGroups[year]) {
         yearGroups[year] = [];
@@ -212,7 +213,7 @@ export function UnifiedTimeline({ feeds, t }: { feeds: any[], t: any }) {
 
           // 如果月份未折叠，添加文章
           if (!collapsedItems.has(monthId)) {
-            const sortedFeeds = monthFeeds.sort((a, b) => b.createdAt - a.createdAt);
+            const sortedFeeds = sortFeedsByTime(monthFeeds, 'desc'); // 字符串相减是 NaN，必须转时间戳
             sortedFeeds.forEach(feed => {
               items.push({
                 type: 'article',

@@ -78,7 +78,7 @@ export function HashtagsPage() {
                               </h1>
                               <div className={`py-1.5 px-2.5 sm:px-3 ${tagGlassClass} rounded-lg text-xs sm:text-sm text-ink-2 flex items-center font-medium border border-line-subtle/60 flex-shrink-0`}>
                                 <i className="ri-hashtag text-brand-text text-xs sm:text-sm"></i>
-                                <span className="ml-1 sm:ml-1.5">{loading ? t('loading', { defaultValue: '加载中' }) : t('article.total$count', { count: hashtags?.length || 0 })}</span>
+                                <span className="ml-1 sm:ml-1.5">{loading ? t('loading', { defaultValue: '加载中' }) : t('article.total$count', { count: sortedTags.length })}</span>
                               </div>
                             </div>
                           </div>

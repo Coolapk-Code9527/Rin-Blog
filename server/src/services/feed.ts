@@ -125,6 +125,7 @@ import type {DB} from "../_worker";
 import {feeds, visits, files, feedFiles} from "../db/schema";
 import {setup} from "../setup";
 import {ClientConfig, PublicCache, HttpCacheControl} from "../utils/cache";
+import { decodeSlashParam } from "../utils/public-pages";
 import { SERVER_CACHE_CONFIG } from "../utils/cacheConstants";
 import { encodeFeedCursor, parseFeedCursor } from "../utils/feed-cursor";
 import {getDB} from "../utils/di";
@@ -977,7 +978,7 @@ export function FeedService() {
         )
         .get('/search/:keyword', async ({ admin, params: { keyword }, query: { page, limit } }) => {
             const db: DB = getDB();
-            keyword = decodeURI(keyword);
+            keyword = decodeSlashParam(keyword); // Elysia 已解码，仅 %2F 保留编码态
             const cache = PublicCache();
 
             // 安全的分页参数解析

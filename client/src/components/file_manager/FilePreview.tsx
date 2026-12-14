@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FileItem } from '../../types/api';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -10,6 +10,7 @@ import JSZip from 'jszip';
 import ePub from 'epubjs';
 import { headersWithAuth } from '../../utils/auth';
 import { sanitizePreviewHtml } from '../../utils/sanitizeHtml';
+import { PREVIEW_LIMITS, isPreviewTooLarge, truncatePreviewText, capSheetData } from '../../utils/filePreviewLimits';
 import {
   MODAL_Z_INDEX,
   MODAL_CONTAINER_CLASSES,
@@ -82,86 +83,113 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   const isHTML = mime === 'text/html' || /\.html?$/i.test(fname);
   const isZip = mime === 'application/zip' || /\.zip$/i.test(fname);
 
+  // 大文件上限/截断提示（P1：大文件冻结）
+  const [tooLarge, setTooLarge] = useState(false);
+  const [truncationNotice, setTruncationNotice] = useState<string | null>(null);
+  const fileId = file?.id;
+  const fileUrl = file?.url;
+  const fileSize = file?.size;
+
   // 文本内容状态
   const [textContent, setTextContent] = useState<string>('');
   const [textLoading, setTextLoading] = useState(false);
   const [textError, setTextError] = useState(false);
 
-  // 表格预览
+  // 表格预览（stale 守卫：快速切换时旧文件结果不得盖到新文件上，P1 内容错位）
   const [sheetData, setSheetData] = useState<any[][] | null>(null);
   useEffect(() => {
-    if (isExcel && file?.url) {
-      fetch(file.url)
-        .then(r => r.arrayBuffer())
-        .then(buf => {
-          const wb = XLSX.read(buf, { type: 'array' });
-          const ws = wb.Sheets[wb.SheetNames[0]];
-          const data = XLSX.utils.sheet_to_json(ws, { header: 1 });
-          setSheetData(data as any[][]);
-        })
-        .catch(() => setSheetData(null));
-    } else {
-      setSheetData(null);
-    }
+    setSheetData(null);
+    if (!isExcel || !fileUrl) return;
+    if (isPreviewTooLarge(fileSize, PREVIEW_LIMITS.sheetBytes)) { setTooLarge(true); return; }
+    let cancelled = false;
+    fetch(fileUrl)
+      .then(r => r.arrayBuffer())
+      .then(buf => {
+        if (cancelled) return;
+        const wb = XLSX.read(buf, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const data = XLSX.utils.sheet_to_json(ws, { header: 1 }) as any[][];
+        const capped = capSheetData(data);
+        setSheetData(capped.rows);
+        if (capped.truncated) {
+          setTruncationNotice(t('files.preview_truncated_rows', {
+            shown: capped.rows.length, total: capped.totalRows,
+            defaultValue: `表格较大，仅显示前 ${capped.rows.length} 行（共 ${capped.totalRows} 行），完整内容请下载查看`,
+          }));
+        }
+      })
+      .catch(() => { if (!cancelled) setSheetData(null); });
+    return () => { cancelled = true; };
     // eslint-disable-next-line
-  }, [index, files, isExcel]);
+  }, [fileId, fileUrl, isExcel]);
 
   // docx预览
   const [docxHtml, setDocxHtml] = useState<string>('');
   useEffect(() => {
-    if (isDocx && file?.url) {
-      fetch(file.url)
-        .then(r => r.arrayBuffer())
-        .then(buf => mammoth.convertToHtml({ arrayBuffer: buf }))
-        .then(res => setDocxHtml(res.value))
-        .catch(() => setDocxHtml(''));
-    } else {
-      setDocxHtml('');
-    }
+    setDocxHtml('');
+    if (!isDocx || !fileUrl) return;
+    if (isPreviewTooLarge(fileSize, PREVIEW_LIMITS.documentBytes)) { setTooLarge(true); return; }
+    let cancelled = false;
+    fetch(fileUrl)
+      .then(r => r.arrayBuffer())
+      .then(buf => mammoth.convertToHtml({ arrayBuffer: buf }))
+      .then(res => { if (!cancelled) setDocxHtml(res.value); })
+      .catch(() => { if (!cancelled) setDocxHtml(''); });
+    return () => { cancelled = true; };
     // eslint-disable-next-line
-  }, [index, files, isDocx]);
+  }, [fileId, fileUrl, isDocx]);
 
   // epub预览
   const epubContainerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (isEPUB && file?.url && epubContainerRef.current) {
-      epubContainerRef.current.innerHTML = '';
-      const book = ePub(file.url);
-      book.renderTo(epubContainerRef.current, { width: '100%', height: 500 });
-    }
+    if (!isEPUB || !fileUrl || !epubContainerRef.current) return;
+    if (isPreviewTooLarge(fileSize, PREVIEW_LIMITS.documentBytes)) { setTooLarge(true); return; }
+    epubContainerRef.current.innerHTML = '';
+    const book = ePub(fileUrl);
+    book.renderTo(epubContainerRef.current, { width: '100%', height: 500 });
+    return () => { try { book.destroy?.(); } catch { /* 已卸载 */ } };
     // eslint-disable-next-line
-  }, [index, files, isEPUB]);
+  }, [fileId, fileUrl, isEPUB]);
 
-  // zip预览
-  const [zipFiles, setZipFiles] = useState<{name: string, blob: Blob}[] | null>(null);
+  // zip预览：只列条目名，点下载才解压单个文件（旧版全量解压所有条目
+  // 成 blob，大包直接冻结/爆内存）
+  const [zipEntries, setZipEntries] = useState<{ name: string; entry: any }[] | null>(null);
   useEffect(() => {
-    if (isZip && file?.url) {
-      fetch(file.url)
-        .then(r => r.blob())
-        .then(JSZip.loadAsync)
-        .then(zip => Promise.all(
-          Object.keys(zip.files).map(async name => {
-            const entry = zip.files[name];
-            if (!entry.dir) {
-              const blob = await entry.async('blob');
-              return { name, blob };
-            }
-            return null;
-          })
-        ))
-        .then(list => setZipFiles(list.filter(Boolean) as {name: string, blob: Blob}[]))
-        .catch(() => setZipFiles(null));
-    } else {
-      setZipFiles(null);
-    }
+    setZipEntries(null);
+    if (!isZip || !fileUrl) return;
+    if (isPreviewTooLarge(fileSize, PREVIEW_LIMITS.documentBytes)) { setTooLarge(true); return; }
+    let cancelled = false;
+    fetch(fileUrl)
+      .then(r => r.blob())
+      .then(JSZip.loadAsync)
+      .then(zip => {
+        if (cancelled) return;
+        const entries = Object.keys(zip.files)
+          .filter(name => !zip.files[name].dir)
+          .map(name => ({ name, entry: zip.files[name] }));
+        if (entries.length > PREVIEW_LIMITS.zipEntries) {
+          setTruncationNotice(t('files.preview_truncated_entries', {
+            shown: PREVIEW_LIMITS.zipEntries, total: entries.length,
+            defaultValue: `压缩包条目较多，仅显示前 ${PREVIEW_LIMITS.zipEntries} 个（共 ${entries.length} 个）`,
+          }));
+        }
+        setZipEntries(entries.slice(0, PREVIEW_LIMITS.zipEntries));
+      })
+      .catch(() => { if (!cancelled) setZipEntries(null); });
+    return () => { cancelled = true; };
     // eslint-disable-next-line
-  }, [index, files, isZip]);
+  }, [fileId, fileUrl, isZip]);
 
   // 代码高亮主题
   const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   const codeTheme = prefersDark ? oneDark : oneLight;
 
+  // 索引只随 current（打开时定位）同步：旧版依赖 files 数组引用，
+  // 父组件任何重渲染（toast/选中/上传进度）都会把预览重置回首个文件
+  const prevCurrentRef = useRef(current);
   useEffect(() => {
+    if (prevCurrentRef.current === current) return;
+    prevCurrentRef.current = current;
     if (files.length === 0) return;
     let safeIndex = current;
     if (safeIndex >= files.length) safeIndex = files.length - 1;
@@ -169,7 +197,18 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
     setIndex(safeIndex);
     setLoading(true);
     setError(false);
-  }, [current, files]);
+    // eslint-disable-next-line
+  }, [current]);
+  // 列表变短时钳制索引，避免越界
+  useEffect(() => {
+    if (files.length > 0 && index >= files.length) setIndex(files.length - 1);
+  }, [files.length, index]);
+  // 切换文件时清上限/截断提示（内容状态由各 fetch effect 清理）
+  useEffect(() => {
+    setTooLarge(false);
+    setTruncationNotice(null);
+    setCopyMenuOpen(false);
+  }, [fileId]);
 
   // 定义导航函数（useCallback 稳定引用，避免键盘 effect 每渲染重订阅；空列表防 modulo NaN）
   const prev = useCallback(() => {
@@ -211,49 +250,56 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   }, [onClose, prev, next]);
 
   useEffect(() => {
-    if (isText && file?.url) {
-      const target = file;
-      setTextLoading(true);
-      setTextError(false);
-      fetch(target.url)
-        .then(async r => {
-          if (!r.ok) throw new Error('fetch failed');
-          const txt = await r.text();
-          // 仅非 html 类型才用 doctype 检查
-          if (
-            target.mimeType !== 'text/html' &&
-            /<!DOCTYPE html>/i.test(txt)
-          ) {
-            setTextError(true);
-            setTextContent(t('files.load_error', { error: 'File not found or permission denied' }));
-          } else {
-            setTextContent(txt);
-          }
-          setTextLoading(false);
-        })
-        .catch(async () => {
-          // fallback 到后端管理员代理（仅自有域名）
-          const { endpoint } = await import('../../main');
-          const proxyUrl = `${endpoint}/files/proxy?url=${encodeURIComponent(target.url)}`;
-          fetch(proxyUrl, { headers: headersWithAuth() })
-            .then(async r => {
-              const txt = await r.text();
-              if (
-                target.mimeType !== 'text/html' &&
-                /<!DOCTYPE html>/i.test(txt)
-              ) {
-                setTextError(true);
-                setTextContent(t('files.load_error', { error: 'File not found or permission denied' }));
-              } else {
-                setTextContent(txt);
-              }
-              setTextLoading(false);
-            })
-            .catch(() => { setTextError(true); setTextLoading(false); });
-        });
+    // 先清旧内容：切换文件后不得把上一个文件文本挂在新文件名下（错位）
+    setTextContent('');
+    setTextError(false);
+    if (!isText || !fileUrl) { setTextLoading(false); return; }
+    if (isPreviewTooLarge(fileSize, PREVIEW_LIMITS.textBytes)) {
+      setTooLarge(true);
+      setTextLoading(false);
+      return;
     }
+    let cancelled = false;
+    const targetUrl = fileUrl;
+    const targetMime = mime;
+    setTextLoading(true);
+    const applyText = (txt: string) => {
+      if (cancelled) return;
+      if (targetMime !== 'text/html' && /<!DOCTYPE html>/i.test(txt)) {
+        setTextError(true);
+        setTextContent(t('files.load_error', { error: 'File not found or permission denied' }));
+      } else {
+        const truncated = truncatePreviewText(txt);
+        setTextContent(truncated.text);
+        if (truncated.truncated) {
+          setTruncationNotice(t('files.preview_truncated_text', {
+            shown: truncated.text.length, total: truncated.totalChars,
+            defaultValue: `文件较大，仅显示前 ${truncated.text.length} 字符（共 ${truncated.totalChars} 字符），完整内容请下载查看`,
+          }));
+        }
+      }
+      setTextLoading(false);
+    };
+    fetch(targetUrl)
+      .then(async r => {
+        if (!r.ok) throw new Error('fetch failed');
+        applyText(await r.text());
+      })
+      .catch(async () => {
+        if (cancelled) return;
+        // fallback 到后端管理员代理（仅自有域名）
+        try {
+          const { endpoint } = await import('../../main');
+          const proxyUrl = `${endpoint}/files/proxy?url=${encodeURIComponent(targetUrl)}`;
+          const r = await fetch(proxyUrl, { headers: headersWithAuth() });
+          applyText(await r.text());
+        } catch {
+          if (!cancelled) { setTextError(true); setTextLoading(false); }
+        }
+      });
+    return () => { cancelled = true; };
     // eslint-disable-next-line
-  }, [index, files, isText]);
+  }, [fileId, fileUrl, isText]);
 
   // hooks 全部声明完毕后才允许早退
   if (!file) return (
@@ -315,6 +361,11 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   // 同一文件只渲染一种主预览：此前 html 同时命中代码/HTML/文本、md/json
   // 同时命中代码/文本、csv 同时命中表格/文本，会多框叠加溢出。
   // 优先级 HTML 富文本 > 代码高亮 > 纯文本；加载中/失败时回落文本框显示状态。
+  const sanitizedDocxHtml = useMemo(() => (docxHtml ? sanitizePreviewHtml(docxHtml) : ''), [docxHtml]);
+  const sanitizedTextHtml = useMemo(
+    () => (isHTML && textContent && !textError ? sanitizePreviewHtml(textContent) : ''),
+    [isHTML, textContent, textError],
+  );
   const showHTML = isHTML && !!textContent && !textError;
   const showCode = !isHTML && isCode && !!textContent && !textError;
   const showText = isText && !isExcel && !showHTML && !showCode;
@@ -436,6 +487,25 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
             </>
           )}
           <div className="relative h-full w-full">
+            {truncationNotice && !tooLarge && (
+              <div role="status" className="absolute left-2 right-2 top-2 z-20 rounded-control bg-warning/15 px-3 py-2 text-xs font-medium text-warning-text shadow-enhanced">
+                {truncationNotice}
+              </div>
+            )}
+            {tooLarge && (
+              <div className={emptyState} role="alert">
+                <i className="ri-file-warning-line text-6xl text-warning-text" aria-hidden="true"></i>
+                <div className="max-w-md text-ink-2">
+                  {t('files.preview_too_large', {
+                    size: formatFileSize(file.size),
+                    defaultValue: `文件较大（${formatFileSize(file.size)}），在线预览可能卡顿，请下载后查看`,
+                  })}
+                </div>
+                <button type="button" className={btnPrimary} onClick={handleDownload} aria-label={t('files.download')} title={t('files.download')}>
+                  <i className="ri-download-2-line" aria-hidden="true"></i> {t('files.download')}
+                </button>
+              </div>
+            )}
             {/* 图片 */}
             {isImage && (
               <>
@@ -500,7 +570,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
               <iframe src={orig} title={file.name} className={`${stageCard} block`} />
             )}
             {/* 表格 */}
-            {isExcel && (
+            {isExcel && !tooLarge && (
               sheetData ? (
                 <div className={`${stageCard} p-3 sm:p-4`}>
                   <table className="min-w-full text-xs text-ink">
@@ -524,9 +594,9 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
               )
             )}
             {/* docx/doc（sanitizePreviewHtml 严格白名单清洗） */}
-            {isDocx && (
+            {isDocx && !tooLarge && (
               docxHtml ? (
-                <div className={`${stageCard} prose max-w-none p-4 dark:prose-invert sm:p-6`} dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(docxHtml) }} />
+                <div className={`${stageCard} prose max-w-none p-4 dark:prose-invert sm:p-6`} dangerouslySetInnerHTML={{ __html: sanitizedDocxHtml }} />
               ) : (
                 <div className={emptyState}>
                   <i className="ri-file-word-2-line text-6xl text-brand-text" aria-hidden="true"></i>
@@ -553,17 +623,17 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
               </div>
             )}
             {/* epub */}
-            {isEPUB && (
+            {isEPUB && !tooLarge && (
               <div ref={epubContainerRef} className={stageCard} aria-label={file.name} />
             )}
             {/* zip */}
-            {isZip && (
-              zipFiles === null ? (
+            {isZip && !tooLarge && (
+              zipEntries === null ? (
                 <div className={emptyState} role="status">
                   <i className="ri-archive-line animate-pulse text-6xl text-warning-text" aria-hidden="true"></i>
                   <div className="text-ink-2">压缩包加载中或解析失败</div>
                 </div>
-              ) : zipFiles.length === 0 ? (
+              ) : zipEntries.length === 0 ? (
                 <div className={emptyState}>
                   <i className="ri-archive-line text-6xl text-ink-3" aria-hidden="true"></i>
                   <div className="text-ink-2">压缩包内无可预览文件</div>
@@ -572,7 +642,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
                 <div className={`${stageCard} p-3 sm:p-4`}>
                   <div className="mb-3 text-base font-semibold text-ink">压缩包内容</div>
                   <ul className="space-y-2">
-                    {zipFiles.map(f => (
+                    {zipEntries.map(f => (
                       <li key={f.name} className="flex flex-wrap items-center gap-2 rounded-card border border-line-subtle bg-surface-secondary px-3 py-2">
                         <span className="min-w-0 flex-1 basis-40 truncate font-medium text-ink" title={f.name}>{f.name}</span>
                         <button
@@ -580,8 +650,10 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
                           className={btnSecondary}
                           aria-label={`${t('files.download')} ${f.name}`}
                           title={t('files.download')}
-                          onClick={() => {
-                            const url = URL.createObjectURL(f.blob);
+                          onClick={async () => {
+                            // 点下载才解压单个条目
+                            const blob = await f.entry.async('blob');
+                            const url = URL.createObjectURL(blob);
                             const a = document.createElement('a');
                             a.href = url;
                             a.download = f.name;
@@ -599,7 +671,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
               )
             )}
             {/* 代码高亮 */}
-            {showCode && (
+            {showCode && !tooLarge && (
               <div className={`${stageCard} text-sm`}>
                 <SyntaxHighlighter
                   language={file.name.split('.').pop()}
@@ -612,11 +684,11 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
               </div>
             )}
             {/* HTML富文本（sanitizePreviewHtml 严格白名单清洗） */}
-            {showHTML && (
-              <div className={`${stageCard} prose max-w-none p-4 dark:prose-invert sm:p-6`} dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(textContent) }} />
+            {showHTML && !tooLarge && (
+              <div className={`${stageCard} prose max-w-none p-4 dark:prose-invert sm:p-6`} dangerouslySetInnerHTML={{ __html: sanitizedTextHtml }} />
             )}
             {/* 文本（含 html/代码加载中与失败状态） */}
-            {showText && (
+            {showText && !tooLarge && (
               <div className={`${stageCard} p-4 font-mono text-sm sm:p-6`}>
                 {file.mimeType === 'text/html' && !textLoading && !textError && (
                   <div className="mb-3 inline-block rounded-control bg-warning/10 px-3 py-1.5 font-sans text-xs font-semibold text-warning-text">HTML源码预览</div>

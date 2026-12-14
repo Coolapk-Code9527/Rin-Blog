@@ -63,6 +63,9 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
   const { data: feed, loading, error, invalidate: invalidateFeedCache } = useFeedCache(id, !!id);
 
   const [headImage, setHeadImage] = React.useState<string>();
+  // 关于页是 alias=about 的文章：只保留标题/正文/标签/作者卡，
+  // 不挂统计、分享、上下篇、评论等整套文章部件
+  const isAbout = id === 'about';
 
   // 注意：移除了CustomEvent监听器，因为现在使用TanStack Query的自动缓存失效机制
 
@@ -343,8 +346,8 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                   </div>
                 )}
 
-                {/* 文章统计信息 */}
-                <div className={`grid gap-2 sm:gap-4 py-3 sm:py-4 px-3 sm:px-6 bg-gradient-to-r from-blue-50/50 to-purple-50/50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-xl border border-blue-200/60 dark:border-blue-700/60 ${counterEnabled ? 'grid-cols-4' : 'grid-cols-2'}`}>
+                {/* 文章统计信息（关于页不显示） */}
+                {!isAbout && (<div className={`grid gap-2 sm:gap-4 py-3 sm:py-4 px-3 sm:px-6 bg-gradient-to-r from-blue-50/50 to-purple-50/50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-xl border border-blue-200/60 dark:border-blue-700/60 ${counterEnabled ? 'grid-cols-4' : 'grid-cols-2'}`}>
                   <div className="text-center">
                     <div className="flex items-center justify-center gap-0.5 sm:gap-1 mb-0.5 sm:mb-1">
                       <i className="ri-calendar-line text-blue-600 dark:text-blue-400 text-[10px] sm:text-sm"></i>
@@ -377,7 +380,7 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                       </div>
                     </>
                   )}
-                </div>
+                </div>)}
 
                 {/* 作者信息卡片 */}
                 <div className="flex flex-col sm:flex-row items-center gap-4 py-6 px-6 bg-gradient-to-r from-gray-50/80 to-blue-50/80 dark:from-gray-800/80 dark:to-blue-900/30 rounded-xl border border-line-subtle/60">
@@ -413,8 +416,8 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                   </div>
                 </div>
 
-                {/* 社交分享区域 - 移到最底部 */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-4 px-4 sm:px-6 bg-gray-50/50 dark:bg-gray-800/30 rounded-xl border border-line-subtle/60">
+                {/* 社交分享区域（关于页不显示） */}
+                {!isAbout && (<div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-4 px-4 sm:px-6 bg-gray-50/50 dark:bg-gray-800/30 rounded-xl border border-line-subtle/60">
                   <div className="flex items-center gap-3">
                     <i className="ri-share-line text-brand-text text-lg"></i>
                     <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('share.title')}</span>
@@ -471,11 +474,11 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                       <span className="hidden sm:inline">{t('share.copyLink')}</span>
                     </Button>
                   </div>
-                </div>
+                </div>)}
               </div>
             </article>
-            <AdjacentSection id={id} setError={() => {}} />
-            {feed && <Comments id={`${feed.id}`} />}
+            {!isAbout && <AdjacentSection id={id} setError={() => {}} />}
+            {feed && !isAbout && <Comments id={`${feed.id}`} />}
           </main>
         )}
         {/* 侧边栏，仅大屏显示，且不是404页面时才显示 */}
@@ -495,9 +498,10 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                   </div>
                 </div>
               </div>
+              {!isAbout && (
               <div className="flex-1 min-h-0">
                 <RecentPosts />
-              </div>
+              </div>)}
             </section>
           </aside>
         )}
@@ -762,40 +766,28 @@ function Comments({ id }: { id: string }) {
   const config = React.useContext(ClientConfigContext);
   const { t } = useTranslation();
   const [currentPage, setCurrentPage] = React.useState(1);
-  const commentsPerPage = 5; // 每页显示5条评论
+  const commentsPerPage = 5; // 每页5条根评论（服务端分页，>200 条可达）
 
-  // 使用缓存Hook替代直接API调用，避免重复请求
-  const { data: comments = [], loading, error, invalidate: invalidateComments } = useCommentsCache(id, !!id);
+  const { data: comments = [], size: rootTotal, total: totalAll, loading, error, invalidate: invalidateComments } = useCommentsCache(id, !!id, currentPage, commentsPerPage);
 
   // 使用智能毛玻璃效果
   const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
 
-  // 计算总评论数
-  const totalComments = comments.length;
-
-  // 当评论数据变化时，检查当前页是否超出范围
+  // 总数以服务端为准：size=根评论数（分页口径），total=含回复总数
+  const totalComments = totalAll || rootTotal || comments.length;
   React.useEffect(() => {
-    if (totalComments > 0) {
-      const totalPages = Math.ceil(totalComments / commentsPerPage);
-      if (currentPage > totalPages) {
-        setCurrentPage(1);
-      }
+    if (rootTotal > 0 && currentPage > Math.ceil(rootTotal / commentsPerPage)) {
+      setCurrentPage(Math.ceil(rootTotal / commentsPerPage));
     }
-  }, [totalComments, currentPage, commentsPerPage]);
+  }, [rootTotal, currentPage, commentsPerPage]);
 
   // 提供给CommentInput的刷新函数
   const loadComments = React.useCallback(() => {
     invalidateComments();
   }, [invalidateComments]);
 
-  // 获取当前页的评论
-  const currentComments = comments.slice(
-    (currentPage - 1) * commentsPerPage,
-    currentPage * commentsPerPage
-  );
-  
-  // 计算总页数
-  const totalPages = Math.ceil(totalComments / commentsPerPage);
+  const currentComments = comments; // 服务端已分页
+  const totalPages = Math.max(1, Math.ceil((rootTotal || comments.length) / commentsPerPage));
 
   // 页码变化处理函数
   const handlePageChange = (page: number) => {
@@ -1218,7 +1210,7 @@ function CommentItem({
 
         {/* 评论内容 - 修复链接溢出问题 */}
         <div className="prose prose-sm sm:prose-base dark:prose-invert max-w-none text-gray-700 dark:text-gray-300 leading-relaxed sm:leading-loose [&_a]:break-all [&_a]:max-w-full">
-          <Markdown content={comment.content} />
+          <Markdown content={comment.content} toc={false} />
         </div>
       </div>
 

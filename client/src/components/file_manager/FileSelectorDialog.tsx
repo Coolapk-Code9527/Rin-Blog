@@ -24,7 +24,7 @@ export function FileSelectorDialog({
   onClose,
   onSelect,
   allowedTypes,
-  multiple = false,
+  multiple = true,
   title
 }: FileSelectorDialogProps) {
   const { t } = useTranslation();

@@ -206,6 +206,37 @@ export const MODAL_CONTAINER_CLASSES = {
 };
 
 // 增强的键盘事件处理
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * 取最上层（DOM 顺序最后且可见）的弹窗。多个弹窗叠开时
+ * querySelector 只会抓到第一个（最底层），焦点陷阱与初始焦点
+ * 就会落到被遮住的弹窗上；react-modal 的 portal 按打开顺序追加，
+ * 故取最后一个可见的。
+ */
+export function findTopmostModal(root: ParentNode = document): HTMLElement | null {
+  const modals = Array.from(
+    root.querySelectorAll<HTMLElement>('.ReactModal__Content, [role="dialog"]')
+  ).filter((el) => el.getClientRects().length > 0);
+  return modals.length > 0 ? modals[modals.length - 1] : null;
+}
+
+/** 焦点是否落在自带 Enter/Space 激活语义的元素上（按钮/链接/表单控件等） */
+export function isInteractiveTarget(target: EventTarget | null): boolean {
+  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA', 'SUMMARY'].includes(target.tagName)) return true;
+  const role = target.getAttribute('role');
+  return role === 'button' || role === 'link' || role === 'menuitem' || role === 'option' || role === 'tab';
+}
+
+// 已打开弹窗的键盘处理栈：只有栈顶（最后打开）处理 Esc/Enter/Tab，
+// 叠开时不会一次按键触发多层。回调走 ref，effect 只随 isOpen 变化，
+// 避免内联回调每次渲染重注册把自己顶到栈顶、或反复抢初始焦点。
+const modalKeyboardStack: object[] = [];
+
 export const useModalKeyboard = (
   isOpen: boolean,
   onClose: () => void,
@@ -223,9 +254,21 @@ export const useModalKeyboard = (
     trapFocus = true
   } = options || {};
 
+  const tokenRef = React.useRef<object>({});
+  const callbacksRef = React.useRef({ onClose, onConfirm, disabled });
+  callbacksRef.current = { onClose, onConfirm, disabled };
+
   React.useEffect(() => {
+    if (!isOpen) return;
+    const token = tokenRef.current;
+    modalKeyboardStack.push(token);
+    const isTopmost = () => modalKeyboardStack[modalKeyboardStack.length - 1] === token;
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!isOpen || disabled) return;
+      if (!isTopmost()) return;
+      const { onClose, onConfirm, disabled } = callbacksRef.current;
+      if (disabled) return;
+      const modal = findTopmostModal();
 
       switch (event.key) {
         case 'Escape':
@@ -235,57 +278,53 @@ export const useModalKeyboard = (
           break;
 
         case 'Enter':
-          if (onConfirm && !event.shiftKey && !event.ctrlKey && !event.altKey) {
-            // 只有在没有修饰键的情况下才触发确认
-            const target = event.target as HTMLElement;
-            // 避免在文本区域或可编辑元素中触发
-            if (target.tagName !== 'TEXTAREA' && !target.isContentEditable) {
-              event.preventDefault();
-              event.stopPropagation();
-              onConfirm();
-            }
+          // 焦点在取消/确认等按钮或表单控件上时不拦截：Enter 应激活
+          // 当前聚焦的元素。此前无条件 onConfirm，Tab 到「取消」再按
+          // Enter 反而执行确认，取消被绕过。
+          if (onConfirm && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey
+              && !isInteractiveTarget(event.target)) {
+            event.preventDefault();
+            event.stopPropagation();
+            onConfirm();
           }
           break;
 
         case 'Tab':
-          if (enableTabNavigation && trapFocus) {
-            // 焦点陷阱：确保Tab键只在弹窗内循环
-            const modal = document.querySelector('[role="dialog"], .ReactModal__Content');
-            if (modal) {
-              const focusableElements = modal.querySelectorAll(
-                'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-              );
-              const firstElement = focusableElements[0] as HTMLElement;
-              const lastElement = focusableElements[focusableElements.length - 1] as HTMLElement;
+          if (enableTabNavigation && trapFocus && modal) {
+            const focusableElements = Array.from(
+              modal.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+            ).filter((el) => el.getClientRects().length > 0);
+            if (focusableElements.length === 0) {
+              event.preventDefault();
+              break;
+            }
+            const firstElement = focusableElements[0];
+            const lastElement = focusableElements[focusableElements.length - 1];
+            const active = document.activeElement as HTMLElement | null;
 
-              if (event.shiftKey) {
-                // Shift+Tab：向前导航
-                if (document.activeElement === firstElement) {
-                  event.preventDefault();
-                  lastElement?.focus();
-                }
-              } else {
-                // Tab：向后导航
-                if (document.activeElement === lastElement) {
-                  event.preventDefault();
-                  firstElement?.focus();
-                }
-              }
+            if (!active || !modal.contains(active)) {
+              // 焦点已跑到弹窗外（或从未进来）：拉回弹窗内
+              event.preventDefault();
+              (event.shiftKey ? lastElement : firstElement).focus();
+            } else if (event.shiftKey && active === firstElement) {
+              event.preventDefault();
+              lastElement.focus();
+            } else if (!event.shiftKey && active === lastElement) {
+              event.preventDefault();
+              firstElement.focus();
             }
           }
           break;
 
         case 'ArrowUp':
         case 'ArrowDown':
-          if (enableArrowNavigation) {
+          if (enableArrowNavigation && modal) {
             event.preventDefault();
-            // 箭头键导航逻辑
             const focusableElements = Array.from(
-              document.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
-            ) as HTMLElement[];
-
+              modal.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+            ).filter((el) => el.getClientRects().length > 0);
             const currentIndex = focusableElements.indexOf(document.activeElement as HTMLElement);
-            if (currentIndex !== -1) {
+            if (currentIndex !== -1 && focusableElements.length > 0) {
               const nextIndex = event.key === 'ArrowDown'
                 ? (currentIndex + 1) % focusableElements.length
                 : (currentIndex - 1 + focusableElements.length) % focusableElements.length;
@@ -296,28 +335,29 @@ export const useModalKeyboard = (
       }
     };
 
-    if (isOpen) {
-      // 使用捕获阶段确保事件被正确处理
-      document.addEventListener('keydown', handleKeyDown, true);
+    // 使用捕获阶段确保事件被正确处理
+    document.addEventListener('keydown', handleKeyDown, true);
 
-      // 设置初始焦点
-      if (trapFocus) {
-        const modal = document.querySelector('[role="dialog"], .ReactModal__Content');
-        const firstFocusable = modal?.querySelector(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        ) as HTMLElement;
-
-        // 延迟设置焦点，确保弹窗已完全渲染
-        setTimeout(() => {
-          firstFocusable?.focus();
-        }, 100);
-      }
-
-      return () => {
-        document.removeEventListener('keydown', handleKeyDown, true);
-      };
+    // 设置初始焦点到最上层弹窗的第一个可聚焦元素
+    let focusTimer: ReturnType<typeof setTimeout> | undefined;
+    if (trapFocus) {
+      focusTimer = setTimeout(() => {
+        if (!isTopmost()) return;
+        const modal = findTopmostModal();
+        // 焦点已在该弹窗内（如用户先 Tab）则不抢
+        if (modal && !modal.contains(document.activeElement)) {
+          modal.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
+        }
+      }, 100);
     }
-  }, [isOpen, onClose, onConfirm, disabled, enableTabNavigation, enableArrowNavigation, trapFocus]);
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown, true);
+      if (focusTimer) clearTimeout(focusTimer);
+      const idx = modalKeyboardStack.indexOf(token);
+      if (idx !== -1) modalKeyboardStack.splice(idx, 1);
+    };
+  }, [isOpen, enableTabNavigation, enableArrowNavigation, trapFocus]);
 };
 
 // 弹窗打开时的body处理

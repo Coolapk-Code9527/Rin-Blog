@@ -27,6 +27,12 @@ export const defaultClientConfig = new Map(Object.entries({
     "author.social.twitter": "",
     "author.social.telegram": "",
     "author.social.qq": "",
+    "author.social.bilibili": "",
+    "author.social.youtube": "",
+    "author.social.weibo": "",
+    "author.social.instagram": "",
+    "author.social.linkedin": "",
+    "author.social.discord": "",
     // 音乐播放器配置
     "music.enabled": true,
     // 鼠标点击特效配置
@@ -65,14 +71,13 @@ export class ConfigWrapper {
         this.defaultConfig = defaultConfig;
     }
     get<T>(key: string) {
-        const value = this.config[key];
-        // 修复：正确处理 false 值，只有当值为 undefined 或空字符串时才使用默认值
-        if (value !== undefined && value !== null && value !== "") {
-            return value as T;
-        }
-        // 特殊处理布尔值 false
-        if (value === false) {
-            return value as T;
+        // 配置里明确存在的值一律尊重用户，包括清空后的 "" 与 false/0，
+        // 不再被默认值顶回；只有键缺失或为 null/undefined（未配置）才用默认值
+        if (this.config && Object.prototype.hasOwnProperty.call(this.config, key)) {
+            const value = this.config[key];
+            if (value !== undefined && value !== null) {
+                return value as T;
+            }
         }
         if (this.defaultConfig.has(key)) {
             return this.defaultConfig.get(key) as T;

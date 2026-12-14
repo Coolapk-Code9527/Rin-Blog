@@ -184,21 +184,26 @@ export function useFeed(id: string) {
   })
 }
 
-// 获取评论
-export function useComments(feedId: string, enabled: boolean = true) {
+// 获取评论（按根评论服务端分页，>200 条也可翻页到达）
+export function useComments(feedId: string, enabled: boolean = true, page: number = 1, limit: number = 5) {
+  const safePage = Math.max(1, Math.floor(page || 1));
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit || 5)));
   return useQuery({
-    queryKey: CACHE_KEYS.comments(feedId),
-    staleTime: CACHE_TIMES.REALTIME,  // 评论30秒过期，确保实时性
+    queryKey: [...CACHE_KEYS.comments(feedId), safePage, safeLimit],
+    staleTime: CACHE_TIMES.REALTIME,
+    placeholderData: (prev: any) => prev,
     queryFn: async () => {
       const response = await client.feed.comment({ feed: feedId }).get({
+        query: { page: safePage, limit: safeLimit },
         headers: headersWithAuth()
       });
-
       if (response.error) {
         throw createApiError(response, 'Failed to fetch comments');
       }
-
-      return response.data;
+      const data: any = response.data;
+      // 评论关闭时服务端返回 []，统一成分页结构
+      if (Array.isArray(data)) return { data, size: data.length, total: data.length, page: 1, limit: safeLimit, hasNext: false };
+      return data;
     },
     enabled: enabled && !!feedId
   })
@@ -437,11 +442,14 @@ export function useSearchCache(keyword: string, page: number = 1, limit: number 
 }
 
 // 兼容现有useCommentsCache接口的别名
-export function useCommentsCache(feedId: string, enabled: boolean = true) {
-  const result = useComments(feedId, enabled);
-
+export function useCommentsCache(feedId: string, enabled: boolean = true, page: number = 1, limit: number = 5) {
+  const result = useComments(feedId, enabled, page, limit);
+  const paged: any = result.data;
   return {
-    data: result.data || [],
+    data: paged?.data || [],
+    size: paged?.size ?? 0,
+    total: paged?.total ?? paged?.size ?? 0,
+    hasNext: !!paged?.hasNext,
     loading: result.isLoading,
     error: result.error,
     invalidate: result.refetch
@@ -556,49 +564,36 @@ export function useRecentPostsCache(limit: number = 5) {
   };
 }
 
-// 获取标签相关的文章
-export function useHashtagFeeds(tagName: string, page: number = 1, limit: number = 10) {
+// 获取标签相关的文章（服务端全量排序后分页，不再客户端只排当前页）
+export function useHashtagFeeds(tagName: string, page: number = 1, limit: number = 10, sort: 'new' | 'old' = 'new') {
+  const safePage = Math.max(1, Math.floor(page || 1));
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit || 10)));
   return useQuery({
-    queryKey: CACHE_KEYS.hashtagFeeds(tagName, page, limit),
-    staleTime: CACHE_TIMES.SHORT,  // 标签文章2分钟过期
+    queryKey: [...CACHE_KEYS.hashtagFeeds(tagName, safePage, safeLimit), sort],
+    staleTime: CACHE_TIMES.SHORT,
+    placeholderData: (prev: any) => prev,
     queryFn: async () => {
       const response = await client.tag({ name: tagName }).get({
+        query: { page: safePage, limit: safeLimit, sort },
         headers: headersWithAuth()
       });
-
       if (response.error) {
         throw createApiError(response, 'Failed to fetch hashtag feeds');
       }
-
-      // 服务端返回的是完整的标签信息，包含feeds数组
-      const tagData = response.data;
-
-      // 安全检查：确保feeds是数组
+      const tagData: any = response.data;
       const feeds = Array.isArray(tagData?.feeds) ? tagData.feeds : [];
-
-      // 模拟分页处理（服务端暂不支持分页）
-      // 边界检查：确保page和limit是有效值
-      const safePage = Math.max(1, Math.floor(page || 1));
-      const safeLimit = Math.max(1, Math.min(100, Math.floor(limit || 10))); // 限制最大100条
-
-      const startIndex = (safePage - 1) * safeLimit;
-      const endIndex = startIndex + safeLimit;
-      const paginatedFeeds = feeds.slice(startIndex, endIndex);
-
       return {
-        size: feeds.length,
-        data: paginatedFeeds,
-        hasNext: endIndex < feeds.length
+        size: typeof tagData?.size === 'number' ? tagData.size : feeds.length,
+        data: feeds,
+        hasNext: !!tagData?.hasNext
       };
     },
     enabled: !!tagName
   });
 }
 
-// 兼容现有useHashtagFeedsCache接口的别名
-export function useHashtagFeedsCache(tagName: string, page: number = 1, limit: number = 10) {
-  const result = useHashtagFeeds(tagName, page, limit);
-
+export function useHashtagFeedsCache(tagName: string, page: number = 1, limit: number = 10, sort: 'new' | 'old' = 'new') {
+  const result = useHashtagFeeds(tagName, page, limit, sort);
   return {
     data: result.data,
     loading: result.isLoading,

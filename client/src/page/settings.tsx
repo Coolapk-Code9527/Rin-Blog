@@ -29,6 +29,7 @@ import UnauthorizedAccess from "../components/UnauthorizedAccess";
 import { AnnouncementManager } from "../components/sidebar/AnnouncementManager";
 import { ExtendedConfigContext } from "../context/ConfigContext";
 import { configUpdateManager } from "../utils/ConfigUpdateManager";
+import { parseWordPressImportPreview, type WordPressImportPreview } from "../utils/settingsImport";
 import type { ViewMode } from "../components/view_toggle";
 
 
@@ -56,6 +57,9 @@ export function Settings() {
     const [isOpen, setIsOpen] = useState(false);
     const [msg, setMsg] = useState('');
     const [msgList, setMsgList] = useState<{ title: string, reason: string }[]>([]);
+    // WordPress 导入预览确认（P1：导入无确认，误选文件即灌入）
+    const [pendingImport, setPendingImport] = useState<{ file: File; preview: WordPressImportPreview } | null>(null);
+    const [importing, setImporting] = useState(false);
     // 使用缓存Hook替代直接API调用
     const { data: clientConfigData, loading: clientLoading, error: clientConfigError, invalidate: invalidateClientCache } = useConfigCache('client');
     const { data: serverConfigData, loading: serverLoading, error: serverConfigError, invalidate: invalidateServerCache } = useConfigCache('server');
@@ -323,22 +327,39 @@ export function Settings() {
         }
     }
 
+    // 选文件只做本地预览，不立即导入；确认弹窗里核对文件/篇数/标题后再执行
     async function onFileChange(e: ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0];
-        if (file) {
-            await client.wp.post({
-                data: file,
+        if (!file) return;
+        try {
+            const text = await file.text();
+            setPendingImport({ file, preview: parseWordPressImportPreview(text) });
+        } catch (err) {
+            showToast(t('settings.import_failed$message', { message: errorToMessage(err) }))
+        }
+    }
+
+    async function confirmImport() {
+        if (!pendingImport || importing) return;
+        setImporting(true);
+        try {
+            const { data } = await client.wp.post({
+                data: pendingImport.file,
             }, {
                 headers: headersWithAuth()
-            }).then(({ data }) => {
-                if (data && typeof data !== 'string') {
-                    setMsg(t('settings.import_success$success$skipped', { success: data.success, skipped: data.skipped }))
-                    setMsgList(data.skippedList)
-                    setIsOpen(true);
-                }
-            }).catch((err) => {
-                showToast(t('settings.import_failed$message', { message: err.message }))
-            })
+            });
+            if (data && typeof data !== 'string') {
+                setMsg(t('settings.import_success$success$skipped', { success: data.success, skipped: data.skipped }))
+                setMsgList(data.skippedList)
+                setPendingImport(null);
+                setIsOpen(true);
+            } else {
+                showToast(t('settings.import_failed$message', { message: typeof data === 'string' ? data : 'unknown' }))
+            }
+        } catch (err) {
+            showToast(t('settings.import_failed$message', { message: errorToMessage(err) }))
+        } finally {
+            setImporting(false);
         }
     }
 
@@ -453,6 +474,55 @@ export function Settings() {
                     </Waiting>
                 </ClientConfigContext.Provider>
             </ServerConfigContext.Provider>
+            <Modal isOpen={!!pendingImport}
+                onRequestClose={() => { if (!importing) setPendingImport(null); }}
+                shouldCloseOnOverlayClick={!importing}
+                shouldCloseOnEsc={!importing}
+                style={macOSModalStyles}
+                ariaHideApp={false}
+            >
+                {pendingImport && (
+                    <div className={`${MODAL_CONTAINER_CLASSES.standard} flex flex-col items-start space-y-3 max-w-md w-full`}>
+                        <h1 className="text-xl font-bold t-primary">
+                            {t('settings.import_confirm_title', { defaultValue: '确认导入 WordPress 文章？' })}
+                        </h1>
+                        <p className="text-sm dark:text-white break-all">
+                            {t('settings.import_confirm_file', { defaultValue: '文件' })}：{pendingImport.file.name}
+                            （{(pendingImport.file.size / 1024).toFixed(1)} KB）
+                        </p>
+                        {pendingImport.preview.looksLikeWxr ? (
+                            <>
+                                <p className="text-sm dark:text-white">
+                                    {pendingImport.preview.channelTitle && `${pendingImport.preview.channelTitle} · `}
+                                    {t('settings.import_confirm_count', {
+                                        count: pendingImport.preview.itemCount,
+                                        defaultValue: `共 ${pendingImport.preview.itemCount} 篇内容，导入后将创建为文章（重复标题可能被跳过）`,
+                                    })}
+                                </p>
+                                {pendingImport.preview.sampleTitles.length > 0 && (
+                                    <ul className="w-full max-h-40 overflow-auto rounded-lg bg-neutral-100/70 dark:bg-neutral-800/70 px-3 py-2 space-y-1">
+                                        {pendingImport.preview.sampleTitles.map((title, idx) => (
+                                            <li key={idx} className="text-sm dark:text-white truncate" title={title}>{title}</li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </>
+                        ) : (
+                            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+                                {t('settings.import_not_wxr', { defaultValue: '该文件不像 WordPress 导出文件（WXR），已禁止导入，请重新选择' })}
+                            </p>
+                        )}
+                        <div className="w-full flex flex-row items-center justify-center space-x-2 mt-2">
+                            <Button
+                                onClick={confirmImport}
+                                title={importing ? t('settings.importing', { defaultValue: '导入中…' }) : t('confirm')}
+                                disabled={importing || !pendingImport.preview.looksLikeWxr || pendingImport.preview.itemCount === 0}
+                            />
+                            <Button secondary onClick={() => setPendingImport(null)} title={t('cancel')} disabled={importing} />
+                        </div>
+                    </div>
+                )}
+            </Modal>
             <Modal isOpen={isOpen}
 
                 style={{
@@ -519,13 +589,16 @@ function ItemTitle({ title }: { title: string }) {
 }
 
 function ItemSwitch({ title, description, type, configKey }: { title: string, description: string, configKey: string, type: 'client' | 'server' }) {
-    // 获取扩展配置上下文（包含加载状态）
+    // Hooks 必须无条件调用（P1：旧版在三元/短路里调 useContext，
+    // type 或 extendedConfig 变化时 hooks 数量变化会崩）
     const extendedConfig = useContext(ExtendedConfigContext);
+    const clientConfig = useContext(ClientConfigContext);
+    const serverConfig = useContext(ServerConfigContext);
 
     // 根据类型选择配置源，优先使用ExtendedConfigContext
-    const config = type === 'client' ?
-        (extendedConfig?.config || useContext(ClientConfigContext)) :
-        useContext(ServerConfigContext);
+    const config = type === 'client'
+        ? (extendedConfig?.config || clientConfig)
+        : serverConfig;
 
     // 获取配置加载状态（只对client类型有效）
     const configLoaded = type === 'client' ?
@@ -580,6 +653,9 @@ function ItemSwitch({ title, description, type, configKey }: { title: string, de
                         </h3>
                         <div className="flex items-center space-x-2 ml-3">
                             {loading && <InlineSpinner size="small" />}
+                            <span className="text-xs text-neutral-500 dark:text-neutral-400" aria-live="polite">
+                                {checked ? t('settings.current_on', { defaultValue: '已开启' }) : t('settings.current_off', { defaultValue: '已关闭' })}
+                            </span>
                             <Switch.Root className="SwitchRoot" checked={checked} onCheckedChange={() => {
                                 updateConfig(type, configKey, !checked);
                             }}>
@@ -597,8 +673,14 @@ function ItemSwitch({ title, description, type, configKey }: { title: string, de
 }
 
 function ItemInput({ title, configKeyTitle, description, type, configKey }: { title: string, description: string, configKeyTitle: string, configKey: string, type: 'client' | 'server' }) {
-    const config = type === 'client' ? useContext(ClientConfigContext) : useContext(ServerConfigContext);
+    // Hooks 无条件调用（同 ItemSwitch）
+    const clientConfig = useContext(ClientConfigContext);
+    const serverConfig = useContext(ServerConfigContext);
+    const config = type === 'client' ? clientConfig : serverConfig;
     const defaultValue = config?.default<string>(configKey);
+    // 当前值直接从配置读并显示在卡片上（P1：不显示当前值，只能点开弹窗猜）；
+    // 编辑草稿与当前值分离，后台配置刷新不会覆盖正在编辑的草稿
+    const currentValue = config?.get<string>(configKey) ?? "";
     const [value, setValue] = useState("");
     const [loading, setLoading] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
@@ -615,12 +697,13 @@ function ItemInput({ title, configKeyTitle, description, type, configKey }: { ti
     });
     useModalBodyLock(isOpen);
 
+    // 打开弹窗时以当前值初始化草稿；编辑期间配置刷新不回写草稿
     useEffect(() => {
-        const value = config?.get<string>(configKey);
-        if (value !== undefined) {
-            setValue(value);
+        if (isOpen) {
+            setValue(config?.get<string>(configKey) ?? "");
         }
-    }, [config]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen]);
     
     function updateConfig(type: 'client' | 'server', key: string, newValue: any) {
         setLoading(true);
@@ -630,7 +713,7 @@ function ItemInput({ title, configKeyTitle, description, type, configKey }: { ti
             () => setLoading(false),
             (error) => {
                 showToast(t('settings.update_failed$message', { message: error }));
-                setValue(config?.get<string>(configKey) || "");
+                setValue(currentValue);
                 setLoading(false);
             }
         );
@@ -657,6 +740,12 @@ function ItemInput({ title, configKeyTitle, description, type, configKey }: { ti
                     <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
                         {description}
                     </p>
+                    <div className="mt-3 rounded-lg bg-neutral-100/70 dark:bg-neutral-800/70 px-3 py-2">
+                        <span className="text-xs text-neutral-500 dark:text-neutral-400">{t('settings.current_value', { defaultValue: '当前值' })}：</span>
+                        <span className="text-sm text-neutral-800 dark:text-neutral-200 break-all line-clamp-2" title={currentValue}>
+                            {currentValue ? currentValue : t('settings.current_empty', { defaultValue: '（未设置）' })}
+                        </span>
+                    </div>
                 </div>
             </div>
             <Modal isOpen={isOpen}
@@ -756,6 +845,7 @@ function ItemWithUpload({
             await onFileChange(e);
         } finally {
             setLoading(false);
+            if (inputRef.current) inputRef.current.value = '';
         }
     };
 

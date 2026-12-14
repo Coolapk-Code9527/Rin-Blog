@@ -9,12 +9,18 @@ interface MusicState {
   loading: boolean;
   visible: boolean;
   waitingForInteraction: boolean;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  error: string | null;
 }
 
 // 音乐播放器控制接口
 interface MusicControls {
   togglePlay: () => Promise<void>;
   setVisible: (visible: boolean) => void;
+  seek: (time: number) => void;
+  setVolume: (volume: number) => void;
 }
 
 // 音乐上下文接口
@@ -34,6 +40,10 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const [visible, setVisible] = useState(false);
   const [waitingForInteraction, setWaitingForInteraction] = useState(false);
   const [shouldPreload, setShouldPreload] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolumeState] = useState(musicConfig.volume);
+  const [error, setError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const playAttemptRef = useRef<NodeJS.Timeout | null>(null);
   const hasUserInteractedRef = useRef(false);
@@ -112,9 +122,28 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (error) {
       console.error('音乐播放失败:', error);
+      setError('play');
     } finally {
       setLoading(false);
     }
+  };
+
+  // 配置音量变化时同步到唯一 audio 元素（audio 的 volume 属性不生效，必须设 property）
+  useEffect(() => {
+    setVolumeState(musicConfig.volume);
+    if (audioRef.current) audioRef.current.volume = musicConfig.volume;
+  }, [musicConfig.volume]);
+
+  const seek = (time: number) => {
+    if (!audioRef.current || !isFinite(time)) return;
+    audioRef.current.currentTime = Math.max(0, time);
+    setCurrentTime(audioRef.current.currentTime);
+  };
+
+  const setVolume = (next: number) => {
+    const clamped = Math.max(0, Math.min(1, next));
+    setVolumeState(clamped);
+    if (audioRef.current) audioRef.current.volume = clamped;
   };
 
   // 完全异步音频预加载 - 使用空闲时间，不影响任何其他资源
@@ -225,12 +254,18 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         startAutoplayPolling();
       }
     };
-    const handlePlay = () => setIsPlaying(true);
+    const handlePlay = () => { setIsPlaying(true); setError(null); };
     const handlePause = () => setIsPlaying(false);
     const handleEnded = () => setIsPlaying(false);
+    const handleTimeUpdate = () => setCurrentTime(audio.currentTime);
+    const handleLoadedMetadata = () => {
+      setDuration(isFinite(audio.duration) ? audio.duration : 0);
+      audio.volume = volume;
+    };
     const handleError = () => {
       setLoading(false);
       setVisible(false); // 加载失败时隐藏按钮
+      setError('load');
     };
 
     audio.addEventListener('loadstart', handleLoadStart);
@@ -239,6 +274,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     audio.addEventListener('pause', handlePause);
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('error', handleError);
+    audio.addEventListener('timeupdate', handleTimeUpdate);
+    audio.addEventListener('loadedmetadata', handleLoadedMetadata);
 
     return () => {
       audio.removeEventListener('loadstart', handleLoadStart);
@@ -247,6 +284,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       audio.removeEventListener('pause', handlePause);
       audio.removeEventListener('ended', handleEnded);
       audio.removeEventListener('error', handleError);
+      audio.removeEventListener('timeupdate', handleTimeUpdate);
+      audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
 
       // 清理轮询
       if (playAttemptRef.current) {
@@ -261,8 +300,14 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     loading,
     visible,
     waitingForInteraction,
+    currentTime,
+    duration,
+    volume,
+    error,
     togglePlay,
-    setVisible
+    setVisible,
+    seek,
+    setVolume
   };
 
   const Provider = MusicContext.Provider as any;
@@ -273,7 +318,6 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         <audio
           ref={audioRef}
           src={musicConfig.url}
-          volume={musicConfig.volume}
           preload={shouldPreload ? "metadata" : "none"}
           loop // 循环播放背景音乐
         />

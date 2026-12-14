@@ -64,7 +64,8 @@ export function FilesPage() {
       </div>
 
       <div className="w-full">
-        <FileManager />
+        {/* 管理页是浏览/管理语义（点文件预览），不是选择器；批量操作经工具栏进入选择模式 */}
+        <FileManager showSelector={false} />
       </div>
 
 

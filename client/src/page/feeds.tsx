@@ -1,6 +1,6 @@
 import React, { useMemo } from "react"
 import { Helmet } from 'react-helmet-async'
-import { Link } from "wouter"
+import { Link, useLocation, useSearch } from "wouter"
 import { FeedCard } from "../components/feed_card"
 import { Waiting } from "../components/loading"
 import { Pagination } from "../components/pagination"
@@ -22,6 +22,8 @@ import { getCookie } from "typescript-cookie"
 
 import { generateGradient } from '../utils/placeholderUtils';
 import { ErrorBoundary } from "../components/ErrorBoundary"
+import { ErrorState } from "../components/states"
+import { errorToMessage } from "../utils/error"
 
 // FeedsData类型由useFeedsCache Hook提供
 // FeedType统一使用useFeedsCache中的定义
@@ -116,14 +118,14 @@ function LazyFeedCardComponent({ id, viewMode, ...props }: LazyFeedCardProps) {
     }, []);
 
     return (
-        <div ref={cardRef} className="w-full h-full">
+        <div ref={cardRef} className="w-full h-full" onFocus={() => setIsVisible(true)}>
             {isVisible ? (
                 <FeedCard id={id} viewMode={viewMode} {...props} />
             ) : (
-                <div
-                    className={`block w-full rounded-2xl ${glassClass} h-full overflow-hidden border border-neutral-300/60 dark:border-neutral-600/60 shadow-enhanced transition-opacity duration-300 ${isIntersecting ? 'opacity-100' : 'opacity-40'} ${viewMode === 'list' ? 'flex flex-row h-[160px] sm:h-[180px] md:h-[200px]' : 'flex flex-col h-[380px] sm:h-[400px] md:h-[420px]'}`}
-                    aria-hidden="true"
-                    aria-label={t('error.article_loading')}
+                <Link
+                    href={`/feed/${id}`}
+                    aria-label={props.title}
+                    className={`block w-full rounded-2xl ${glassClass} h-full overflow-hidden border border-neutral-300/60 dark:border-neutral-600/60 shadow-enhanced transition-opacity duration-300 focus:outline-none focus:ring-2 focus:ring-theme/40 ${isIntersecting ? 'opacity-100' : 'opacity-40'} ${viewMode === 'list' ? 'flex flex-row h-[160px] sm:h-[180px] md:h-[200px]' : 'flex flex-col h-[380px] sm:h-[400px] md:h-[420px]'}`}
                 >
                     {/* 骨架屏图片区域 - 使用彩色背景 */}
                     <div
@@ -180,7 +182,7 @@ function LazyFeedCardComponent({ id, viewMode, ...props }: LazyFeedCardProps) {
                             </div>
                         </div>
                     </div>
-                </div>
+                </Link>
             )}
         </div>
     );
@@ -235,8 +237,14 @@ export function FeedsPage() {
     const effectiveListState: FeedType = isAdmin ? listState : 'normal';
 
 
-    // 统一的分页配置管理 - 不持久化页码，每次访问都从第一页开始
-    const [page, setPage] = React.useState(1)
+    // 页码进 URL（?page=N）：可分享/刷新保持/浏览器前进后退
+    const search = useSearch();
+    const [, setLocation] = useLocation();
+    const page = Math.max(1, tryInt(1, new URLSearchParams(search).get('page')) || 1);
+    const setPage = React.useCallback((next: number) => {
+        const target = Math.max(1, Math.floor(next) || 1);
+        setLocation(target > 1 ? `/?page=${target}` : '/');
+    }, [setLocation]);
     const limit = Math.max(1, Math.min(50, tryInt(10, null, process.env.PAGE_SIZE) || 10)) // 服务端分页每页数量，钳制 1..50
 
     // 已确认非管理员（无 token，或 profile 已加载且无权限）时清理持久化的草稿/未列出状态；
@@ -259,7 +267,8 @@ export function FeedsPage() {
     const {
         data: feedsData,
         loading,
-        error
+        error,
+        invalidate: refetchFeeds
     } = useFeedsCache({
         type: effectiveListState,
         page,
@@ -420,12 +429,16 @@ export function FeedsPage() {
                     </div>
                 </div>
 
-            {/* 错误处理 */}
-            {error && (
-                <div className="mb-4 p-4 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
-                    <p className="text-sm text-red-600 dark:text-red-400">
-                        {t('error.load_feeds_failed')}: {error instanceof Error ? error.message : String(error)}
-                    </p>
+            {/* 错误处理：错误态+重试，不再无限骨架 */}
+            {error && !feedsData && (
+                <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 md:px-8">
+                    <ErrorState
+                        className="mb-4"
+                        title={t('error.load_feeds_failed', { defaultValue: '文章列表加载失败' })}
+                        description={errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' })}
+                        onRetry={() => refetchFeeds()}
+                        retryLabel={t('retry', { defaultValue: '重试' })}
+                    />
                 </div>
             )}
 
@@ -434,7 +447,7 @@ export function FeedsPage() {
                 {/* 主内容布局 - 文章列表与侧边栏 */}
                 <ArticleListLayout>
                     {/* 文章列表内容 */}
-                    {!error && paginatedFeeds.length > 0 && feedsData ? (
+                    {error && !feedsData ? null : paginatedFeeds.length > 0 && feedsData ? (
                         <>
                             <div className={viewMode === 'list'
                                 ? "flex flex-col gap-3 sm:gap-4 w-full view-transition-container"
@@ -445,7 +458,7 @@ export function FeedsPage() {
                                 ))}
                             </div>
                         </>
-                    ) : (loading || !feedsData) ? (
+                    ) : (loading && !error) ? (
                         // 加载状态显示骨架屏
                         <div className={viewMode === 'list'
                             ? "flex flex-col gap-3 sm:gap-4 w-full"

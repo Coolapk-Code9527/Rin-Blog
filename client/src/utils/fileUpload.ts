@@ -6,6 +6,7 @@ import { client } from '../main';
 import { headersWithAuth } from './auth';
 import { generateVideoThumbnail, isVideoFile } from './videoThumbnail';
 import { generateImageThumbnail, isImageFile } from './imageThumbnail';
+import { assertUploadData } from './uploadResult';
 
 export interface UploadOptions {
   parentPath?: string;
@@ -96,9 +97,8 @@ export async function uploadFile(
     }
 
     const fileData = response.data as any;
-    if (!fileData) {
-      throw new Error('No file data returned');
-    }
+    // 真实结果校验：缺 id/url 的响应按失败处理，不假成功
+    const verified = assertUploadData(fileData);
 
     onProgress?.(50);
 
@@ -129,8 +129,8 @@ export async function uploadFile(
     onProgress?.(100);
 
     return {
-      id: fileData.id,
-      url: fileData.url || fileData.path || '',
+      id: verified.id,
+      url: verified.url,
       thumbnailUrl,
       hash: fileData.hash,
       name: fileData.name || file.name,

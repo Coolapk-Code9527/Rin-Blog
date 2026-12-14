@@ -3,140 +3,41 @@ import { useTranslation } from 'react-i18next';
 import { useGlassEffect, GLASS_LAYERS } from '../../hooks/useGlassEffect';
 import { ClientConfigContext } from '../../state/config';
 import { getMusicConfig } from '../../utils/sidebarConfig';
+import { useMusic } from '../../context/MusicContext';
 
 interface MusicPlayerProps {
   className?: string;
 }
 
+/**
+ * 侧边栏音乐卡片：纯 UI，播放状态/进度/音量全部走 MusicContext 的
+ * 唯一全局 <audio>。此前这里自带第二个 audio + 自动播放，与全局播放器
+ * （及个人资料卡按钮）同时出声双重播放；全局空格快捷键还会劫持
+ * 页面滚动与按钮/输入框的空格操作，一并移除——播放按钮本身可聚焦，
+ * 空格/回车走原生按钮激活即可。
+ */
 export function MusicPlayer({ className = '' }: MusicPlayerProps) {
   const { t } = useTranslation();
   const config = React.useContext(ClientConfigContext);
   const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
+  const {
+    isPlaying, loading, currentTime, duration, volume, error,
+    togglePlay, seek, setVolume,
+  } = useMusic();
 
-  // 音频相关状态
-  const [isPlaying, setIsPlaying] = React.useState(false);
-  const [currentTime, setCurrentTime] = React.useState(0);
-  const [duration, setDuration] = React.useState(0);
-  const [volume, setVolume] = React.useState(0.7);
-  const [loading, setLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-
-  // 音频元素引用
-  const audioRef = React.useRef<HTMLAudioElement>(null);
-
-  // 获取音乐配置
   const musicConfig = getMusicConfig(config);
 
-  // 如果音乐播放器被禁用，不显示组件
+  // Hooks 已全部无条件调用，早退安全
   if (!musicConfig.enabled || !musicConfig.url) {
     return null;
   }
 
-  // 初始化音频
-  React.useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    // 设置音频源
-    audio.src = musicConfig.url!;
-    audio.volume = musicConfig.volume;
-    setVolume(musicConfig.volume);
-
-    // 音频事件监听
-    const handleLoadStart = () => setLoading(true);
-    const handleCanPlay = () => setLoading(false);
-    const handleLoadedMetadata = () => {
-      setDuration(audio.duration);
-      setLoading(false);
-    };
-    const handleTimeUpdate = () => setCurrentTime(audio.currentTime);
-    const handleEnded = () => setIsPlaying(false);
-    const handleError = () => {
-      setError(t('musicPlayer.loadError', { defaultValue: '音频加载失败' }));
-      setLoading(false);
-    };
-
-    audio.addEventListener('loadstart', handleLoadStart);
-    audio.addEventListener('canplay', handleCanPlay);
-    audio.addEventListener('loadedmetadata', handleLoadedMetadata);
-    audio.addEventListener('timeupdate', handleTimeUpdate);
-    audio.addEventListener('ended', handleEnded);
-    audio.addEventListener('error', handleError);
-
-    // 自动播放（需要用户交互后才能生效）
-    if (musicConfig.autoplay) {
-      audio.play().catch(() => {
-        // 自动播放失败是正常的，现代浏览器需要用户交互
-      });
-    }
-
-    return () => {
-      audio.removeEventListener('loadstart', handleLoadStart);
-      audio.removeEventListener('canplay', handleCanPlay);
-      audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
-      audio.removeEventListener('timeupdate', handleTimeUpdate);
-      audio.removeEventListener('ended', handleEnded);
-      audio.removeEventListener('error', handleError);
-    };
-  }, [musicConfig.url, musicConfig.autoplay, musicConfig.volume, t]);
-
-  // 播放/暂停控制
-  const togglePlay = async () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    try {
-      if (isPlaying) {
-        audio.pause();
-        setIsPlaying(false);
-      } else {
-        await audio.play();
-        setIsPlaying(true);
-      }
-    } catch (err) {
-      setError(t('musicPlayer.playError', { defaultValue: '播放失败' }));
-    }
-  };
-
-  // 音量控制
-  const handleVolumeChange = (newVolume: number) => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    audio.volume = newVolume;
-    setVolume(newVolume);
-  };
-
-  // 进度控制
-  const handleSeek = (newTime: number) => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    audio.currentTime = newTime;
-    setCurrentTime(newTime);
-  };
-
-  // 格式化时间
   const formatTime = (seconds: number) => {
     if (!isFinite(seconds)) return '0:00';
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
-
-  // 键盘控制
-  React.useEffect(() => {
-    const handleKeyPress = (e: KeyboardEvent) => {
-      // 只在没有焦点在输入框时响应空格键
-      if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes((e.target as Element)?.tagName)) {
-        e.preventDefault();
-        togglePlay();
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyPress);
-    return () => document.removeEventListener('keydown', handleKeyPress);
-  }, [isPlaying]);
 
   if (error) {
     return (
@@ -148,7 +49,11 @@ export function MusicPlayer({ className = '' }: MusicPlayerProps) {
           </h3>
         </div>
         <div className="p-4 text-center">
-          <p className="text-sm text-red-500 dark:text-red-400">{error}</p>
+          <p className="text-sm text-red-500 dark:text-red-400">
+            {error === 'play'
+              ? t('musicPlayer.playError', { defaultValue: '播放失败' })
+              : t('musicPlayer.loadError', { defaultValue: '音频加载失败' })}
+          </p>
         </div>
       </div>
     );
@@ -156,9 +61,6 @@ export function MusicPlayer({ className = '' }: MusicPlayerProps) {
 
   return (
     <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden ${className}`}>
-      {/* 隐藏的音频元素 */}
-      <audio ref={audioRef} preload="metadata" />
-
       {/* 头部 */}
       <div className="px-4 py-3 border-b border-line-subtle/60">
         <h3 className="text-lg font-bold flex items-center gap-2 mt-0 mb-0">
@@ -197,7 +99,8 @@ export function MusicPlayer({ className = '' }: MusicPlayerProps) {
                 min="0"
                 max={duration || 0}
                 value={currentTime}
-                onChange={(e) => handleSeek(Number(e.target.value))}
+                onChange={(e) => seek(Number(e.target.value))}
+                aria-label={t('musicPlayer.progress', { defaultValue: '播放进度' })}
                 className="absolute inset-0 w-full h-1 bg-transparent appearance-none cursor-pointer opacity-0"
               />
             </div>
@@ -239,7 +142,8 @@ export function MusicPlayer({ className = '' }: MusicPlayerProps) {
               max="1"
               step="0.01"
               value={volume}
-              onChange={(e) => handleVolumeChange(Number(e.target.value))}
+              onChange={(e) => setVolume(Number(e.target.value))}
+              aria-label={t('musicPlayer.volume', { defaultValue: '音量' })}
               className="absolute inset-0 w-full h-1 bg-transparent appearance-none cursor-pointer opacity-0"
             />
           </div>

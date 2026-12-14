@@ -19,12 +19,8 @@ export function AnnouncementCard({ className = '', maxAnnouncements = 3 }: Annou
   // 获取公告配置
   const announcementConfig = getAnnouncementConfig(config);
 
-  // 如果公告功能被禁用，不显示组件
-  if (!announcementConfig.enabled) {
-    return null;
-  }
-
-  // 过滤有效的公告（未过期）
+  // 过滤有效的公告（未过期）。Hooks 无条件调用，早退放在其后，
+  // 否则公告开关切换时 Hook 数量变化会崩站
   const validAnnouncements = React.useMemo(() => {
     const now = new Date();
 
@@ -50,8 +46,8 @@ export function AnnouncementCard({ className = '', maxAnnouncements = 3 }: Annou
     return filtered;
   }, [announcementConfig.announcements, maxAnnouncements]);
 
-  // 如果没有有效公告，不显示组件
-  if (validAnnouncements.length === 0) {
+  // 如果公告功能被禁用或没有有效公告，不显示组件
+  if (!announcementConfig.enabled || validAnnouncements.length === 0) {
     return null;
   }
 

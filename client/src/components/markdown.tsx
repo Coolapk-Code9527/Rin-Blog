@@ -62,6 +62,7 @@ import { ClientConfigContext } from "../state/config";
 import '../styles/lightbox-fix.css';
 import { generateGradient } from '../utils/placeholderUtils';
 import { TOKENS } from '../lib/tokens';
+import { classifyMarkdownLink, extractMarkdownImageUrls, findFirstH1Offset, headingId, normalizeImageUrl } from '../utils/public-pages';
 
 // 图片加载状态接口
 interface ImageState {
@@ -214,49 +215,6 @@ const isMarkdownImageLinkAtEnd = (text: string) => {
   return false;
 };
 
-// 判断是否为本站文件链接
-function isInternalFileLink(url: string, config: any): boolean {
-  if (!url) return false;
-  try {
-    // 1. 获取 S3/R2 域名
-    let host = '';
-    if (config && typeof config.get === 'function') {
-      host = config.get('S3_ACCESS_HOST') || '';
-    }
-    // 2. 判断url是否为本站文件
-    // 2.1 相对路径
-    if (url.startsWith('/') || url.startsWith('./') || url.startsWith('../')) return true;
-    // 2.2 host匹配
-    if (host) {
-      try {
-        const u = new URL(url, window.location.origin);
-        const hostUrl = new URL(host, window.location.origin);
-        if (u.host === hostUrl.host) return true;
-      } catch {}
-    }
-    // 2.3 当前站点host
-    try {
-      const u = new URL(url, window.location.origin);
-      if (u.host === window.location.host) return true;
-    } catch {}
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-// slugify工具函数
-function slugify(text: string, idMap: Map<string, number>) {
-  let slug = (text || '').trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '-').replace(/^-+|-+$/g, '');
-  if (!slug) slug = 'heading';
-  let count = idMap.get(slug) || 0;
-  if (count > 0) {
-    slug = `${slug}-${count}`;
-  }
-  idMap.set(slug.replace(/-\d+$/, ''), count + 1);
-  return slug;
-}
-
 // 将text提取逻辑封装，确保只处理字符串和ReactElement
 function extractTextFromChildren(children: React.ReactNode): string {
   if (typeof children === 'string') return children;
@@ -268,7 +226,7 @@ function extractTextFromChildren(children: React.ReactNode): string {
   return '';
 }
 
-export function Markdown({ content, onReady }: { content: string; onReady?: () => void }) {
+export function Markdown({ content, onReady, toc = true }: { content: string; onReady?: () => void; toc?: boolean }) {
   const colorMode = useColorMode();
   const config = useContext(ClientConfigContext); // 注入config
   const [index, setIndex] = React.useState(-1);
@@ -277,23 +235,12 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [isReady, setIsReady] = useState(false);
 
-  // 在Markdown组件内维护idMap
-  const idMap = React.useRef(new Map<string, number>()).current;
-  React.useEffect(() => { idMap.clear(); }, [content]);
 
   useEffect(() => {
     slides.current = undefined;
     
-    // 预提取文档中的所有图片URL
-    const imgRegex = /!\[.*?\]\((.*?)\)/g;
-    const urls: string[] = [];
-    let match;
-    while ((match = imgRegex.exec(content)) !== null) {
-      if (match[1] && !urls.includes(match[1])) {
-        urls.push(match[1]);
-      }
-    }
-    setImageUrls(urls);
+    // 预提取全部图片 URL（含 HTML img、<url>、带 title 形式，旧正则漏检致灯箱打不开）
+    setImageUrls(extractMarkdownImageUrls(content));
   }, [content]);
 
   // 当内容渲染完成后触发onReady回调
@@ -390,13 +337,15 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
     }, 100); // 100ms延迟确保DOM准备就绪
 
     return () => clearTimeout(renderTimeout);
-  }, [content, isReady]);
+  }, [content, isReady, colorMode]); // 切主题后另一套 pre 仍是源码，必须按当前主题重跑渲染
 
+  const [clickedSrc, setClickedSrc] = React.useState<string | null>(null);
   // 生成图片查看器的幻灯片
   const generateSlides = () => {
-    if (slides.current) return slides.current;
+    if (slides.current && !clickedSrc) return slides.current;
     
-    const newSlides: SlideImage[] = imageUrls.map(url => ({
+    const allUrls = clickedSrc && !imageUrls.includes(clickedSrc) ? [...imageUrls, clickedSrc] : imageUrls;
+    const newSlides: SlideImage[] = allUrls.map(url => ({
       src: url,
       alt: url.split('/').pop() || ''
     }));
@@ -407,17 +356,21 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
 
   const show = (src: string | undefined) => {
     if (!src) return;
-    
-    // 查找图片索引
-    const slideIndex = imageUrls.findIndex(url => url === src);
-    if (slideIndex !== -1) {
-      setIndex(slideIndex);
+    // 精确/解码后匹配；仍找不到（如 HTML 图、编码差异）就把当前图并入幻灯片，
+    // 不能静默无反应（旧实现灯箱失效主因）
+    let slideIndex = imageUrls.findIndex(url => url === src || normalizeImageUrl(url) === normalizeImageUrl(src));
+    if (slideIndex === -1) {
+      setClickedSrc(src);
+      slideIndex = imageUrls.length;
+    } else {
+      setClickedSrc(null);
     }
+    setIndex(slideIndex);
   };
 
   const Content = useMemo(() => (
     <ReactMarkdown
-      className="toc-content markdown-body dark:text-gray-200"
+      className={`${toc ? "toc-content " : ""}markdown-body dark:text-gray-200`}
       remarkPlugins={[gfm, remarkBreaks, remarkMermaid, remarkMath, remarkAlert]}
       children={content}
       rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatex]}
@@ -451,6 +404,10 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
               <img
               src={src}
               alt={props.alt}
+              role="button"
+              tabIndex={0}
+              aria-label={props.alt || t('image.view', { defaultValue: '查看大图' })}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(src); } }}
               onClick={() => show(src)}
                   className={
                     `${rounded ? "rounded-xl" : ""} ${isSVG ? "bg-white dark:bg-gray-900 border border-line-subtle p-2 transition-all duration-200 hover:shadow-lg" : ""} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`
@@ -731,9 +688,19 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
           );
         },
         a({ children, href = '', ...props }) {
-          // 判断是否为本站文件
-          const isInternal = isInternalFileLink(href, config);
-          if (isInternal) {
+          // 只有本站可下载文件才 download；站内页面链接普通导航（旧实现内链全当下载）
+          const linkKind = classifyMarkdownLink(href, {
+            siteHost: typeof window !== 'undefined' ? window.location.host : '',
+            fileHost: config?.get?.('S3_ACCESS_HOST') || '',
+          });
+          if (linkKind === 'internal') {
+            return (
+              <a href={href} className="text-blue-600 dark:text-blue-400 font-medium hover:underline" {...props}>
+                {children}
+              </a>
+            );
+          }
+          if (linkKind === 'download') {
             return (
               <span className="inline-flex items-center gap-1">
                 <a
@@ -823,19 +790,15 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             );
           }
         },
-        h1({ children, ...props }) {
-          // 自动隐藏正文第一个H1，避免与主标题重复
-          if (!props['data-skip-h1']) {
-            if (typeof window !== 'undefined') {
-              const w = window as any;
-              if (!w.__rin_first_h1_rendered) {
-                w.__rin_first_h1_rendered = true;
-                return null;
-              }
-            }
+        h1({ children, node, ...props }) {
+          // 隐藏正文第一个 H1（与主标题重复）：按源码偏移判定，
+          // 旧实现用 window 全局 flag，跨文章后首 H1 永不隐藏/误隐藏
+          const offset = node?.position?.start?.offset ?? -1;
+          if (toc && offset >= 0 && offset === findFirstH1Offset(content)) {
+            return null;
           }
           const text = extractTextFromChildren(children);
-          const id = slugify(text, idMap);
+          const id = toc ? headingId(content, text, offset) : undefined;
           return (
             <h1 id={id} {...props} style={{ position: 'relative', fontSize: '2.25rem', fontWeight: 800, margin: '2.5rem 0 1.5rem 0', display: 'flex', alignItems: 'center' }}>
               <span className="title-bar mr-3" style={{ display: 'inline-block', width: '0.36em', height: '1em', background: 'var(--brand)', borderRadius: '0.5em', verticalAlign: 'middle' }} aria-hidden="true"></span>
@@ -843,9 +806,9 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             </h1>
           );
         },
-        h2({ children, ...props }) {
+        h2({ children, node, ...props }) {
           const text = extractTextFromChildren(children);
-          const id = slugify(text, idMap);
+          const id = toc ? headingId(content, text, node?.position?.start?.offset ?? 0) : undefined;
           return (
             <h2 id={id} {...props} style={{ position: 'relative', fontSize: '1.5rem', fontWeight: 700, margin: '2rem 0 1.2rem 0', display: 'flex', alignItems: 'center' }}>
               <span className="title-bar mr-2" style={{ display: 'inline-block', width: '0.32em', height: '1em', background: '#22c55e', borderRadius: '0.5em', verticalAlign: 'middle' }} aria-hidden="true"></span>
@@ -853,9 +816,9 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             </h2>
           );
         },
-        h3({ children, ...props }) {
+        h3({ children, node, ...props }) {
           const text = extractTextFromChildren(children);
-          const id = slugify(text, idMap);
+          const id = toc ? headingId(content, text, node?.position?.start?.offset ?? 0) : undefined;
           return (
             <h3 id={id} {...props} style={{ position: 'relative', fontSize: '1.25rem', fontWeight: 600, margin: '1.5rem 0 1rem 0', display: 'flex', alignItems: 'center' }}>
               <span className="title-bar mr-2" style={{ display: 'inline-block', width: '0.28em', height: '1em', background: '#a78bfa', borderRadius: '0.5em', verticalAlign: 'middle' }} aria-hidden="true"></span>
@@ -863,9 +826,9 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             </h3>
           );
         },
-        h4({ children, ...props }) {
+        h4({ children, node, ...props }) {
           const text = extractTextFromChildren(children);
-          const id = slugify(text, idMap);
+          const id = toc ? headingId(content, text, node?.position?.start?.offset ?? 0) : undefined;
           return (
             <h4 id={id} {...props} style={{ position: 'relative', fontSize: '1.1rem', fontWeight: 500, margin: '1.2rem 0 0.8rem 0', display: 'flex', alignItems: 'center' }}>
               <span className="title-bar mr-2" style={{ display: 'inline-block', width: '0.24em', height: '1em', background: '#f59e42', borderRadius: '0.5em', verticalAlign: 'middle' }} aria-hidden="true"></span>
@@ -873,9 +836,9 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             </h4>
           );
         },
-        h5({ children, ...props }) {
+        h5({ children, node, ...props }) {
           const text = extractTextFromChildren(children);
-          const id = slugify(text, idMap);
+          const id = toc ? headingId(content, text, node?.position?.start?.offset ?? 0) : undefined;
           return (
             <h5 id={id} {...props} style={{ position: 'relative', fontSize: '1rem', fontWeight: 500, margin: '1rem 0 0.6rem 0', display: 'flex', alignItems: 'center' }}>
               <span className="title-bar mr-2" style={{ display: 'inline-block', width: '0.2em', height: '1em', background: '#f472b6', borderRadius: '0.5em', verticalAlign: 'middle' }} aria-hidden="true"></span>
@@ -883,9 +846,9 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             </h5>
           );
         },
-        h6({ children, ...props }) {
+        h6({ children, node, ...props }) {
           const text = extractTextFromChildren(children);
-          const id = slugify(text, idMap);
+          const id = toc ? headingId(content, text, node?.position?.start?.offset ?? 0) : undefined;
           return (
             <h6 id={id} {...props} style={{ position: 'relative', fontSize: '0.95rem', fontWeight: 400, margin: '0.8rem 0 0.5rem 0', display: 'flex', alignItems: 'center' }}>
               <span className="title-bar mr-2" style={{ display: 'inline-block', width: '0.16em', height: '1em', background: '#fde047', borderRadius: '0.5em', verticalAlign: 'middle' }} aria-hidden="true"></span>
@@ -1133,7 +1096,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
         },
       }}
     />
-  ), [content, colorMode, imageUrls]);
+  ), [content, colorMode, imageUrls, toc]);
 
   return (
     <>

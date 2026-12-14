@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 const { lazy, Suspense } = React as any
 import { Helmet } from 'react-helmet-async'
 import { getCookie, removeCookie } from 'typescript-cookie'
-import { DefaultParams, PathPattern, Route, Switch, useRoute } from 'wouter'
+import { DefaultParams, PathPattern, Route, Switch, useLocation, useRoute } from 'wouter'
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import Footer from './components/footer'
 import { Header } from './components/header'
@@ -207,6 +207,66 @@ function BackToTop() {
       )}
     </>
   );
+}
+
+/**
+ * 路由滚动恢复：SPA 跳转（push）回顶部，前进/后退（popstate）恢复
+ * 离开时的位置。此前两者都不处理——点进文章停在列表的滚动深度，
+ * 返回列表也回不到原处。位置按 pathname+search 记在内存 Map。
+ */
+const scrollPositions = new Map<string, number>();
+function ScrollRestoration() {
+  const [location] = useLocation();
+  const isPopRef = useRef(false);
+  const firstRef = useRef(true);
+
+  useEffect(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    const onPop = () => { isPopRef.current = true; };
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        scrollPositions.set(window.location.pathname + window.location.search, window.scrollY);
+      });
+    };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (firstRef.current) {
+      firstRef.current = false;
+      return;
+    }
+    const isPop = isPopRef.current;
+    isPopRef.current = false;
+    const hash = window.location.hash;
+    const raf = requestAnimationFrame(() => {
+      if (hash) {
+        const el = document.getElementById(decodeURIComponent(hash.slice(1)));
+        if (el) {
+          el.scrollIntoView();
+          return;
+        }
+      }
+      const saved = isPop
+        ? scrollPositions.get(window.location.pathname + window.location.search)
+        : undefined;
+      window.scrollTo(0, saved ?? 0);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [location]);
+
+  return null;
 }
 
 function App() {
@@ -552,6 +612,7 @@ function App() {
                   <NotFoundPage />
                 </RouteMe>
               </Switch>
+              <ScrollRestoration />
               <BackToTop />
               <GlobalMusicPlayer />
               {profileError && (

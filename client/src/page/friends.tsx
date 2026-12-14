@@ -22,6 +22,8 @@ import { macOSModalStyles, useModalKeyboard, useModalBodyLock } from "../utils/m
 import { EmptyState, ErrorState } from "../components/states";
 import { errorToMessage } from "../utils/error";
 import { isHttpUrl, safeHttpUrl } from "../utils/safe-url";
+import { groupFriends } from "../utils/public-pages";
+import { useLoginModal } from "../hooks/useLoginModal";
 
 
 
@@ -97,20 +99,20 @@ export function FriendsPage() {
     const { showAlert, showConfirm } = useGlobalDialog()
 
     // 使用TanStack Query数据更新状态
+    const { LoginModal, setIsOpened: openLogin } = useLoginModal();
     useEffect(() => {
         if (processedData) {
-            // 简化：直接使用API返回的数据结构
             const friendList = processedData.friend_list || [];
             const applyList = processedData.apply_list ? [processedData.apply_list] : [];
-
-            // 应用随机排序（保持原有逻辑）
-            const shuffledFriends = [...friendList];
+            // 管理员拿到全部状态：按 accepted/health 分组（旧实现全塞可用，
+            // 待审/已拒/失效混在正常友链里，分组区永远为空）
+            const grouped = groupFriends(friendList as FriendItem[]);
+            const shuffledFriends = [...grouped.available];
             shuffleArray(shuffledFriends);
             setFriendsAvailable(shuffledFriends);
-
-            setFriendsUnavailable([]);
-            setWaitList([]);
-            setRefusedList([]);
+            setFriendsUnavailable(grouped.unavailable);
+            setWaitList(grouped.waiting);
+            setRefusedList(grouped.refused);
             setApply(applyList);
             setStatus('idle');
         }
@@ -175,19 +177,23 @@ export function FriendsPage() {
                 {status === 'idle' && !friendsError && friendsAvailable.length === 0 && friendsUnavailable.length === 0 && waitList.length === 0 && refusedList.length === 0 && (
                     <EmptyState className="mt-4" icon="ri-user-heart-line" title={t('friends.empty', { defaultValue: '暂无友链' })} />
                 )}
-                {profile && (profile.permission || config.get("friend_apply_enable")) &&
+                {/* 匿名也有申请入口：表单可见，提交时引导登录（服务端申请需登录态防滥用） */}
+                {(profile?.permission || config.get("friend_apply_enable")) &&
                     <div className="w-full t-primary flex text-start text-2xl font-bold mt-6">
                         <Card interactive padding="md" className="w-full md:basis-1/2">
                             <p>
-                                {profile.permission ? t('friends.create') : t('friends.apply')}
+                                {profile?.permission ? t('friends.create') : t('friends.apply')}
                             </p>
                             <div className="text-sm mt-4 text-ink-3 font-normal">
                                 <Input value={name} setValue={setName} placeholder={t('sitename')} />
                                 <Input value={desc} setValue={setDesc} placeholder={t('description')} className="mt-2" />
                                 <Input value={avatar} setValue={setAvatar} placeholder={t('avatar.url')} className="mt-2" />
                                 <Input value={url} setValue={setUrl} placeholder={t('url')} className="my-2" />
+                                {!profile && (
+                                    <p className="text-xs text-ink-3 mb-2">{t('friends.apply_login_required', { defaultValue: '申请友链需要先登录，填写后点提交将打开登录' })}</p>
+                                )}
                                 <div className='flex flex-row justify-center'>
-                                    <Button title={t('create_action.title')} onClick={publishButton} />
+                                    <Button title={profile ? t('create_action.title') : t('friends.apply', { defaultValue: '申请友链' })} onClick={() => { if (!profile) { openLogin(true); return; } publishButton(); }} />
                                 </div>
                             </div>
                         </Card>
@@ -196,6 +202,7 @@ export function FriendsPage() {
 
 
             </PageContainer>
+            <LoginModal />
         </Waiting>
     </>)
 }

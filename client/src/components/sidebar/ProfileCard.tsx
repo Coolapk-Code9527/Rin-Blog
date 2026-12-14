@@ -129,14 +129,15 @@ export function ProfileCard({ className = '' }: ProfileCardProps) {
                 containerClass: "grid grid-cols-3 gap-1.5 max-w-[120px] mx-auto",
                 iconSize: "w-9 h-9",
                 iconTextSize: "text-lg",
-                maxIcons: 6
+                maxIcons: count
               };
             } else {
               return {
-                containerClass: "grid grid-cols-3 gap-1.5 max-w-[120px] mx-auto",
+                containerClass: "grid grid-cols-4 gap-1.5 max-w-[160px] mx-auto",
                 iconSize: "w-8 h-8",
                 iconTextSize: "text-base",
-                maxIcons: 6
+                // 填了的平台全显示，不再截断到 6 个藏进 +N
+                maxIcons: count
               };
             }
           };

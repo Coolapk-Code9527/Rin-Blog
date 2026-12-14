@@ -1,5 +1,5 @@
 import React from "react"
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { Helmet } from 'react-helmet-async'
 import { useTranslation } from "react-i18next"
 import { FeedCard } from "../components/feed_card"
@@ -8,7 +8,7 @@ import { client } from "../main"
 import { headersWithAuth } from "../utils/auth"
 import { siteName } from "../utils/constants"
 import { PageContainer } from "../components/container"
-import { Link, useSearch } from "wouter"
+import { Link, useLocation, useSearch } from "wouter"
 import { HashTag } from "../components/hashtag"
 import { Pagination } from "../components/pagination"
 import { tryInt } from "../utils/int"
@@ -16,6 +16,7 @@ import { useHashtagFeedsCache, useTagsCache } from "../hooks/useQueries"
 import { useSafeCacheInvalidation } from "../hooks/useComponentSafety"
 import { EmptyState, ErrorState, LoadingState } from "../components/states"
 import { errorToMessage } from "../utils/error"
+import { safeDecodeRouteParam } from "../utils/public-pages"
 
 
 
@@ -44,16 +45,21 @@ type FeedsData = {
     }[] | undefined;
 }
 
-export function HashtagPage({ name }: { name: string }) {
+export function HashtagPage({ name: rawName }: { name: string }) {
     const { t } = useTranslation()
+    // wouter 只 decodeURI，C# 等标签名仍是编码态，补解保留字符
+    const name = safeDecodeRouteParam(rawName || '');
     const query = new URLSearchParams(useSearch());
     const page = tryInt(1, query.get("page"))
     const limit = tryInt(10, query.get("limit"), process.env.PAGE_SIZE)
+    const sort: 'new' | 'old' = query.get('sort') === 'old' ? 'old' : 'new';
+    const [, setLocation] = useLocation();
+    const setSort = (next: 'new' | 'old') => {
+        setLocation(`/hashtag/${encodeURIComponent(name)}?sort=${next}&page=1`);
+    };
 
-    // 使用TanStack Query替代直接API调用（hook 内已按 page/limit 切片，页面不再二次分页）
-    const { data: hashtag, loading, error, invalidate: invalidateHashtagCache } = useHashtagFeedsCache(name, page, limit);
-
-    const [sort, setSort] = useState<'new' | 'old'>('new');
+    // 服务端全量排序后分页（旧实现只排当前页）
+    const { data: hashtag, loading, error, invalidate: invalidateHashtagCache } = useHashtagFeedsCache(name, page, limit, sort);
 
     // 使用安全的缓存失效机制
     const safeInvalidateHashtagCache = useSafeCacheInvalidation(invalidateHashtagCache);
@@ -89,20 +95,7 @@ export function HashtagPage({ name }: { name: string }) {
         }
     }, [page])
 
-    // 文章排序
-    const sortedFeeds = React.useMemo(() => {
-      if (!hashtag?.data) return [];
-      const arr = [...hashtag.data];
-      if (sort === 'new') {
-        arr.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      } else {
-        arr.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-      }
-      return arr;
-    }, [hashtag, sort]);
-
-    // hook 已按 page/limit 切片，这里不再二次 slice（原双重分页导致第 2 页空白）；
-    // 排序仅作用于当前页内（服务端暂不支持排序参数）
+    const sortedFeeds = hashtag?.data || [];
     const paginatedFeeds = sortedFeeds;
 
     // 总页数按总数 size 计算，不能用当前页条数
@@ -232,7 +225,7 @@ export function HashtagPage({ name }: { name: string }) {
                         <Pagination
                             currentPage={page}
                             totalPages={totalPages}
-                            basePath={`/hashtag/${encodeURIComponent(name)}`}
+                            basePath={`/hashtag/${encodeURIComponent(name)}?sort=${sort}`}
                             className="gap-2"
                         />
                     </div>
@@ -250,7 +243,7 @@ function HotTagsRecommend() {
   const { data: allTags, loading, error, invalidate } = useTagsCache();
   const tags = React.useMemo(() => {
     if (!allTags) return [];
-    return [...allTags].sort((a, b) => b.feeds - a.feeds).slice(0, 8);
+    return [...allTags].filter((tag) => tag.feeds > 0).sort((a, b) => b.feeds - a.feeds).slice(0, 8);
   }, [allTags]);
 
   if (loading) return <LoadingState compact className="mt-4 w-full" />;

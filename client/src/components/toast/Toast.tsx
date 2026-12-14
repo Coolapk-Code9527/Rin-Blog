@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { MODAL_Z_INDEX, MODAL_ANIMATIONS } from '../../utils/modal-config';
 import { useGlassEffect, GLASS_LAYERS } from '../../hooks/useGlassEffect';
 
@@ -155,8 +155,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }): JSX.
     <>
       {children}
       <div
-        className="fixed top-5 right-5 left-5 sm:left-auto flex flex-col gap-3 items-end pointer-events-none select-none"
-        style={{ zIndex: MODAL_Z_INDEX.CRITICAL }}
+        // 顶栏 fixed h-16：Toast 落在其下方，不再遮住顶栏右侧按钮；
+        // 层级用 TOAST 而非 CRITICAL，不压过确认弹窗
+        className="fixed top-[calc(4.5rem+env(safe-area-inset-top))] right-5 left-5 sm:left-auto flex flex-col gap-3 items-end pointer-events-none select-none"
+        style={{ zIndex: MODAL_Z_INDEX.TOAST }}
       >
         {toasts.map((toast) => (
           <ToastItemComponent key={toast.id} toast={toast} onRemove={removeToast} />
@@ -172,27 +174,9 @@ function ToastItemComponent({ toast, onRemove }: { toast: ToastItem; onRemove: (
   const toastGlassClass = useGlassEffect('glass-toast');
   const toastRef = useRef<HTMLDivElement>(null);
 
-  // 键盘导航支持
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && toast.persistent) {
-        event.preventDefault();
-        onRemove(toast.id);
-      }
-    };
-
-    if (toast.persistent && toastRef.current) {
-      // 为持久化Toast添加键盘事件监听
-      document.addEventListener('keydown', handleKeyDown);
-
-      // 自动聚焦到Toast（仅限持久化Toast）
-      toastRef.current.focus();
-    }
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [toast.persistent, toast.id, onRemove]);
+  // 不自动聚焦、不全局监听 Esc：持久 Toast 此前一出现就抢走焦点
+  // （编辑/表单中被打断），且 Esc 会先关 Toast 而非弹窗。
+  // 播报靠 aria-live；关闭走按钮，或焦点在 Toast 内时按 Esc（见 onKeyDown）。
 
   const getToastStyles = () => {
     switch (toast.type) {
@@ -259,7 +243,13 @@ function ToastItemComponent({ toast, onRemove }: { toast: ToastItem; onRemove: (
       role="alert"
       aria-live={getAriaLive()}
       aria-label={getAriaLabel()}
-      tabIndex={toast.persistent ? 0 : -1}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && toast.persistent) {
+          event.preventDefault();
+          onRemove(toast.id);
+        }
+      }}
       className={`pointer-events-auto w-full sm:w-auto min-w-0 sm:min-w-[220px] max-w-full sm:max-w-sm rounded-lg shadow-enhanced-lg ${toastGlassClass} text-sm font-medium animate-toastSlideIn transition-all duration-300 hover:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2 ${getToastStyles()}`}
     >
       {/* 进度条（仅在progress类型时显示） */}

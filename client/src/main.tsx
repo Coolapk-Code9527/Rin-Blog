@@ -11,7 +11,7 @@ import './index.css'
 import { listenSystemMode, initializeTheme } from './utils/darkModeUtils'
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { ApiClient } from './types/api';
-import { setupGlobalErrorHandlers } from './components/ErrorBoundary';
+import { ErrorBoundary, setupGlobalErrorHandlers } from './components/ErrorBoundary';
 import { configUpdateManager } from './utils/ConfigUpdateManager';
 import { headersWithAuth } from './utils/auth';
 
@@ -104,7 +104,25 @@ const root = ReactDOM.createRoot(rootElement);
 
 root.render(
   <HelmetProvider context={helmetContext}>
-    <App />
+    {/* 根错误边界：任一全局组件（顶栏/侧边栏/播放器等）渲染抛错时
+        给出刷新兜底，而不是整站白屏 */}
+    <ErrorBoundary
+      fallback={(
+        <div role="alert" style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, textAlign: 'center', fontFamily: 'system-ui, sans-serif' }}>
+          <p style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>页面出错了</p>
+          <p style={{ fontSize: 14, opacity: 0.7, margin: 0 }}>刷新后通常可以恢复；若反复出现，请稍后再试。</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{ padding: '8px 20px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 14, cursor: 'pointer' }}
+          >
+            刷新页面
+          </button>
+        </div>
+      )}
+    >
+      <App />
+    </ErrorBoundary>
   </HelmetProvider>
 )
 Modal.setAppElement('#root');

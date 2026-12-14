@@ -11,6 +11,7 @@ import { PageContainer } from "../components/container"
 import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect"
 import { EmptyState, ErrorState, LoadingState } from "../components/states"
 import { errorToMessage } from "../utils/error"
+import { safeDecodeRouteParam } from "../utils/public-pages"
 
 
 
@@ -21,7 +22,8 @@ type FeedsData = {
     hasNext: boolean
 }
 
-export function SearchPage({ keyword }: { keyword: string }) {
+export function SearchPage({ keyword: rawKeyword }: { keyword: string }) {
+    const keyword = safeDecodeRouteParam(rawKeyword || '');
     const { t } = useTranslation()
     const query = new URLSearchParams(useSearch());
     const page = tryInt(1, query.get("page"))
@@ -104,7 +106,7 @@ export function SearchPage({ keyword }: { keyword: string }) {
                         <Pagination
                             currentPage={page}
                             totalPages={Math.ceil(feeds?.size / limit) || 1}
-                            basePath={`/search/${keyword}`}
+                            basePath={`/search/${encodeURIComponent(keyword)}${limit ? `?limit=${limit}` : ''}`}
                             className="gap-2"
                         />
                     </div>
