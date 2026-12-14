@@ -1,11 +1,7 @@
 name: Deploy
 
+# 已禁用 push 自动部署，仅手动触发
 on:
-  push:
-    branches:
-      - dev
-      - main
-      - fix/*
   workflow_dispatch:
 
 jobs:
