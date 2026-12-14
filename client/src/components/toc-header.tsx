@@ -6,7 +6,7 @@ import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
 import { MODAL_Z_INDEX } from "../utils/modal-config";
 
 // 文章目录移动端入口（从 page/feed 抽出，避免 App 为它静态拉入整页重依赖）
-export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
+export function TOCHeader({ TOC }: { TOC: (props?: { onNavigate?: () => void }) => JSX.Element }) {
   const [isOpened, setIsOpened] = React.useState(false);
   const { t } = useTranslation();
 
@@ -37,11 +37,9 @@ export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
             borderRadius: "16px",
             display: "flex",
             flexDirection: "column",
-            justifyContent: "center",
-            alignItems: "center",
             background: "none",
-            maxHeight: "80vh",
-            maxWidth: "90vw",
+            width: "min(92vw, 26rem)",
+            maxHeight: "82dvh",
           },
           overlay: {
             backgroundColor: "rgba(0, 0, 0, 0.5)",
@@ -50,8 +48,8 @@ export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
         }}
         onRequestClose={() => setIsOpened(false)}
       >
-        <div className={`w-[85vw] sm:w-[60vw] lg:w-[40vw] overflow-hidden relative t-primary ${glassClass} rounded-2xl p-5 max-h-[70vh] overflow-y-auto shadow-enhanced-xl border border-line-subtle/60`}>
-          <div className="flex justify-between items-center mb-2 pb-2 border-b border-gray-100 dark:border-gray-700">
+        <div className={`w-full min-h-0 flex flex-col overflow-hidden relative t-primary ${glassClass} rounded-2xl p-4 sm:p-5 max-h-[82dvh] shadow-enhanced-xl border border-line-subtle/60`}>
+          <div className="flex shrink-0 justify-between items-center mb-2 pb-2 border-b border-line-subtle/60">
             <h3 className="font-medium flex items-center gap-2">
               <i className="ri-list-unordered text-brand-text"></i>
               {t("toc.title", { defaultValue: "目录" })}
@@ -64,8 +62,8 @@ export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
               size="small"
             />
           </div>
-          <div className="custom-scrollbar overflow-y-auto max-h-[50vh] pt-1 pl-1">
-            <TOC />
+          <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1">
+            <TOC onNavigate={() => setIsOpened(false)} />
           </div>
         </div>
       </AppModal>

@@ -44,7 +44,7 @@ const useTableOfContents = (selector: string, contentReadySignal?: any, routeId?
         const tocData = Array.from(headers as NodeListOf<HTMLElement>).map<TableOfContent>((header, i) => ({
             index: i,
             text: header.textContent || '',
-            marginLeft: (Number(header.tagName.charAt(1)) - 1) * 10,
+            marginLeft: Math.min((Number(header.tagName.charAt(1)) - 1) * 8, 32),
             element: header,
             id: header.id,
         }));
@@ -248,10 +248,10 @@ const useTableOfContents = (selector: string, contentReadySignal?: any, routeId?
     }, []);
 
     return {
-        TOC: () => {
+        TOC: ({ onNavigate }: { onNavigate?: () => void } = {}) => {
             // 递归渲染多级目录
             const renderTocTree = (items: TableOfContent[], level = 0): JSX.Element => (
-                <ul ref={level === 0 ? tocListRef : undefined} className="max-h-[calc(100vh-10.25rem)] overflow-auto toc-enhanced mt-0 pl-2 space-y-1" style={{ scrollbarWidth: "none", margin: 0 }}>
+                <ul ref={level === 0 ? tocListRef : undefined} className="toc-enhanced mt-0 space-y-0.5" style={{ margin: 0, paddingLeft: level === 0 ? 0 : 8 }}>
                     {items.map((item) => {
                         // 判断自身或子节点是否高亮
                         const isActive = activeId === item.id;
@@ -262,7 +262,7 @@ const useTableOfContents = (selector: string, contentReadySignal?: any, routeId?
                             return false;
                         }
                         // 获取层级信息用于样式
-                        const level = Math.floor(item.marginLeft / 10) + 1;
+                        const level = Math.floor(item.marginLeft / 8) + 1;
                         const getHeadingIcon = (level: number) => {
                             switch (level) {
                                 case 1: return 'ri-file-text-line';
@@ -286,16 +286,15 @@ const useTableOfContents = (selector: string, contentReadySignal?: any, routeId?
                                 key={`toc$${item.index}`}
                                 data-toc-id={item.id}
                                 className={`
-                                    group relative py-2 px-3 rounded-lg cursor-pointer transition-all duration-200 ease-in-out
-                                    border-l-3 ${getHeadingColor(level)}
+                                    group relative min-h-11 py-2.5 px-2.5 rounded-lg cursor-pointer transition-all duration-200 ease-in-out
+                                    border-l-2 ${getHeadingColor(level)}
                                     ${isActive
                                         ? 'bg-theme/15 text-brand-text font-semibold shadow-sm'
                                         : hasActiveChild
                                             ? 'bg-theme/8 text-brand-text/80 font-medium hover:bg-theme/12'
                                             : 'hover:bg-gray-50 dark:hover:bg-gray-800/30 hover:shadow-sm'
                                     }
-                                    ${level === 1 ? 'text-base' : level === 2 ? 'text-sm' : 'text-sm'}
-                                    line-clamp-2
+                                    ${level === 1 ? 'text-[15px] font-medium' : 'text-sm'}
                                 `}
                                 style={{ marginLeft: item.marginLeft }}
                                 onClick={() => {
@@ -305,6 +304,7 @@ const useTableOfContents = (selector: string, contentReadySignal?: any, routeId?
                                         : item.element;
 
                                     if (targetElement) {
+                                        onNavigate?.();
                                         const yOffset = -80;
                                         const y = targetElement.getBoundingClientRect().top + window.scrollY + yOffset;
 
@@ -322,7 +322,7 @@ const useTableOfContents = (selector: string, contentReadySignal?: any, routeId?
                                     <i className={`${getHeadingIcon(level)} text-xs flex-shrink-0 ${
                                         isActive ? 'text-brand-text' : 'text-gray-400 dark:text-gray-500'
                                     }`}></i>
-                                    <span className="flex-1 min-w-0">
+                                    <span className="flex-1 min-w-0 break-words line-clamp-2">
                                         {item.text}
                                     </span>
                                     {isActive && (
