@@ -10,7 +10,7 @@ import { ClientConfig, ServerConfig, PublicCache } from "../utils/cache";
 import { Config } from "../utils/config";
 import { getDB, getEnv } from "../utils/di";
 import { notify } from "../utils/webhook";
-import { safeParseId } from "../utils/validation";
+import { isHttpUrl, safeParseId } from "../utils/validation";
 
 export function FriendService() {
     const db: DB = getDB();
@@ -48,6 +48,12 @@ export function FriendService() {
                         set.status = 400;
                         return 'Invalid input';
                     }
+                    // 协议白名单：javascript:/data: 等一律拒绝入库，
+                    // 否则友链页渲染成可点击 href 即存储型 XSS
+                    if (!isHttpUrl(url) || !isHttpUrl(avatar)) {
+                        set.status = 400;
+                        return 'Invalid URL: only http/https URLs are allowed';
+                    }
                     if (!uid) {
                         set.status = 401;
                         return 'Unauthorized';
@@ -70,10 +76,10 @@ export function FriendService() {
                     const uid_num = parseResult.value!;
                     const accepted = admin ? 1 : 0;
                     await db.insert(friends).values({
-                        name,
-                        desc,
-                        avatar,
-                        url,
+                        name: name.trim(),
+                        desc: desc.trim(),
+                        avatar: avatar.trim(),
+                        url: url.trim(),
                         uid: uid_num,
                         accepted,
                     });
@@ -136,8 +142,16 @@ export function FriendService() {
                     if (!admin) {
                         accepted = 0;
                     }
+                    // 协议白名单：非空的 url/avatar 必须 http/https，
+                    // 空串沿用 wrap 的「不修改」语义。存量恶意值借编辑
+                    // 回写同样被拒，须改成合法 URL 或删除该友链。
+                    if ((url.trim() && !isHttpUrl(url)) || (avatar?.trim() && !isHttpUrl(avatar))) {
+                        set.status = 400;
+                        return 'Invalid URL: only http/https URLs are allowed';
+                    }
                     function wrap(s: string | undefined) {
-                        return s ? s.length === 0 ? undefined : s : undefined;
+                        const trimmed = s?.trim();
+                        return trimmed ? trimmed : undefined;
                     }
                     await db.update(friends).set({
                         name: wrap(name),
@@ -245,6 +259,11 @@ export async function friendCrontab(env: Env, ctx: ExecutionContext) {
         const promises = batch.map(async (friend) => {
             // 优化：移除调试日志，减少CPU消耗
             let timeoutId: ReturnType<typeof setTimeout> | null = null;
+            // 存量非 http/https（校验上线前入库）不发请求，直接标不健康
+            if (!isHttpUrl(friend.url)) {
+                ctx.waitUntil(db.update(schema.friends).set({ health: "invalid url" }).where(eq(schema.friends.id, friend.id)))
+                return 'unhealthy';
+            }
             try {
                 // 添加超时保护
                 const controller = new AbortController();

@@ -2,20 +2,28 @@ import React from "react";
 import {useEffect, useRef} from "react";
 import {setCookie} from "typescript-cookie";
 import {useLocation, useSearch} from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
 import { PageContainer } from "../components/container";
 import { MacOSLoadingSpinner } from "../components/loading";
 import { useTranslation } from "react-i18next";
+import { notifyAuthChanged } from "../utils/auth";
 
 export function CallbackPage() {
     const { t } = useTranslation();
     const searchParams = new URLSearchParams(useSearch());
     const [, setLocation] = useLocation();
+    const queryClient = useQueryClient();
     const exchanged = useRef(false);
     useEffect(() => {
         if (exchanged.current) return;
         exchanged.current = true;
         const finish = (token: string) => {
             setCookie('token', token, { expires: 7, path: '/', sameSite: 'Lax' })
+            // 登录态刷新：通知 App 重拉 profile，并失效全部查询
+            // （文章可见性/友链申请/文件等都随登录态变化），
+            // 否则 SPA 跳回首页后仍是未登录态，要手动刷新才恢复
+            notifyAuthChanged();
+            void queryClient.invalidateQueries();
             setLocation("/");
         };
         const code = searchParams.get('code');
@@ -47,7 +55,7 @@ export function CallbackPage() {
                 setLocation("/");
             }
         })();
-    }, [searchParams, setLocation]);
+    }, [searchParams, setLocation, queryClient]);
     return (<>
         <PageContainer>
             <div className="w-screen h-screen flex justify-center items-center">

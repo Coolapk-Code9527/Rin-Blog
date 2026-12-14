@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 // 本仓 React 类型声明缺 lazy/Suspense 具名导出，走 React 命名空间
 const { lazy, Suspense } = React as any
 import { Helmet } from 'react-helmet-async'
@@ -112,7 +112,7 @@ function PageFallback() {
 }
 import { ClientConfigContext, ConfigWrapper, defaultClientConfig } from './state/config.tsx'
 import { Profile, ProfileContext } from './state/profile'
-import { headersWithAuth } from './utils/auth'
+import { AUTH_CHANGED_EVENT, headersWithAuth } from './utils/auth'
 import { tryInt } from './utils/int'
 import { Tips, TipsPage } from './components/tips.tsx'
 import { useTranslation } from 'react-i18next'
@@ -322,7 +322,7 @@ function App() {
 
   // 加载登录用户信息：8 秒超时；401/403 视为 token 过期并清除（否则受保护页无限转圈），
   // 网络失败保留 token 给重试机会，但同样亮出错误态而不是静默转圈。
-  const loadProfile = () => {
+  const loadProfile = useCallback(() => {
     if (!getCookie('token')) return;
     let settled = false;
     const fail = (kind: 'expired' | 'failed') => {
@@ -356,7 +356,7 @@ function App() {
       console.warn('Failed to load user profile:', error);
       fail('failed');
     });
-  }
+  }, [])
 
   const retryProfile = () => {
     // token 已被清（过期）时重试无意义，直接刷新走未登录态（受保护页显示登录入口）
@@ -408,6 +408,18 @@ function App() {
       window.removeEventListener('storage', handleStorageChange)
     }
   }, [])
+
+  // OAuth 回调换 token 后（callback.tsx 派发）：清旧 profile 防串号，
+  // 立即重拉登录态，免手动刷新；无 token 则回到未登录态
+  useEffect(() => {
+    const handleAuthChanged = () => {
+      setProfile(undefined);
+      setProfileError(null);
+      if (getCookie('token')) loadProfile();
+    }
+    window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged)
+    return () => window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged)
+  }, [loadProfile])
   const favicon = `${process.env.API_URL}/favicon`;
 
   return (

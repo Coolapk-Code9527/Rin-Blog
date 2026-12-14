@@ -87,12 +87,15 @@ export function Header({ children }: { children?: React.ReactNode }) {
                     {/* 中间导航区域 - 仅在较大屏幕可见 */}
                     <div className="hidden lg:flex items-center space-x-1">
                         <NavBar menu={false} />
-                        {children}
                     </div>
-                    
+
                     {/* 右侧操作区域 */}
                     <div className="flex items-center">
                         <div className="flex items-center space-x-1 sm:space-x-2">
+                            {/* 文章目录入口（TOCHeader 自带 lg:hidden，桌面走侧栏目录）。
+                                不能放进上方 hidden lg:flex 导航容器：与 lg:hidden 互斥，
+                                入口在任何宽度都不可见，移动端打不开目录 */}
+                            {children}
                             <SearchButton className="hidden md:block" />
                             <LanguageSwitch className="hidden md:block" />
                             {/* 桌面/平板顶栏用户入口；窄屏走 MobileMenu 抽屉，避免重复 */}

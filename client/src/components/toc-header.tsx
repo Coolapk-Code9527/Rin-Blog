@@ -17,7 +17,7 @@ export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
       <IconButton
         icon="ri-menu-2-fill"
         onClick={() => setIsOpened(true)}
-        title="显示目录"
+        title={t("toc.show", { defaultValue: "显示目录" })}
         variant="secondary"
         size="medium"
       />
@@ -58,7 +58,7 @@ export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
             <IconButton
               icon="ri-close-line"
               onClick={() => setIsOpened(false)}
-              title="关闭目录"
+              title={t("toc.close", { defaultValue: "关闭目录" })}
               variant="secondary"
               size="small"
             />

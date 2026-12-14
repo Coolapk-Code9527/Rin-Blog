@@ -556,21 +556,13 @@ function ItemSwitch({ title, description, type, configKey }: { title: string, de
         setChecked(!currentChecked);
         setLoading(true);
         
-        // 使用配置更新管理器，支持防抖和批量更新
-        configUpdateManager.setCallbacks(
-            // 成功回调
-            (updateType, updates) => {
-                if (updateType === type && updates[key] !== undefined) {
-                    setLoading(false);
-                }
-            },
-            // 错误回调
-            (updateType, error, updates) => {
-                if (updateType === type && updates[key] !== undefined) {
-                    setChecked(currentChecked);
-                    showToast(t('settings.update_failed$message', { message: error }));
-                    setLoading(false);
-                }
+        // 一次性回调绑定本 key：不清除缓存失效等持久回调，也不被其他设置项清除
+        configUpdateManager.addOneShotCallbacks(type, key,
+            () => setLoading(false),
+            (error) => {
+                setChecked(currentChecked);
+                showToast(t('settings.update_failed$message', { message: error }));
+                setLoading(false);
             }
         );
 
@@ -633,21 +625,13 @@ function ItemInput({ title, configKeyTitle, description, type, configKey }: { ti
     function updateConfig(type: 'client' | 'server', key: string, newValue: any) {
         setLoading(true);
 
-        // 使用配置更新管理器，支持防抖和批量更新
-        configUpdateManager.setCallbacks(
-            // 成功回调
-            (updateType, updates) => {
-                if (updateType === type && updates[key] !== undefined) {
-                    setLoading(false);
-                }
-            },
-            // 错误回调
-            (updateType, error, updates) => {
-                if (updateType === type && updates[key] !== undefined) {
-                    showToast(t('settings.update_failed$message', { message: error }));
-                    setValue(config?.get<string>(configKey) || "");
-                    setLoading(false);
-                }
+        // 一次性回调绑定本 key：不清除缓存失效等持久回调，也不被其他设置项清除
+        configUpdateManager.addOneShotCallbacks(type, key,
+            () => setLoading(false),
+            (error) => {
+                showToast(t('settings.update_failed$message', { message: error }));
+                setValue(config?.get<string>(configKey) || "");
+                setLoading(false);
             }
         );
 
@@ -833,44 +817,39 @@ function ItemViewModeConfig({ title, description }: { title: string, description
     const updateViewMode = (newMode: 'grid' | 'list') => {
         setLoading(true);
 
-        // 使用配置更新管理器
-        configUpdateManager.setCallbacks(
-            // 成功回调
-            (updateType, updates) => {
-                if (updateType === 'client' && updates['ui.defaultViewMode'] !== undefined) {
-                    setLoading(false);
-                    setCurrentMode(newMode);
+        // 一次性回调绑定本 key：不清除缓存失效等持久回调，也不被其他设置项清除
+        configUpdateManager.addOneShotCallbacks('client', 'ui.defaultViewMode',
+            () => {
+                setLoading(false);
+                setCurrentMode(newMode);
 
-                    // 立即更新sessionStorage中的配置
-                    try {
-                        const config = JSON.parse(sessionStorage.getItem('config') || '{}');
-                        config['ui.defaultViewMode'] = newMode;
-                        sessionStorage.setItem('config', JSON.stringify(config));
+                // 立即更新sessionStorage中的配置
+                try {
+                    const config = JSON.parse(sessionStorage.getItem('config') || '{}');
+                    config['ui.defaultViewMode'] = newMode;
+                    sessionStorage.setItem('config', JSON.stringify(config));
 
-                    } catch (error) {
-                        console.warn('Failed to update sessionStorage:', error);
-                    }
-
-                    // 触发全局配置更新事件
-                    window.dispatchEvent(new CustomEvent('configUpdated'));
-                    window.dispatchEvent(new CustomEvent('viewModeConfigChanged', {
-                        detail: { newMode }
-                    }));
-
-                    showToast(t('settings.ui.defaultViewMode.success', {
-                        defaultValue: '默认视图模式已更新',
-                        mode: newMode === 'grid' ? '网格视图' : '列表视图'
-                    }));
+                } catch (error) {
+                    console.warn('Failed to update sessionStorage:', error);
                 }
+
+                // 触发全局配置更新事件
+                window.dispatchEvent(new CustomEvent('configUpdated'));
+                window.dispatchEvent(new CustomEvent('viewModeConfigChanged', {
+                    detail: { newMode }
+                }));
+
+                showToast(t('settings.ui.defaultViewMode.success', {
+                    defaultValue: '默认视图模式已更新',
+                    mode: newMode === 'grid' ? '网格视图' : '列表视图'
+                }));
             },
-            // 失败回调
-            (updateType, error) => {
-                if (updateType === 'client') {
-                    setLoading(false);
-                    showToast(t('settings.ui.defaultViewMode.error', {
-                        defaultValue: '保存失败，请重试'
-                    }));
-                }
+            // 失败回调（旧版不查 key，任意 client 保存失败都会误触发本项）
+            () => {
+                setLoading(false);
+                showToast(t('settings.ui.defaultViewMode.error', {
+                    defaultValue: '保存失败，请重试'
+                }));
             }
         );
 

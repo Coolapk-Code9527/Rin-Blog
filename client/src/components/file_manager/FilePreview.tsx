@@ -9,6 +9,7 @@ import JSZip from 'jszip';
 // @ts-ignore
 import ePub from 'epubjs';
 import { headersWithAuth } from '../../utils/auth';
+import { sanitizePreviewHtml } from '../../utils/sanitizeHtml';
 import {
   MODAL_Z_INDEX,
   MODAL_CONTAINER_CLASSES,
@@ -22,39 +23,8 @@ interface FilePreviewProps {
   onClose: () => void;
 }
 
-// HTML 预览清洗：无 DOMPurify 直接依赖（仅传递依赖，不可 import），
-// 用 DOMParser 做白名单式清洗——删危险元素、on* 事件属性与 javascript:/data: 等危险 URL，
-// 替代原先只删 <script> 的正则（<img onerror>、<a href=javascript:> 等可直接 XSS）。
-const DANGEROUS_TAGS = new Set([
-  'script', 'iframe', 'object', 'embed', 'form', 'link', 'meta', 'base',
-  'style', 'title', 'noscript', 'template', 'frame', 'frameset', 'applet',
-  'audio', 'video', 'source', 'track',
-]);
-const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 'poster', 'background', 'cite', 'data']);
-function safeHTML(html: string): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll('*').forEach((el) => {
-    if (DANGEROUS_TAGS.has(el.tagName.toLowerCase())) {
-      el.remove();
-      return;
-    }
-    for (const attr of Array.from(el.attributes)) {
-      const name = attr.name.toLowerCase();
-      const value = attr.value.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
-      if (
-        name.startsWith('on') ||
-        name === 'srcdoc' ||
-        (URL_ATTRS.has(name) && /^(javascript:|vbscript:|data:text\/html|data:application\/xhtml)/.test(value)) ||
-        (name === 'style' && /(expression\s*\(|javascript:|vbscript:|-moz-binding)/.test(value))
-      ) {
-        el.removeAttribute(attr.name);
-      }
-    }
-  });
-  return doc.body.innerHTML;
-}
-
-
+// HTML/docx 预览清洗：严格白名单重建（见 utils/sanitizeHtml），
+// 堵黑名单绕过、mXSS、表单/iframe 与 class/style UI 劫持。
 // 顶部信息栏文件大小格式化（纯呈现，无副作用）
 function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '-';
@@ -553,10 +523,10 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
                 </div>
               )
             )}
-            {/* docx/doc（清洗逻辑不变：safeHTML 白名单） */}
+            {/* docx/doc（sanitizePreviewHtml 严格白名单清洗） */}
             {isDocx && (
               docxHtml ? (
-                <div className={`${stageCard} prose max-w-none p-4 dark:prose-invert sm:p-6`} dangerouslySetInnerHTML={{ __html: safeHTML(docxHtml) }} />
+                <div className={`${stageCard} prose max-w-none p-4 dark:prose-invert sm:p-6`} dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(docxHtml) }} />
               ) : (
                 <div className={emptyState}>
                   <i className="ri-file-word-2-line text-6xl text-brand-text" aria-hidden="true"></i>
@@ -641,9 +611,9 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
                 </SyntaxHighlighter>
               </div>
             )}
-            {/* HTML富文本（清洗逻辑不变：safeHTML 白名单） */}
+            {/* HTML富文本（sanitizePreviewHtml 严格白名单清洗） */}
             {showHTML && (
-              <div className={`${stageCard} prose max-w-none p-4 dark:prose-invert sm:p-6`} dangerouslySetInnerHTML={{ __html: safeHTML(textContent) }} />
+              <div className={`${stageCard} prose max-w-none p-4 dark:prose-invert sm:p-6`} dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(textContent) }} />
             )}
             {/* 文本（含 html/代码加载中与失败状态） */}
             {showText && (

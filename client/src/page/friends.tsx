@@ -21,6 +21,7 @@ import { TOKENS } from "../lib/tokens";
 import { macOSModalStyles, useModalKeyboard, useModalBodyLock } from "../utils/modal-config";
 import { EmptyState, ErrorState } from "../components/states";
 import { errorToMessage } from "../utils/error";
+import { isHttpUrl, safeHttpUrl } from "../utils/safe-url";
 
 
 
@@ -50,6 +51,11 @@ async function publish({ name, avatar, desc, url, showAlert, invalidateCache }: 
     }
     if (name.length > 20 || desc.length > 100 || avatar.length > 100 || url.length > 100) {
         showAlert(t('input_too_long', { defaultValue: '字段长度超出限制' }))
+        return;
+    }
+    // 协议白名单与服务端一致：只允许 http/https，拒 javascript:/data: 等
+    if (!isHttpUrl(url) || !isHttpUrl(avatar)) {
+        showAlert(t('friends.invalid_url', { defaultValue: '链接与头像必须是 http/https 开头的完整网址' }))
         return;
     }
     const { error } = await client.friend.index.post({
@@ -229,11 +235,16 @@ function Friend(props: any & { invalidateCache?: () => void }) {
     const { showAlert, showConfirm } = useGlobalDialog();
     const friend = props;
 
-    // 表单验证逻辑
+    // 表单验证逻辑：与服务端同一口径，只允许 http/https
     const isValidUrl = (urlString: string) => {
-        if (!urlString) return true; // 空值允许
-        return /^https?:\/\/.+/.test(urlString);
+        if (!urlString) return true; // 空值允许（avatar 可空，url 另有非空校验）
+        return isHttpUrl(urlString);
     };
+
+    // 存量渲染去毒：校验上线前入库的 javascript:/data: 等不渲染成
+    // 可点击 href / img src，卡片降级为不可点、头像降级为首字母占位
+    const safeUrl = safeHttpUrl(friend.url);
+    const safeAvatar = safeHttpUrl(friend.avatar);
 
     const hasValidationErrors = () => {
         return (
@@ -350,9 +361,11 @@ function Friend(props: any & { invalidateCache?: () => void }) {
 
     return (
         <>
-            <Card as="a" title={friend.name} href={friend.url} target="_blank" interactive padding="md" className="w-full flex flex-col justify-center items-center relative hover:-translate-y-1">
+            <Card as={safeUrl ? "a" : "div"} title={friend.name} href={safeUrl} target={safeUrl ? "_blank" : undefined} rel={safeUrl ? "noopener noreferrer" : undefined} interactive={!!safeUrl} padding="md" className="w-full flex flex-col justify-center items-center relative hover:-translate-y-1">
                 <div className="w-16 h-16 relative flex items-center justify-center">
-                    <img className={"rounded-xl w-full h-full object-cover " + (friend.health.length > 0 ? "grayscale" : "")} src={friend.avatar} alt={friend.name} style={{zIndex:1, position:'relative'}} />
+                    {safeAvatar
+                        ? <img className={"rounded-xl w-full h-full object-cover " + (friend.health.length > 0 ? "grayscale" : "")} src={safeAvatar} alt={friend.name} style={{zIndex:1, position:'relative'}} />
+                        : <div className="rounded-xl w-full h-full flex items-center justify-center bg-surface-secondary text-ink-3 text-xl font-bold" style={{zIndex:1, position:'relative'}} aria-hidden="true">{(friend.name || "?").slice(0, 1)}</div>}
                     {modalIsOpen && <div className="absolute inset-0 rounded-xl bg-black/40 pointer-events-none flex items-center justify-center" style={{zIndex:2}}></div>}
                 </div>
                 <p className="text-base text-center font-medium truncate w-full px-2" title={friend.name}>{friend.name}</p>
@@ -394,11 +407,13 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                     {/* 简化的头像区域 */}
                     <div className="flex justify-center p-4 pb-2 flex-shrink-0">
                         <div className="w-12 h-12 relative flex items-center justify-center">
-                            <img
-                                className={"rounded-xl w-full h-full object-cover " + (friend.health.length > 0 ? "grayscale" : "")}
-                                src={friend.avatar}
-                                alt={`${friend.name} 的头像`}
-                            />
+                            {safeAvatar
+                                ? <img
+                                    className={"rounded-xl w-full h-full object-cover " + (friend.health.length > 0 ? "grayscale" : "")}
+                                    src={safeAvatar}
+                                    alt={`${friend.name} 的头像`}
+                                />
+                                : <div className="rounded-xl w-full h-full flex items-center justify-center bg-surface-secondary text-ink-3 text-lg font-bold" aria-hidden="true">{(friend.name || "?").slice(0, 1)}</div>}
                         </div>
                     </div>
 

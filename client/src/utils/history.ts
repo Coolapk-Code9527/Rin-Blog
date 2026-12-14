@@ -44,7 +44,8 @@ export class EditorHistory {
   }
   
   // 保存历史记录
-  public saveHistory(item: Omit<HistoryItem, 'id'>, id?: number): void {
+  /** 返回是否已落盘（内容未变视为已保存）；localStorage 配额等失败返回 false。 */
+  public saveHistory(item: Omit<HistoryItem, 'id'>, id?: number): boolean {
     const history = this.getHistory(id);
     const newItem: HistoryItem = {
       ...item,
@@ -54,7 +55,7 @@ export class EditorHistory {
     // 检查是否有内容变化
     const latestItem = history[0];
     if (latestItem && latestItem.content === newItem.content) {
-      return; // 内容没有变化，不保存
+      return true; // 内容没有变化，无需保存
     }
     
     // 添加新记录到历史开头
@@ -65,9 +66,15 @@ export class EditorHistory {
       updatedHistory.splice(MAX_HISTORY_ITEMS);
     }
     
-    // 保存到本地存储
+    // 保存到本地存储（配额超限等失败不能抛进自动保存定时器，也不能谎报已保存）
     const key = this.getHistoryKey(id);
-    localStorage.setItem(key, JSON.stringify(updatedHistory));
+    try {
+      localStorage.setItem(key, JSON.stringify(updatedHistory));
+      return true;
+    } catch (e) {
+      console.error('Failed to save history:', e);
+      return false;
+    }
   }
   
   // 删除特定历史记录
@@ -98,14 +105,15 @@ export function useEditorHistory(id?: number) {
   }, [id]);
   
   // 保存历史记录
-  const saveHistory = useCallback((content: string, title: string, description: string = '自动保存') => {
-    historyManager.saveHistory({
+  const saveHistory = useCallback((content: string, title: string, description: string = '自动保存'): boolean => {
+    const ok = historyManager.saveHistory({
       content,
       title,
       timestamp: Date.now(),
       description
     }, id);
-    loadHistory(); // 重新加载历史记录以更新状态
+    if (ok) loadHistory(); // 重新加载历史记录以更新状态
+    return ok;
   }, [id, loadHistory]);
   
   // 删除历史记录

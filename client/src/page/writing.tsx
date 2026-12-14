@@ -38,6 +38,7 @@ import { generateVideoThumbnail, isVideoFile } from '../utils/videoThumbnail';
 import { generateImageThumbnail, isImageFile } from '../utils/imageThumbnail';
 import { uploadThumbnailBlob } from '../utils/fileUpload';
 import { PageContainer } from '../components/container';
+import { makeUploadToken, uploadPlaceholder, findUploadPlaceholder, processUploadQueue, SaveTracker, shouldWarnBeforeUnload } from '../utils/writingEditor';
 import { TOKENS } from '../lib/tokens';
 
 // 处理process.env问题
@@ -1295,98 +1296,90 @@ function MarkdownToolbar({
   );
 }
 
+// 带标记的上传错误：catch 里识别已包装错误，避免重复加前缀（与语言无关）
+function uploadError(message: string): Error {
+  const e = new Error(message) as Error & { isUploadError?: boolean };
+  e.isUploadError = true;
+  return e;
+}
+
+// 在编辑器当前文档中按 token 定位占位符并替换/移除（replacement=null 为移除）。
+// 按 token 找而非文件名/整行：同名文件不串位，用户上传期间的编辑不被整行覆盖；
+// 占位符已被用户删掉则尊重删除、不再插入。
+function settleUploadPlaceholder(editor: MonacoEditor, token: string, replacement: string | null): boolean {
+  const model = editor.getModel();
+  if (!model) return false;
+  const span = findUploadPlaceholder(model.getValue(), token);
+  if (!span) return false;
+  const start = model.getPositionAt(span.index);
+  const end = model.getPositionAt(span.index + span.length);
+  editor.executeEdits(undefined, [{
+    range: new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column),
+    text: replacement ?? '',
+  }]);
+  return true;
+}
+
 // 增强的编辑器拖放上传功能
 const useEditorDragDrop = (editorRef: React.RefObject<MonacoEditor>, showAlert: (msg: string) => void) => {
   const [isDragging, setIsDragging] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadingFiles, setUploadingFiles] = useState<File[]>([]);
+  const activeBatchesRef = useRef(0);
   const { t } = useTranslation();
 
-  const handleFileUpload = useCallback(async (files: FileList) => {
-    if (!editorRef.current || files.length === 0) return;
-
+  const handleFileUpload = useCallback(async (fileList: FileList) => {
     const editor = editorRef.current;
+    if (!editor || fileList.length === 0) return;
     const selection = editor.getSelection();
     if (!selection) return;
 
+    // 快照文件列表（FileList 是活对象），并为每个文件先插入唯一占位符：
+    // 顺序/位置在插入时就固定，后续逐个替换占位符，不再共用同一 selection
+    // range 互相覆盖/逆序，用户上传期间继续编辑也不会被覆盖。
+    const files = Array.from(fileList);
+    const jobs = files.map((file) => ({ file, token: makeUploadToken() }));
+    editor.executeEdits(undefined, [{
+      range: selection,
+      text: jobs.map(({ file, token }) => uploadPlaceholder(file.name, token, t('uploading'))).join(''),
+    }]);
+
+    activeBatchesRef.current += 1;
     setIsUploading(true);
-    setUploadingFiles(Array.from(files));
+    setUploadingFiles(files);
     setUploadProgress(0);
-
     try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        setUploadProgress(Math.round((i / files.length) * 100));
-
-        await new Promise<void>((resolve, reject) => {
-          // 对视频文件使用新的上传函数，其他文件使用原有函数
+      // 单个失败只移除自己的占位符并提示，继续其余文件；队列必定结束。
+      await processUploadQueue(jobs, async ({ file, token }) => {
+        try {
+          let insertText: string;
           if (isVideoFile(file)) {
-            uploadFileWithThumbnail(file, (url, thumbnailUrl) => {
-              const currentValue = editor.getModel()?.getValue();
-              let insertText = '';
-
-              if (thumbnailUrl) {
-                // 如果有缩略图，使用poster属性
-                insertText = `<video src="${url}" poster="${thumbnailUrl}" controls></video>\n`;
-              } else {
-                // 没有缩略图，使用普通video标签
-                insertText = `<video src="${url}" controls></video>\n`;
-              }
-
-              if (currentValue && currentValue.includes(insertText.trim())) {
-                resolve();
-                return;
-              }
-
-              editor.executeEdits(undefined, [{
-                range: selection,
-                text: insertText,
-              }]);
-              resolve();
-            }, (error) => {
-              showAlert(errorToMessage(error));
-              reject(new Error(errorToMessage(error)));
-            });
+            const { url, thumbnailUrl } = await uploadFileWithThumbnail(file);
+            insertText = thumbnailUrl
+              ? `<video src="${url}" poster="${thumbnailUrl}" controls></video>\n`
+              : `<video src="${url}" controls></video>\n`;
           } else {
-            uploadImage(file, (url) => {
-              const currentValue = editor.getModel()?.getValue();
-              let insertText = '';
-
-              if (file.type.startsWith('image/')) {
-                insertText = `![${file.name}](${url})\n`;
-              } else if (file.type.startsWith('audio/')) {
-                insertText = `<audio src="${url}" controls></audio>\n`;
-              } else {
-                insertText = `[${file.name}](${url})\n`;
-              }
-
-              if (currentValue && currentValue.includes(insertText.trim())) {
-                resolve();
-                return;
-              }
-
-              editor.executeEdits(undefined, [{
-                range: selection,
-                text: insertText,
-              }]);
-              resolve();
-            }, (error) => {
-              showAlert(errorToMessage(error));
-              reject(new Error(errorToMessage(error)));
-            });
+            const url = await uploadImage(file);
+            if (file.type.startsWith('image/')) insertText = `![${file.name}](${url})\n`;
+            else if (file.type.startsWith('audio/')) insertText = `<audio src="${url}" controls></audio>\n`;
+            else insertText = `[${file.name}](${url})\n`;
           }
-        });
-      }
-      setUploadProgress(100);
-    } catch (error) {
-      console.error('Upload failed:', error);
+          settleUploadPlaceholder(editor, token, insertText);
+        } catch (error) {
+          settleUploadPlaceholder(editor, token, null);
+          showAlert(errorToMessage(error));
+          throw error;
+        }
+      }, (done, total) => setUploadProgress(Math.round((done / total) * 100)));
     } finally {
-      setTimeout(() => {
+      activeBatchesRef.current -= 1;
+      if (activeBatchesRef.current <= 0) {
+        activeBatchesRef.current = 0;
         setIsUploading(false);
         setUploadProgress(0);
         setUploadingFiles([]);
-      }, 500);
+      }
     }
   }, [editorRef, showAlert, t]);
 
@@ -1424,105 +1417,55 @@ const useEditorDragDrop = (editorRef: React.RefObject<MonacoEditor>, showAlert: 
   };
 };
 
-// 增强的粘贴处理函数，支持预览
-function handlePaste(event: React.ClipboardEvent<HTMLDivElement>, editorRef: React.RefObject<MonacoEditor>, setUploading: (value: boolean) => void, showAlert: (msg: string) => void) {
-  const clipboardData = event.clipboardData;
+// 粘贴图片上传：占位符标记（不含 base64）→ 上传 → 按 token 替换/移除。
+// 注意不要 editor.trigger('undo')：preventDefault 已阻止默认粘贴，
+// 再 undo 只会撤销用户粘贴前的上一次编辑。
+async function handlePaste(event: React.ClipboardEvent<HTMLDivElement>, editorRef: React.RefObject<MonacoEditor>, setUploading: (value: boolean) => void, showAlert: (msg: string) => void) {
   const t = i18n.t;
-  
-  // 检查是否包含图片文件
-  if (clipboardData.files.length === 1 && clipboardData.files[0].type.startsWith('image/')) {
-    event.preventDefault(); // 阻止默认粘贴行为
-    
-    const editor = editorRef.current;
-    if (!editor) return;
-    
-    // 撤销默认粘贴操作
-    editor.trigger(undefined, "undo", undefined);
-    
-    const file = clipboardData.files[0] as File;
-    
-    // 检查文件大小
+  const editor = editorRef.current;
+  const imageFiles = Array.from(event.clipboardData.files).filter((f) => f.type.startsWith('image/'));
+  if (!editor || imageFiles.length === 0) return; // 非图片粘贴走 Monaco 默认行为
+
+  event.preventDefault();
+
+  const jobs: { file: File; token: string }[] = [];
+  for (const file of imageFiles) {
     if (file.size > 20 * 1024000) {
       showAlert(t("upload.failed$size", { size: 20 }));
-      return;
+      continue;
     }
-    
-    setUploading(true);
-    
-    // 创建临时预览并插入编辑器
-    const reader = new FileReader();
-    let tempMarkerId: string | undefined;
-    
-    reader.onload = (e) => {
-      const imageUrl = e.target?.result as string;
-      const selection = editor.getSelection();
-      if (!selection) return;
-      
-      // 在编辑器中插入临时预览，使用t函数翻译"上传中..."
-      const tempMarker = `![${file.name} (${t('uploading')})](${imageUrl})\n`;
-      editor.executeEdits(undefined, [{
-        range: selection,
-        text: tempMarker,
-      }]);
-      
-      // 添加临时装饰
-      const model = editor.getModel();
-      if (model) {
-        const position = editor.getPosition();
-        if (position) {
-          tempMarkerId = editor.deltaDecorations([], [
-            {
-              range: new monaco.Range(position.lineNumber, 1, position.lineNumber, tempMarker.length),
-              options: {
-                isWholeLine: true,
-                className: 'uploading-image-line',
-                inlineClassName: 'uploading-image-text'
-              }
-            }
-          ])[0];
-        }
+    jobs.push({ file, token: makeUploadToken() });
+  }
+  if (jobs.length === 0) return;
+
+  // 同步捕获粘贴位置并插入占位符，异步上传期间用户移动光标/继续编辑不受影响
+  const selection = editor.getSelection();
+  if (!selection) return;
+  editor.executeEdits(undefined, [{
+    range: selection,
+    text: jobs.map(({ file, token }) => uploadPlaceholder(file.name, token, t('uploading'))).join(''),
+  }]);
+
+  setUploading(true);
+  try {
+    await processUploadQueue(jobs, async ({ file, token }) => {
+      try {
+        const url = await uploadImage(file);
+        settleUploadPlaceholder(editor, token, `![${file.name}](${url})\n`);
+      } catch (error) {
+        // 失败移除占位符，不留标记（更不会留整图 base64）
+        settleUploadPlaceholder(editor, token, null);
+        showAlert(errorToMessage(error));
+        throw error;
       }
-      
-      // 上传图片
-      uploadImage(file, (url) => {
-        setUploading(false);
-        
-        // 用实际URL替换临时预览
-        const model = editor.getModel();
-        if (model) {
-          // 查找临时预览的行
-          const lineCount = model.getLineCount();
-          for (let i = 1; i <= lineCount; i++) {
-            const lineContent = model.getLineContent(i);
-            if (lineContent.includes(`${file.name} (${t('uploading')})`)) {
-              const finalText = `![${file.name}](${url})\n`;
-              const range = new monaco.Range(i, 1, i, lineContent.length + 1);
-              editor.executeEdits(undefined, [{
-                range,
-                text: finalText,
-              }]);
-              break;
-            }
-          }
-        }
-        
-        // 移除临时装饰
-        if (tempMarkerId) {
-          editor.deltaDecorations([tempMarkerId], []);
-        }
-      }, showAlert);
-    };
-    
-    reader.readAsDataURL(file);
+    });
+  } finally {
+    setUploading(false);
   }
 }
 
-
-
-
-
 // 上传文件并为视频生成缩略图
-async function uploadFileWithThumbnail(file: File, onSuccess: (url: string, thumbnailUrl?: string) => void, showAlert: (msg: string) => void) {
+async function uploadFileWithThumbnail(file: File): Promise<{ url: string; thumbnailUrl?: string }> {
   const t = i18n.t;
   try {
     const config = JSON.parse(sessionStorage.getItem('config') || '{}');
@@ -1541,11 +1484,10 @@ async function uploadFileWithThumbnail(file: File, onSuccess: (url: string, thum
     );
 
     if (response.error) {
-      let errMsg = typeof response.error.value === 'object'
+      const errMsg = typeof response.error.value === 'object'
         ? JSON.stringify(response.error.value)
         : response.error.value;
-      showAlert(t("upload.failed", { error: errMsg }));
-      return;
+      throw uploadError(t("upload.failed", { error: errMsg }));
     }
 
     let fileUrl = '';
@@ -1557,8 +1499,7 @@ async function uploadFileWithThumbnail(file: File, onSuccess: (url: string, thum
     }
 
     if (!fileUrl) {
-      showAlert(t("upload.failed", { error: 'No url returned' }));
-      return;
+      throw uploadError(t("upload.failed", { error: 'No url returned' }));
     }
 
     // 如果是视频文件，生成缩略图
@@ -1638,21 +1579,24 @@ async function uploadFileWithThumbnail(file: File, onSuccess: (url: string, thum
       } catch { /* 缩略图失败不影响主流程 */ }
     }
 
-    // 调用成功回调
-    onSuccess(fileUrl, thumbnailUrl);
-
     // 上传成功后刷新文件管理（如有）
     if (window.dispatchEvent) {
       window.dispatchEvent(new CustomEvent('file-upload-success'));
     }
+    return { url: fileUrl, thumbnailUrl };
   } catch (e: any) {
     console.error(e);
-    showAlert(t("upload.failed", { error: errorToMessage(e) || 'Server error' }));
+    // 已是带翻译前缀的 Error 直接抛，避免重复包装；其余统一包装。
+    // 抛错而非回调，保证调用方 Promise 在所有路径上必定结束。
+    if ((e as any)?.isUploadError) throw e;
+    throw uploadError(t("upload.failed", { error: errorToMessage(e) || 'Server error' }));
   }
 }
 
-// 修改uploadImage函数，处理API响应类型
-async function uploadImage(file: File, onSuccess: (url: string) => void, showAlert: (msg: string) => void) {
+// 上传图片/文件，成功返回 URL，失败抛错（调用方负责提示与清理占位符）。
+// 旧回调式签名在失败路径只调 showAlert、不通知调用方，导致占位符残留、
+// 上传状态卡死；改 Promise 后所有路径必定 resolve/reject。
+async function uploadImage(file: File): Promise<string> {
   const t = i18n.t;
   try {
     const config = JSON.parse(sessionStorage.getItem('config') || '{}');
@@ -1668,11 +1612,10 @@ async function uploadImage(file: File, onSuccess: (url: string) => void, showAle
       }
     );
     if (response.error) {
-      let errMsg = typeof response.error.value === 'object'
+      const errMsg = typeof response.error.value === 'object'
         ? JSON.stringify(response.error.value)
         : response.error.value;
-      showAlert(t("upload.failed", { error: errMsg }));
-      return;
+      throw uploadError(t("upload.failed", { error: errMsg }));
     }
     let imageUrl = '';
     if (response.data && typeof response.data === 'object') {
@@ -1681,30 +1624,28 @@ async function uploadImage(file: File, onSuccess: (url: string) => void, showAle
     if (!imageUrl && typeof response.data === 'string') {
       imageUrl = response.data;
     }
-    if (imageUrl) {
-      // 图片缩略图客户端生成并关联（失败不影响插入）
-      if (isImageFile(file)) {
-        generateImageThumbnail(file, 400, 0.8)
-          .then(blob => uploadThumbnailBlob(blob, '/' + S3_FOLDER, (response.data as any).id))
-          .catch(() => {});
-      }
-      // 只用接口返回的url字段，不再拼接host
-      onSuccess(imageUrl);
-      // 上传成功后刷新文件管理（如有）
-      if (window.dispatchEvent) {
-        window.dispatchEvent(new CustomEvent('file-upload-success'));
-      }
-    } else {
-      showAlert(t("upload.failed", { error: 'No url returned' }));
+    if (!imageUrl) {
+      throw uploadError(t("upload.failed", { error: 'No url returned' }));
     }
+    // 图片缩略图客户端生成并关联（失败不影响插入）
+    if (isImageFile(file)) {
+      generateImageThumbnail(file, 400, 0.8)
+        .then(blob => uploadThumbnailBlob(blob, '/' + S3_FOLDER, (response.data as any).id))
+        .catch(() => {});
+    }
+    if (window.dispatchEvent) {
+      window.dispatchEvent(new CustomEvent('file-upload-success'));
+    }
+    return imageUrl;
   } catch (e: any) {
     console.error(e);
-    showAlert(t("upload.failed", { error: errorToMessage(e) || 'Server error' }));
+    if ((e as any)?.isUploadError) throw e;
+    throw uploadError(t("upload.failed", { error: errorToMessage(e) || 'Server error' }));
   }
 }
 
 // Monaco编辑器实例初始化和自定义快捷键配置
-function configureEditorKeybindings(editor: MonacoEditor, autoSave: () => void, setSaveStatus: (status: string) => void) {
+function configureEditorKeybindings(editor: MonacoEditor, autoSave: () => boolean, setSaveStatus: (status: string) => void) {
   const t = i18n.t;
 
   // 创建多行处理函数实例
@@ -1893,8 +1834,7 @@ function configureEditorKeybindings(editor: MonacoEditor, autoSave: () => void, 
   
   // Ctrl+S: 保存
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-    autoSave();
-    setSaveStatus(t('save'));
+    if (autoSave()) setSaveStatus(t('save'));
     });
 }
 
@@ -1957,6 +1897,20 @@ export function WritingPage({ id }: { id?: number }) {
   // 添加一个发布状态标记
   const [isPublishing, setIsPublishing] = useState(false);
 
+  // 保存基线独立于 localStorage 缓存维护：useCache 的 setter 每次编辑都
+  // 同步写缓存，拿 cache.get("content") 当已保存基线永远与当前内容相等，
+  // 自动保存/历史/离开提醒会整体失效。基线只在保存成功/加载原文时推进。
+  const saveTrackerRef = useRef<SaveTracker | null>(null);
+  if (saveTrackerRef.current === null) saveTrackerRef.current = new SaveTracker(content);
+  // 最新值镜像：编辑器快捷键在 onMount 时注册一次，闭包会捕获首帧的
+  // content/title；所有保存动作改读 ref，永远用最新值。
+  const latestRef = useRef({ content, title, summary, tags, alias });
+  const isPublishingRef = useRef(false);
+  useEffect(() => {
+    latestRef.current = { content, title, summary, tags, alias };
+    isPublishingRef.current = isPublishing;
+  });
+
   // 文件选择弹窗状态
   const [fileSelectorOpen, setFileSelectorOpen] = useState(false);
   // 记录选择的文件（后续插入用）
@@ -2013,21 +1967,24 @@ export function WritingPage({ id }: { id?: number }) {
   }, [focusMode]);
 
   const autoSave = useCallback(() => {
-    if (cache.get("content") !== content) {
-      cache.set("content", content);
-      setSaveStatus(t('save'));
-
-      // 保存到历史记录，使用当前值而不是依赖
-      const currentTitle = title || t('history.untitled');
-      saveHistory(content, currentTitle, t('history.auto_save'));
+    const { content: current, title: currentTitleRaw } = latestRef.current;
+    const tracker = saveTrackerRef.current!;
+    if (!tracker.isDirty(current)) return true;
+    const ok = saveHistory(current, currentTitleRaw || i18n.t('history.untitled'), i18n.t('history.auto_save'));
+    if (ok) {
+      tracker.markSaved(current);
+      setSaveStatus(i18n.t('save'));
     }
-  }, [content, cache, t, saveHistory]); // 移除 title 依赖
+    return ok;
+    // 保存失败（如 localStorage 配额）不推进基线，下轮重试且离开仍提醒
+  }, [saveHistory]);
 
   const handleContentChange = useCallback((data: string | undefined) => {
     const newContent = data ?? "";
+    latestRef.current = { ...latestRef.current, content: newContent };
     setContent(newContent);
-    setSaveStatus(t('editing'));
-  }, [setContent, setSaveStatus, t]);
+    setSaveStatus(saveTrackerRef.current!.isDirty(newContent) ? i18n.t('editing') : i18n.t('save'));
+  }, [setContent]);
   
   // 恢复历史记录
   const restoreHistory = useCallback((historyItem: HistoryItem) => {
@@ -2041,7 +1998,8 @@ export function WritingPage({ id }: { id?: number }) {
     // 关闭历史记录对话框
     setHistoryDialogOpen(false);
     
-    // 更新保存状态
+    // 恢复的内容尚未保存：不推进基线，自动保存会落历史、离开会提醒
+    latestRef.current = { ...latestRef.current, content: historyItem.content };
     setSaveStatus(t('history.restored'));
     
     // 显示提示
@@ -2050,24 +2008,35 @@ export function WritingPage({ id }: { id?: number }) {
   
   // 手动保存历史记录 - 优化依赖项
   const manualSaveHistory = useCallback(() => {
-    const currentTitle = title || t('history.untitled');
-    saveHistory(content, currentTitle, t('history.manual_save'));
-    showAlert(t('history.save_success'));
-  }, [content, saveHistory, showAlert, t]); // 移除 title 依赖
+    const { content: current, title: currentTitleRaw } = latestRef.current;
+    const ok = saveHistory(current, currentTitleRaw || i18n.t('history.untitled'), i18n.t('history.manual_save'));
+    if (ok) {
+      saveTrackerRef.current!.markSaved(current);
+      setSaveStatus(i18n.t('save'));
+      showAlert(i18n.t('history.save_success'));
+    } else {
+      showAlert(i18n.t('announcements.saveFailed'));
+    }
+  }, [saveHistory, showAlert]);
   
   // 保存当前内容为草稿 - 优化依赖项
   const saveCurrentAsDraft = useCallback(() => {
-    const currentTitle = title || t('drafts.untitled');
-    saveDraft({
-      title: currentTitle,
-      content,
-      summary,
-      tags: normalizeTagString(tags),
-      alias
-    });
-    showAlert(t('drafts.save_success'));
+    const latest = latestRef.current;
+    try {
+      saveDraft({
+        title: latest.title || i18n.t('drafts.untitled'),
+        content: latest.content,
+        summary: latest.summary,
+        tags: normalizeTagString(latest.tags),
+        alias: latest.alias
+      });
+    } catch {
+      showAlert(i18n.t('announcements.saveFailed'));
+      return;
+    }
+    showAlert(i18n.t('drafts.save_success'));
     setDraftDialogOpen(false);
-  }, [content, summary, tags, alias, saveDraft, showAlert, t]); // 移除 title 依赖
+  }, [saveDraft, showAlert]);
   
   // 加载草稿
   const loadDraftContent = useCallback((draft: Draft) => {
@@ -2078,6 +2047,7 @@ export function WritingPage({ id }: { id?: number }) {
     setTags(normalizeTagString(draft.tags));
     setAlias(draft.alias);
     
+    latestRef.current = { content: draft.content, title: draft.title, summary: draft.summary, tags: normalizeTagString(draft.tags), alias: draft.alias };
     // 如果编辑器实例存在，更新其内容
     if (editorRef.current) {
       editorRef.current.setValue(draft.content);
@@ -2165,18 +2135,20 @@ export function WritingPage({ id }: { id?: number }) {
     });
   }, [autoSave, setSaveStatus, manualSaveHistory, saveCurrentAsDraft]);
 
+  // 定时器只注册一次：旧版依赖随每次按键变化的 autoSave，持续编辑时
+  // 30 秒计时不断重置、永远触发不了。
   useEffect(() => {
-    const timer = setInterval(() => {
-      autoSave();
-    }, 30000);
-    
+    const timer = setInterval(autoSave, 30000);
     return () => clearInterval(timer);
   }, [autoSave]);
 
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      // 只有当编辑器内容与缓存内容不同，且不是在发布/更新中，且不是在文章页面的情况下提示
-      if (cache.get("content") !== content && !isPublishing && !window.location.pathname.includes('/feed/')) {
+      if (shouldWarnBeforeUnload({
+        dirty: saveTrackerRef.current!.isDirty(latestRef.current.content),
+        isPublishing: isPublishingRef.current,
+        pathname: window.location.pathname,
+      })) {
         e.preventDefault();
         e.returnValue = '';
         return '';
@@ -2185,7 +2157,7 @@ export function WritingPage({ id }: { id?: number }) {
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [content, cache, isPublishing]);
+  }, []);
 
   function publishButton() {
     // 防止重复提交
@@ -2236,6 +2208,7 @@ export function WritingPage({ id }: { id?: number }) {
         // 清理编辑缓存并跳转：当前文章命名空间（cache，含编辑已有文章的 id/<key>）
         // 与新文章命名空间都要清，否则旧版缓存会在下次打开时复活覆盖已发布内容。
         // 不重置 isPublishing，跳转时 beforeunload 仍被抑制，不弹离开提醒。
+        saveTrackerRef.current!.markSaved(latestRef.current.content);
         cache.clear();
         Cache.with().clear();
 
@@ -2252,7 +2225,7 @@ export function WritingPage({ id }: { id?: number }) {
 
   // 优化的粘贴处理函数
   const handlePasteProxy = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
-    handlePaste(event, editorRef, () => {}, showAlert);
+    handlePaste(event, editorRef, () => {}, showAlert).catch((e) => showAlert(errorToMessage(e)));
   }, [showAlert]);
 
   // 使用TanStack Query获取文章数据（仅编辑模式，id > 0时才启用）
@@ -2276,7 +2249,11 @@ export function WritingPage({ id }: { id?: number }) {
       if (cachedTags == "" && extendedFeedData.hashtags)
         setTags(formatTags(extendedFeedData.hashtags.map(({ name }) => name)));
       if (cachedAlias == "" && extendedFeedData.alias) setAlias(extendedFeedData.alias);
-      if (cachedContent == "") setContent(extendedFeedData.content);
+      if (cachedContent == "") {
+        setContent(extendedFeedData.content);
+        latestRef.current = { ...latestRef.current, content: extendedFeedData.content };
+        saveTrackerRef.current!.resetBaseline(extendedFeedData.content);
+      }
       if (cachedSummary == "") setSummary(extendedFeedData.summary || "");
       setListed(extendedFeedData.listed === 1);
       setDraft(extendedFeedData.draft === 1);

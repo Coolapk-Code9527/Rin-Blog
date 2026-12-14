@@ -12,6 +12,8 @@ import { listenSystemMode, initializeTheme } from './utils/darkModeUtils'
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { ApiClient } from './types/api';
 import { setupGlobalErrorHandlers } from './components/ErrorBoundary';
+import { configUpdateManager } from './utils/ConfigUpdateManager';
+import { headersWithAuth } from './utils/auth';
 
 // 模拟API服务器类型，临时替代 'rin-server/src/server' 模块
 // 在实际使用中，应该导入正确的服务器类型
@@ -36,6 +38,18 @@ if (!isDev && !endpoint) {
 // OAuth URL同样从API端点派生，确保endpoint不为空
 export const oauth_url = endpoint ? endpoint + '/user/github' : '/user/github';
 export const client = treaty<ServerType>(endpoint) as unknown as ApiClient;
+
+// 注入配置更新传输层（ConfigUpdateManager 不再反向 import main，断循环导入）
+configUpdateManager.configure({
+  postConfig: async (type, updates) => {
+    const response = await client.config({ type }).post(updates, {
+      headers: headersWithAuth(),
+    });
+    if (response.error) {
+      throw new Error(String(response.error.value));
+    }
+  },
+});
 
 // 立即初始化主题，确保在React渲染前应用正确的主题
 initializeTheme();
