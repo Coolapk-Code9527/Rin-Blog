@@ -95,7 +95,8 @@ export function Header({ children }: { children?: React.ReactNode }) {
                         <div className="flex items-center space-x-1 sm:space-x-2">
                             <SearchButton className="hidden md:block" />
                             <LanguageSwitch className="hidden md:block" />
-                            <UserAvatar profile={profile} />
+                            {/* 桌面/平板顶栏用户入口；窄屏走 MobileMenu 抽屉，避免重复 */}
+                            <UserAvatar profile={profile} className="hidden md:flex" />
                             
                             {/* 折叠式菜单 - 中等屏幕出现，只显示一部分元素 */}
                             <div className="hidden md:block lg:hidden relative">
@@ -1026,35 +1027,40 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
 function UserAvatar({ className, profile, onClose }: { className?: string, profile?: Profile, onClose?: () => void }) {
     const { t } = useTranslation()
     const { LoginModal, setIsOpened } = useLoginModal(onClose)
-    const label = t('github_login')
-    const config = useContext(ClientConfigContext);
     const [isOpen, setIsOpen] = useState(false);
     const userMenuRef = useRef<HTMLDivElement>(null);
+    const [, setLocation] = useLocation();
 
     // 使用智能毛玻璃效果
     const dropdownGlassClass = useGlassEffect('glass-dropdown');
 
     // 退出登录确认弹窗
     const { showConfirm } = useGlobalDialog();
-    
-    // 监听点击外部关闭菜单
+
+    // 监听点击外部 / Esc 关闭菜单
     useEffect(() => {
         if (!isOpen) return;
-        
+
         const handleClickOutside = (event: MouseEvent) => {
             if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
                 setIsOpen(false);
             }
         };
-        
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setIsOpen(false);
+        };
+
         document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKeyDown);
         };
     }, [isOpen]);
-    
+
     // 处理退出登录
     const handleLogout = () => {
+        setIsOpen(false);
         showConfirm(
             t('logout_confirm_title', { defaultValue: '确认退出登录' }),
             t('logout_confirm_message', { defaultValue: '您确定要退出登录吗？' }),
@@ -1065,53 +1071,90 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
         );
     };
 
-    if (!config.get<boolean>('login.enabled')) return null;
+    const goTo = (href: string) => {
+        setIsOpen(false);
+        setLocation(href, { animate: true, replace: false });
+    };
+
+    // 隐藏登录入口机制（保留）：login.enabled=false 时未登录不显示顶栏登录按钮，
+    // 改走页脚「2025 Powered by Rin」双击三次触发登录弹窗（footer.tsx），
+    // 设置页高级设置可开关。已登录则始终显示头像菜单（写作/文件/设置/退出），
+    // 否则管理员登录后桌面无任何管理入口；管理项仅管理员（permission）可见。
+    const config = useContext(ClientConfigContext);
+    if (!profile && !config.get<boolean>('login.enabled')) return null;
+    const displayName = profile?.name || t('user');
+    const menuItemClass = "w-full flex items-center gap-2 px-3 py-2 rounded-control text-sm text-left text-ink-2 transition-all duration-200 hover:bg-brand/10 hover:text-brand-text focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50";
+    const adminItems = profile?.permission ? [
+        { href: '/writing', icon: 'ri-edit-2-line', label: t('writing.title') },
+        { href: '/files', icon: 'ri-folder-2-line', label: t('files.title') },
+        { href: '/settings', icon: 'ri-settings-3-line', label: t('settings.title') },
+    ] : [];
 
     return (
-        <div ref={userMenuRef} className={(className || "") + " relative flex items-center"}>
-            {profile?.avatar ? (
+        <div ref={userMenuRef} className={`${className || "flex"} relative items-center`}>
+            {profile ? (
                 <>
                     <button
+                        type="button"
                         onClick={() => setIsOpen(!isOpen)}
-                        className="relative rounded-full overflow-hidden hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 transition-all duration-200 transform hover:scale-105"
+                        className="relative flex items-center gap-2 rounded-full py-1 pl-1 pr-2 text-ink hover:bg-brand/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 transition-all duration-200"
                         aria-expanded={isOpen}
-                        aria-haspopup="true"
-                        aria-label={profile.name || t('user')}
+                        aria-haspopup="menu"
+                        aria-label={displayName}
                     >
-                        <AvatarWithFallback
-                            src={profile.avatar}
-                            name={profile.name || t('user')}
-                            className="w-8 h-8 rounded-full border border-line-subtle shadow-sm text-xs"
-                        />
-                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 rounded-full border-2 border-white dark:border-gray-900"></span>
+                        <span className="relative shrink-0">
+                            <AvatarWithFallback
+                                src={profile.avatar}
+                                name={displayName}
+                                className="w-8 h-8 rounded-full border border-line-subtle shadow-sm text-xs"
+                            />
+                            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 rounded-full border-2 border-white dark:border-gray-900"></span>
+                        </span>
+                        {/* 用户名仅宽屏显示，md/lg 只留头像，避免挤压导航与搜索 */}
+                        <span className="hidden xl:block max-w-[8rem] truncate text-sm font-medium">{displayName}</span>
+                        <i className={`ri-arrow-down-s-line text-ink-3 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true"></i>
                     </button>
-                    
+
                     {isOpen && (
                         <div
                             className={`absolute top-full right-0 mt-2 ${dropdownGlassClass} rounded-xl shadow-xl p-2 w-64 border border-line-subtle/60 animate-slideDown z-dropdown`}
                             role="menu"
                             aria-orientation="vertical"
-                            aria-labelledby="user-menu"
+                            aria-label={displayName}
                         >
                             <div className="p-3 border-b border-line-subtle flex items-center space-x-3">
                                 <AvatarWithFallback
                                     src={profile.avatar}
-                                    name={profile.name || t('user')}
-                                    className="w-10 h-10 rounded-full border border-line-subtle shadow-sm text-sm"
+                                    name={displayName}
+                                    className="w-10 h-10 rounded-full border border-line-subtle shadow-sm text-sm shrink-0"
                                 />
-                                <div>
-                                    <p className="font-medium text-gray-800 dark:text-gray-200">{profile.name}</p>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400">{t('logged_in')}</p>
+                                <div className="min-w-0">
+                                    <p className="font-medium text-ink truncate">{displayName}</p>
+                                    <p className="text-xs text-ink-3">{t('logged_in')}</p>
                                 </div>
                             </div>
-                            
+
                             <div className="mt-1 space-y-1">
-                                <button 
+                                {adminItems.map((item) => (
+                                    <button
+                                        key={item.href}
+                                        type="button"
+                                        onClick={() => goTo(item.href)}
+                                        className={menuItemClass}
+                                        role="menuitem"
+                                    >
+                                        <i className={`${item.icon} text-brand-text`} aria-hidden="true"></i>
+                                        <span>{item.label}</span>
+                                    </button>
+                                ))}
+                                {adminItems.length > 0 && <div className="border-t border-line-subtle/60 my-1" aria-hidden="true"></div>}
+                                <button
+                                    type="button"
                                     onClick={handleLogout}
-                                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-left transition-all duration-200 hover:bg-red-50/80 dark:hover:bg-red-900/20 text-red-500 group shadow-sm hover:shadow-enhanced hover:scale-[0.98] active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
+                                    className="w-full flex items-center gap-2 px-3 py-2 rounded-control text-sm text-left text-error-text transition-all duration-200 hover:bg-error/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
                                     role="menuitem"
                                 >
-                                    <i className="ri-logout-circle-line text-red-400 group-hover:text-red-500 transition-colors" aria-hidden="true"></i>
+                                    <i className="ri-logout-circle-line" aria-hidden="true"></i>
                                     <span>{t('logout')}</span>
                                 </button>
                             </div>
@@ -1119,13 +1162,16 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
                     )}
                 </>
             ) : (
-                <IconButton
-                    icon="ri-user-line"
-                    title={label}
+                <Button
+                    variant="primary"
                     onClick={() => setIsOpened(true)}
-                    variant="ghost"
-                    className="!w-auto !h-auto !p-2 !rounded-lg !text-xl !text-gray-500 dark:!text-gray-400 hover:!bg-gray-100/50 dark:hover:!bg-gray-800/50 hover:!text-brand-text dark:hover:!text-brand-text hover:scale-105"
-                />
+                    ariaLabel={t('github_login')}
+                    className="!h-9 !px-3 shrink-0"
+                >
+                    <i className="ri-github-fill text-base" aria-hidden="true"></i>
+                    {/* md 只留图标，lg 起显示文字，避免平板宽度挤压 */}
+                    <span className="hidden lg:inline">{t('login.title')}</span>
+                </Button>
             )}
             <LoginModal />
         </div>
