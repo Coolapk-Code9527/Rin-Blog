@@ -1,4 +1,4 @@
-import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
+import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { eq, sql, and, like, desc, asc, or, inArray } from "drizzle-orm";
 import Elysia, { t } from "elysia";
 import { files, feedFiles, feeds } from "../db/schema";
@@ -11,6 +11,17 @@ import { Container } from 'typedi';
 import { safeParseId, safeParsePage, safeParseLimit, isThumbnailHash } from "../utils/validation";
 import { SERVER_CACHE_CONFIG } from "../utils/cacheConstants";
 import { PublicCache } from "../utils/cache";
+import {
+    normalizeS3Folders,
+    clampR2SyncLimit,
+    clampR2SyncCursor,
+    pathToR2Key,
+    thumbKeyFor,
+    keepKeyFor,
+    replacePathPrefix,
+    planFolderKeyMoves,
+    type R2KeyMove,
+} from "../utils/file-ops";
 
 // P0 安全止血：自有域名白名单（proxy）与上传校验
 const OWN_HOSTS = new Set([
@@ -187,6 +198,150 @@ function buildFileUrl(accessHost: string, path: string): string {
   return `${cleanHost}${cleanPath}`;
 }
 
+// ---- P0 止血：删除/移动共用助手（R2 失败不改 D1，错误不吞） ----
+
+function errMsg(e: any): string {
+    return e?.message || String(e);
+}
+
+function isNoSuchKey(e: any): boolean {
+    return e?.name === 'NoSuchKey' || e?.name === 'NotFound' || e?.$metadata?.httpStatusCode === 404;
+}
+
+interface RefInfo { id: number; title: string | null }
+
+/** 批量查文件被哪些文章引用：fileId -> [{id,title}] */
+async function getReferencesMap(db: any, fileIds: number[]): Promise<Map<number, RefInfo[]>> {
+    const map = new Map<number, RefInfo[]>();
+    if (fileIds.length === 0) return map;
+    const rows = await db
+        .select({ fileId: feedFiles.fileId, id: feeds.id, title: feeds.title })
+        .from(feedFiles)
+        .innerJoin(feeds, eq(feedFiles.feedId, feeds.id))
+        .where(inArray(feedFiles.fileId, fileIds));
+    for (const r of rows) {
+        const list = map.get(r.fileId) || [];
+        list.push({ id: r.id, title: r.title });
+        map.set(r.fileId, list);
+    }
+    return map;
+}
+
+function escapeLike(s: string): string {
+    return s.replace(/[\\%_]/g, (c) => '\\' + c);
+}
+
+/** 文件夹内（含嵌套）记录数：parentPath 直属或 path 在其前缀下。 */
+async function getFolderChildCount(db: any, folderPath: string): Promise<number> {
+    const rows = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(files)
+        .where(or(
+            eq(files.parentPath, folderPath),
+            sql`${files.path} like ${escapeLike(folderPath) + '/%'} escape '\\'`,
+        ));
+    return Number(rows[0]?.count || 0);
+}
+
+/** 文件夹全部后代记录（改名/移动迁移用）。 */
+async function getFolderChildren(db: any, folderPath: string): Promise<any[]> {
+    return db.select().from(files)
+        .where(sql`${files.path} like ${escapeLike(folderPath) + '/%'} escape '\\'`);
+}
+
+/**
+ * 删除单个文件/空文件夹：先删 R2（缩略图/.keep -> 本体），任一步失败抛错且不删 D1；
+ * R2 全删成功后才删 feed_files 关联与 files 记录。调用方负责引用/非空预检。
+ */
+async function deleteFileAndRecord(db: any, s3: any, bucket: string, file: any): Promise<void> {
+    if (file.isFolder) {
+        await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: keepKeyFor(file.path) }));
+    } else {
+        // 先缩略图后本体：缩略图失败时本体与记录都还在，可重试；本体失败时至多缺缩略图
+        if (file.thumbnailHash) {
+            await s3.send(new DeleteObjectCommand({
+                Bucket: bucket,
+                Key: thumbKeyFor(file.parentPath, file.thumbnailHash),
+            }));
+        }
+        await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: pathToR2Key(file.path) }));
+    }
+    try {
+        await db.delete(feedFiles).where(eq(feedFiles.fileId, file.id));
+        await db.delete(files).where(eq(files.id, file.id));
+    } catch (e: any) {
+        // R2 已删而 D1 未删：记录指向缺失对象，需人工/对账清理，错误明示不吞
+        throw new Error(`D1 delete failed after R2 delete (record points to missing object): ${errMsg(e)}`);
+    }
+}
+
+/** R2 对象复制（Get+Put），失败抛错。 */
+async function copyR2Object(s3: any, bucket: string, fromKey: string, toKey: string, contentType?: string): Promise<void> {
+    const obj = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: fromKey }));
+    await s3.send(new PutObjectCommand({
+        Bucket: bucket,
+        Key: toKey,
+        Body: obj.Body,
+        ContentType: contentType || obj.ContentType || 'application/octet-stream',
+        ...(obj.ContentDisposition ? { ContentDisposition: obj.ContentDisposition } : {}),
+    }));
+}
+
+/**
+ * 批量复制 R2 对象（移动/改名第一阶段）。任一必需对象失败：清理已复制的目标、抛错，
+ * 调用方此时尚未改 D1，旧路径完好。optional 对象（缩略图/.keep）缺失跳过并记 warning；
+ * .keep 缺失时在目标处补建空占位，保持文件夹语义。
+ */
+async function copyR2Keys(s3: any, bucket: string, moves: R2KeyMove[]): Promise<string[]> {
+    const warnings: string[] = [];
+    const copied: string[] = [];
+    try {
+        for (const move of moves) {
+            try {
+                await copyR2Object(s3, bucket, move.from, move.to);
+                copied.push(move.to);
+            } catch (e: any) {
+                if (move.optional && isNoSuchKey(e)) {
+                    if (move.kind === 'keep') {
+                        await s3.send(new PutObjectCommand({
+                            Bucket: bucket, Key: move.to, Body: '', ContentType: 'text/plain',
+                        }));
+                        copied.push(move.to);
+                    } else {
+                        warnings.push(`thumbnail missing, skipped: ${move.from}`);
+                    }
+                    continue;
+                }
+                throw new Error(`R2 copy failed (${move.from} -> ${move.to}): ${errMsg(e)}`);
+            }
+        }
+    } catch (e) {
+        // 回滚已复制的目标对象，避免半成品孤儿（best effort，失败只记日志）
+        for (const key of copied) {
+            try {
+                await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+            } catch (cleanupErr) {
+                console.warn('R2 移动回滚清理失败:', key, cleanupErr);
+            }
+        }
+        throw e;
+    }
+    return warnings;
+}
+
+/** 移动/改名末阶段：D1 已指向新路径后删旧对象；失败不回滚 D1，记 warning 返回（旧对象成孤儿待对账）。 */
+async function deleteOldR2Keys(s3: any, bucket: string, moves: R2KeyMove[]): Promise<string[]> {
+    const warnings: string[] = [];
+    for (const move of moves) {
+        try {
+            await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: move.from }));
+        } catch (e: any) {
+            warnings.push(`old R2 object not deleted (orphan): ${move.from}: ${errMsg(e)}`);
+        }
+    }
+    return warnings;
+}
+
 // 类型守卫：排除 SharedArrayBuffer
 function isRealArrayBuffer(buf: any): buf is ArrayBuffer {
     return buf instanceof ArrayBuffer && (typeof SharedArrayBuffer === 'undefined' || !(buf instanceof SharedArrayBuffer));
@@ -242,7 +397,7 @@ export function FileService() {
                         let count = 0;
                         if (path === '/') {
                             const env = getEnv();
-                            const s3Folders = [env.S3_FOLDER, env.S3_CACHE_FOLDER].filter(Boolean);
+                            const s3Folders = normalizeS3Folders([env.S3_FOLDER, env.S3_CACHE_FOLDER]);
                             const dbItems = await db.select({
                                 id: files.id,
                                 path: files.path,
@@ -264,11 +419,11 @@ export function FileService() {
                             );
                             const dbFolderNames = dbItems.filter(f => f.isFolder).map(f => f.name);
                             const now = Math.floor(Date.now() / 1000);
-                            const virtualFolders = s3Folders.filter(folder => folder && !dbFolderNames.includes(folder.replace(/\/$/, '')))
+                            const virtualFolders = s3Folders.filter(folder => !dbFolderNames.includes(folder))
                                 .map((folder, idx) => ({
                                     id: -1000 - idx,
-                                    path: '/' + folder.replace(/\/$/, ''),
-                                    name: folder.replace(/\/$/, ''),
+                                    path: '/' + folder,
+                                    name: folder,
                                     size: 0,
                                     mimeType: 'folder',
                                     isFolder: true,
@@ -547,7 +702,7 @@ export function FileService() {
                     let { file, name, parentPath = '/' } = body;
                     parentPath = normalizePath(parentPath);
                     const env = getEnv();
-                    const s3Folders = [env.S3_FOLDER, env.S3_CACHE_FOLDER].filter(Boolean).map(f => '/' + f.replace(/^\/+/g, ''));
+                    const s3Folders = normalizeS3Folders([env.S3_FOLDER, env.S3_CACHE_FOLDER]).map(f => '/' + f);
                     // 检查是否为S3特殊文件夹路径
                     if (s3Folders.includes(parentPath)) {
                         // 处理S3文件夹路径
@@ -717,7 +872,7 @@ export function FileService() {
                     }
                 })
 
-                // 删除文件（被文章引用时默认 409 冲突；管理员带 ?force=true 才强制删除并解除引用）
+                // 删除文件（被引用默认 409，force 才强制；非空文件夹禁删；R2 失败不删 D1）
                 .delete('/:id', async ({ params, query, admin, set }) => {
                     if (!admin) {
                         set.status = 403;
@@ -730,67 +885,53 @@ export function FileService() {
                     }
                     try {
                         const fileId = Number(params.id);
-                        // 获取文件信息
                         const fileInfo = await db.select().from(files).where(eq(files.id, fileId));
                         if (fileInfo.length === 0) {
                             set.status = 404;
                             return { error: 'File not found' };
                         }
                         const file = fileInfo[0];
+                        // 非空文件夹禁删（force 也不例外）：先清空或逐个删子项，避免子文件/缩略图/.keep 全孤儿
+                        if (file.isFolder) {
+                            const childCount = await getFolderChildCount(db, file.path);
+                            if (childCount > 0) {
+                                set.status = 409;
+                                return {
+                                    error: `Folder is not empty (${childCount} item(s) inside), delete its contents first`,
+                                    reason: 'folder_not_empty',
+                                    childCount,
+                                };
+                            }
+                        }
                         // 引用检查：force 仅管理员可用（本接口本身已要求 admin，非管理员在上方 403）
                         const force = query?.force === 'true' || query?.force === '1';
-                        if (!force) {
-                            const refs = await db
-                                .select({ feedId: feedFiles.feedId })
-                                .from(feedFiles)
-                                .where(eq(feedFiles.fileId, fileId));
+                        if (!force && !file.isFolder) {
+                            const refs = (await getReferencesMap(db, [fileId])).get(fileId) || [];
                             if (refs.length > 0) {
                                 set.status = 409;
                                 return {
                                     error: `File is referenced by ${refs.length} feed(s)`,
+                                    reason: 'referenced',
                                     referenceCount: refs.length,
+                                    references: refs,
                                 };
                             }
                         }
                         const env = getEnv();
                         const s3 = createS3Client();
-                        const bucket = env.S3_BUCKET;
-                        // 删除R2对象（无论D1有无其他引用）
                         try {
-                            const r2Key = file.path.replace(/^\//, '');
-                            await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: r2Key }));
-
-                            // 统一删除缩略图（thumb_ + thumbnailHash）
-                            if (file.thumbnailHash) {
-                                try {
-                                    // 统一的缩略图路径：thumb_ + hash
-                                    const thumbKey = (file.parentPath && file.parentPath !== '/')
-                                      ? file.parentPath.replace(/^\//, '') + '/thumb_' + file.thumbnailHash
-                                      : 'thumb_' + file.thumbnailHash;
-
-                                    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: thumbKey }));
-                                } catch (e) {
-                                    // 缩略图删除失败，静默处理
-                                }
-                            }
-                        } catch (e) {
-                            console.warn('R2删除异常:', e);
+                            await deleteFileAndRecord(db, s3, env.S3_BUCKET, file);
+                        } catch (e: any) {
+                            // R2 删除失败：D1 记录保留，可重试，不留孤儿对象
+                            console.error('删除失败:', e);
+                            set.status = 502;
+                            return { error: `Delete failed: ${errMsg(e)}` };
                         }
-                        // 删除 feedFiles 关联
-                        await db.delete(feedFiles).where(eq(feedFiles.fileId, fileId));
-                        // 删除文件记录
-                        await db.delete(files).where(eq(files.id, fileId));
-
-                        // 清理文件缓存，确保多用户缓存同步
-                        const { PublicCache } = await import("../utils/cache");
                         const cache = PublicCache();
                         await cache.deletePrefix('files_');
-
-                        // 设置HTTP缓存控制头，确保文件删除立即生效
                         set.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
                         set.headers['Pragma'] = 'no-cache';
                         set.headers['Expires'] = '0';
-
                         return { success: true, forced: force };
                     } catch (error: any) {
                         console.error(error);
@@ -803,175 +944,243 @@ export function FileService() {
                     }),
                 })
 
-                // 更新文件信息
+                // 更新文件信息：移动/改名（被引用禁止、目标冲突预检、R2 复制成功才改 D1、失败不吞错）
                 .patch('/:id', async ({ params, body, admin, set }) => {
                     if (!admin) {
                         set.status = 403;
                         return { error: 'Unauthorized' };
                     }
-
                     const db = getDB();
                     if (!db) {
                         set.status = 500;
                         return { error: 'Database connection not available' };
                     }
-
-                    const { name, accessLevel, parentPath } = body;
+                    let { name, accessLevel, parentPath } = body;
                     if (!name && !accessLevel && !parentPath) {
                         set.status = 400;
                         return { error: 'No fields to update' };
                     }
-
+                    if (parentPath !== undefined) {
+                        parentPath = parentPath.length > 1 ? parentPath.replace(/\/+$/, '') : parentPath;
+                        if (!isSafeParentPath(parentPath)) {
+                            set.status = 400;
+                            return { error: 'Invalid parent path' };
+                        }
+                    }
                     try {
                         const fileId = Number(params.id);
-                        // 获取文件信息
                         const fileInfo = await db.select().from(files).where(eq(files.id, fileId));
                         if (fileInfo.length === 0) {
                             set.status = 404;
                             return { error: 'File not found' };
                         }
                         const file = fileInfo[0];
-                        // 移动逻辑：parentPath 变更
-                        if (parentPath && parentPath !== file.parentPath) {
-                            // 不能移动到自身或子目录
-                            if (parentPath === file.path || (file.isFolder && parentPath.startsWith(file.path))) {
+                        const env = getEnv();
+                        const bucket = env.S3_BUCKET;
+                        const moveRequested = !!parentPath && parentPath !== (file.parentPath || '/');
+                        const renameRequested = !!name && name !== file.name;
+                        // 只校验真正改名的新名（批量移动会带原名，原名含特殊字符不应阻断移动）
+                        if (renameRequested && !isSafePathSegment(name!)) {
+                            set.status = 400;
+                            return { error: 'Invalid name' };
+                        }
+                        const joinPath = (parent: string, seg: string) => parent === '/' ? `/${seg}` : `${parent}/${seg}`;
+
+                        // 文件夹路径变更（改名或移动共用）：引用预检 -> 冲突预检 -> 复制 R2（含缩略图/.keep）
+                        // -> 改 D1 -> 删旧对象。复制失败 D1 不动；删旧失败记 warning 不吞。
+                        const folderPathChange = async (newPath: string, newName: string) => {
+                            const children = await getFolderChildren(db, file.path);
+                            const checkIds = [file.id, ...children.filter((c: any) => !c.isFolder).map((c: any) => c.id)];
+                            const refsMap = await getReferencesMap(db, checkIds);
+                            const blocked = [...refsMap.entries()].map(([id, refs]) => ({
+                                id,
+                                name: id === file.id ? file.name : children.find((c: any) => c.id === id)?.name,
+                                referenceCount: refs.length,
+                                references: refs,
+                            }));
+                            if (blocked.length > 0) {
+                                set.status = 409;
+                                return {
+                                    error: 'Folder contains file(s) referenced by feed(s); moving/renaming would break their URLs',
+                                    reason: 'referenced',
+                                    blocked,
+                                };
+                            }
+                            const movingIds = new Set([file.id, ...children.map((c: any) => c.id)]);
+                            const conflicts = await db.select({ id: files.id, path: files.path }).from(files)
+                                .where(or(
+                                    eq(files.path, newPath),
+                                    sql`${files.path} like ${escapeLike(newPath) + '/%'} escape '\\'`,
+                                ));
+                            const conflict = conflicts.find((c: any) => !movingIds.has(c.id));
+                            if (conflict) {
+                                set.status = 409;
+                                return { error: `Target path already exists: ${conflict.path}`, reason: 'target_exists' };
+                            }
+                            const moves = planFolderKeyMoves(file.path, newPath, children);
+                            let warnings: string[];
+                            try {
+                                warnings = await copyR2Keys(s3, bucket, moves);
+                            } catch (e: any) {
+                                set.status = 502;
+                                return { error: `${errMsg(e)}; database unchanged` };
+                            }
+                            try {
+                                for (const child of children) {
+                                    await db.update(files).set({
+                                        path: replacePathPrefix(child.path, file.path, newPath),
+                                        parentPath: child.parentPath
+                                            ? replacePathPrefix(child.parentPath, file.path, newPath)
+                                            : child.parentPath,
+                                        modifiedAt: new Date(),
+                                    }).where(eq(files.id, child.id));
+                                }
+                                await db.update(files).set({
+                                    name: newName,
+                                    path: newPath,
+                                    parentPath: moveRequested ? parentPath : file.parentPath,
+                                    modifiedAt: new Date(),
+                                }).where(eq(files.id, fileId));
+                            } catch (e: any) {
+                                // R2 已复制到新路径、旧对象未删：两侧都在，可人工恢复；错误明示
+                                set.status = 500;
+                                return { error: `Database update failed after R2 copy (old and new objects both exist): ${errMsg(e)}` };
+                            }
+                            warnings.push(...await deleteOldR2Keys(s3, bucket, moves));
+                            return { success: true, moved: moveRequested, renamed: renameRequested, warnings };
+                        };
+
+                        if (moveRequested) {
+                            if (parentPath === file.path || parentPath!.startsWith(file.path + '/')) {
                                 set.status = 422;
                                 return { error: 'Cannot move to self or subfolder' };
                             }
-                            // 检查目标目录是否存在（根目录/虚拟目录除外）
                             if (parentPath !== '/') {
-                                const targetFolder = await db.select().from(files).where(and(eq(files.path, parentPath), eq(files.isFolder, 1)));
+                                const targetFolder = await db.select().from(files)
+                                    .where(and(eq(files.path, parentPath!), eq(files.isFolder, 1)));
                                 if (targetFolder.length === 0) {
                                     set.status = 422;
                                     return { error: 'Target folder does not exist' };
                                 }
                             }
-                            // 计算新路径（hash规范）
-                            const hash = file.hash;
-                            if (!isHash(hash)) {
+                            if (file.isFolder) {
+                                const newName = renameRequested ? name! : file.name;
+                                return folderPathChange(joinPath(parentPath!, newName), newName);
+                            }
+                            // 被引用文件禁止移动：正文/封面 URL 写死旧路径，移动即坏链
+                            const refs = (await getReferencesMap(db, [fileId])).get(fileId) || [];
+                            if (refs.length > 0) {
+                                set.status = 409;
+                                return {
+                                    error: `File is referenced by ${refs.length} feed(s); moving would break their URLs`,
+                                    reason: 'referenced',
+                                    referenceCount: refs.length,
+                                    references: refs,
+                                };
+                            }
+                            if (!isHash(file.hash)) {
                                 set.status = 422;
                                 return { error: 'File hash invalid, cannot move non-hash file' };
                             }
-                            const newPath = parentPath === '/' ? `/${hash}` : `${parentPath}/${hash}`;
-                            // R2对象同步移动（hash规范）
-                            const env = getEnv();
-                            const s3 = createS3Client();
-                            const bucket = env.S3_BUCKET;
-                            const oldR2Key = file.path.replace(/^\//, '');
-                            const newR2Key = newPath.replace(/^\//, '');
+                            const newPath = joinPath(parentPath!, file.hash);
+                            const conflict = await db.select({ id: files.id }).from(files)
+                                .where(and(eq(files.path, newPath), sql`${files.id} != ${fileId}`));
+                            if (conflict.length > 0) {
+                                set.status = 409;
+                                return { error: `Target path already exists: ${newPath}`, reason: 'target_exists' };
+                            }
+                            // R2 目标预检：已有对象（孤儿/同名）不覆盖
+                            const newKey = pathToR2Key(newPath);
                             try {
-                                const obj = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: oldR2Key }));
-                                await s3.send(new PutObjectCommand({
-                                    Bucket: bucket,
-                                    Key: newR2Key,
-                                    Body: obj.Body,
-                                    ContentType: file.mimeType || 'application/octet-stream',
-                                }));
-                                await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: oldR2Key }));
-                            } catch (e) {}
-                            // 统一移动缩略图（thumb_ + thumbnailHash）
-                            if (file.thumbnailHash) {
-                                const oldThumbKey = (file.parentPath && file.parentPath !== '/')
-                                  ? file.parentPath.replace(/^\//, '') + '/thumb_' + file.thumbnailHash
-                                  : 'thumb_' + file.thumbnailHash;
-                                const newThumbKey = (parentPath && parentPath !== '/')
-                                  ? parentPath.replace(/^\//, '') + '/thumb_' + file.thumbnailHash
-                                  : 'thumb_' + file.thumbnailHash;
-
-                                try {
-                                    const obj = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: oldThumbKey }));
-                                    await s3.send(new PutObjectCommand({
-                                        Bucket: bucket,
-                                        Key: newThumbKey,
-                                        Body: obj.Body,
-                                        ContentType: obj.ContentType || 'image/jpeg',
-                                    }));
-                                    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: oldThumbKey }));
-                                } catch (e) {
-                                    // 移动缩略图失败，静默处理
+                                await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: newKey }));
+                                set.status = 409;
+                                return { error: `Target R2 object already exists: ${newKey}`, reason: 'target_exists' };
+                            } catch (e: any) {
+                                if (!isNoSuchKey(e)) {
+                                    set.status = 502;
+                                    return { error: `R2 target check failed, database unchanged: ${errMsg(e)}` };
                                 }
                             }
-                            // 更新自身 path 和 parentPath
-                            await db.update(files).set({
-                                path: newPath,
-                                parentPath,
-                                modifiedAt: new Date(),
-                            }).where(eq(files.id, fileId));
-                            // R2对象同步移动后，自动同步新路径下的Content-Disposition，写入当前name
-                            if (!file.isFolder && file.name) {
-                                await setR2FileMeta(newPath, { filename: file.name });
-                            }
-                            return { success: true, moved: true };
-                        }
-                        // 目录重命名逻辑
-                        if (file.isFolder && name && name !== file.name) {
-                            const oldPath = file.path.replace(/^\//, '');
-                            const newPath = file.parentPath === '/' ? `/${name}` : `${file.parentPath}/${name}`;
-                            const newPathKey = newPath.replace(/^\//, '');
-                            // 优化：基于数据库查找子文件，避免全量R2扫描
-                            // 查找所有以 oldPath 为前缀的文件/文件夹（包括多级子文件夹和文件）
-                            const children = await db.select().from(files).where(like(files.path, `${'/' + oldPath}/%`));
-
-                            // 先移动R2中的实际文件（只处理非文件夹的文件）
-                            for (const child of children) {
-                                if (!child.isFolder) {
-                                    const oldR2Key = child.path.replace(/^\//, '');
-                                    const relative = child.path.slice(file.path.length);
-                                    const newR2Key = newPathKey + relative;
-
-                                    try {
-                                        const obj = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: oldR2Key }));
-                                        await s3.send(new PutObjectCommand({
-                                            Bucket: bucket,
-                                            Key: newR2Key,
-                                            Body: obj.Body,
-                                            ContentType: obj.ContentType || 'application/octet-stream',
-                                        }));
-                                        await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: oldR2Key }));
-                                    } catch (e) {
-                                        // 移动R2文件失败，静默处理
+                            const moves: R2KeyMove[] = [{
+                                from: pathToR2Key(file.path), to: newKey, kind: 'file', optional: false,
+                            }];
+                            const preWarnings: string[] = [];
+                            if (file.thumbnailHash) {
+                                const thumbMove: R2KeyMove = {
+                                    from: thumbKeyFor(file.parentPath, file.thumbnailHash),
+                                    to: thumbKeyFor(parentPath, file.thumbnailHash),
+                                    kind: 'thumbnail', optional: true,
+                                };
+                                // 目标目录已有同 hash 缩略图：不覆盖、不删旧（可能被其他文件共享）
+                                let thumbTargetExists = false;
+                                try {
+                                    await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: thumbMove.to }));
+                                    thumbTargetExists = true;
+                                } catch (e: any) {
+                                    if (!isNoSuchKey(e)) {
+                                        set.status = 502;
+                                        return { error: `R2 thumbnail check failed, database unchanged: ${errMsg(e)}` };
                                     }
                                 }
-
-                                // 更新数据库记录
-                                const relative = child.path.slice(file.path.length);
-                                let newParentPath = child.parentPath;
-                                if (child.parentPath && child.parentPath.startsWith(file.path)) {
-                                    newParentPath = child.parentPath.replace(file.path, newPath);
+                                if (thumbTargetExists) {
+                                    preWarnings.push(`thumbnail already exists at target, kept both: ${thumbMove.to}`);
+                                } else {
+                                    moves.push(thumbMove);
                                 }
-                                await db.update(files).set({
-                                    path: newPath + relative,
-                                    parentPath: newParentPath,
-                                    modifiedAt: new Date(),
-                                }).where(eq(files.id, child.id));
                             }
-                            // 更新当前目录自身
-                            await db.update(files).set({
-                                name,
-                                path: newPath,
-                                modifiedAt: new Date(),
-                            }).where(eq(files.id, fileId));
-                            return { success: true, renamed: true };
+                            let warnings: string[];
+                            try {
+                                warnings = [...preWarnings, ...await copyR2Keys(s3, bucket, moves)];
+                            } catch (e: any) {
+                                set.status = 502;
+                                return { error: `${errMsg(e)}; database unchanged` };
+                            }
+                            try {
+                                await db.update(files).set({
+                                    path: newPath,
+                                    parentPath,
+                                    ...(renameRequested ? { name } : {}),
+                                    ...(accessLevel ? { accessLevel } : {}),
+                                    modifiedAt: new Date(),
+                                }).where(eq(files.id, fileId));
+                            } catch (e: any) {
+                                set.status = 500;
+                                return { error: `Database update failed after R2 copy (old and new objects both exist): ${errMsg(e)}` };
+                            }
+                            warnings.push(...await deleteOldR2Keys(s3, bucket, moves));
+                            if (renameRequested && name) {
+                                const metaOk = await setR2FileMeta(newPath, { filename: name });
+                                if (!metaOk) warnings.push('R2 Content-Disposition update failed after move');
+                            }
+                            return { success: true, moved: true, warnings };
                         }
-                        // 普通文件/文件夹属性更新
-                        const updateData: {
-                            name?: string;
-                            accessLevel?: string;
-                            modifiedAt: Date;
-                        } = {
+
+                        if (renameRequested) {
+                            if (file.isFolder) {
+                                return folderPathChange(joinPath(file.parentPath || '/', name!), name!);
+                            }
+                            // 被引用文件禁止改名（与移动同一口径，避免引用追溯失效）
+                            const refs = (await getReferencesMap(db, [fileId])).get(fileId) || [];
+                            if (refs.length > 0) {
+                                set.status = 409;
+                                return {
+                                    error: `File is referenced by ${refs.length} feed(s); renaming is not allowed`,
+                                    reason: 'referenced',
+                                    referenceCount: refs.length,
+                                    references: refs,
+                                };
+                            }
+                            const metaOk = await setR2FileMeta(file.path, { filename: name! });
+                            if (!metaOk) {
+                                set.status = 502;
+                                return { error: 'R2 metadata update failed, database unchanged' };
+                            }
+                        }
+                        const result = await db.update(files).set({
+                            ...(renameRequested ? { name } : {}),
+                            ...(accessLevel ? { accessLevel } : {}),
                             modifiedAt: new Date(),
-                        };
-                        if (name) updateData.name = name;
-                        if (accessLevel) updateData.accessLevel = accessLevel;
-                        // 普通文件/文件夹属性更新前，若name变更且为文件，自动同步R2 Content-Disposition
-                        if (typeof name === 'string' && name !== file.name && !file.isFolder) {
-                            await setR2FileMeta(file.path, { filename: name });
-                        }
-                        const result = await db
-                            .update(files)
-                            .set(updateData)
-                            .where(eq(files.id, fileId))
-                            .returning();
+                        }).where(eq(files.id, fileId)).returning();
                         return result[0];
                     } catch (error: any) {
                         console.error(error);
@@ -1027,108 +1236,97 @@ export function FileService() {
                     return { total, success, failed, failedDetails };
                 })
 
-                // r2sync接口分页重构（limit最大3，默认2，进一步避免CPU超时）
+                // r2sync 分页同步：前端循环 cursor 直到 nextCursor=null 才算全量；
+                // limit 默认 20、上限 50（每项一次 Head + 一次写，存在性查询已批量化）
                 .post('/r2sync', async ({ admin, set, query }) => {
                     if (!admin) {
                         set.status = 403;
                         return { error: 'Permission denied' };
                     }
                     const db = getDB();
+                    if (!db) {
+                        set.status = 500;
+                        return { error: 'Database connection not available' };
+                    }
                     const env = getEnv();
-                    const s3Folders = [env.S3_FOLDER, env.S3_CACHE_FOLDER].filter(Boolean).map(f => f.replace(/^\/+/g, ''));
-
-                    // 添加超时保护，避免CPU超时
+                    // S3_FOLDER 可能带尾斜杠（如 "images/"）：规范化后再拼路径判断，否则永不匹配
+                    const s3Folders = normalizeS3Folders([env.S3_FOLDER, env.S3_CACHE_FOLDER]);
                     try {
-                        // 资源泄漏修复：确保超时定时器能被正确清理
                         let timeoutId: any = null;
                         const r2Files = await Promise.race([
                             listAllR2Files().finally(() => {
-                                // 清理超时定时器
                                 if (timeoutId) {
                                     clearTimeout(timeoutId);
                                     timeoutId = null;
                                 }
                             }),
                             new Promise((_, reject) => {
-                                timeoutId = setTimeout(() => reject(new Error('R2扫描超时')), 6000); // 减少超时时间
+                                timeoutId = setTimeout(() => reject(new Error('R2扫描超时')), 6000);
                             })
                         ]) as string[];
-                    // 分页参数 - 进一步减少批处理大小
-                    let limit = Number(query?.limit) || 2; // 默认改为2个文件
-                    if (limit > 3) limit = 3; // 最大改为3个文件
-                    const cursor = Number(query?.cursor) || 0;
-                    const filesSlice = r2Files.slice(cursor, cursor + limit);
-                    let total = r2Files.length, inserted = 0, skipped = 0, failed = 0, failedList = [];
-                    for (const path of filesSlice) {
-                        let dbPath = normalizePath(path);
-                        let hashName = dbPath.split('/').pop() || dbPath;
-                        if (hashName.startsWith('thumb_')) { skipped++; continue; }
-                        try {
-                            const matchedFolder = s3Folders.find(folder => dbPath.startsWith('/' + folder + '/'));
-                            let parentPath = '/';
-                            if (matchedFolder) {
-                                parentPath = '/' + matchedFolder.replace(/\/+$/, '');
-                            } else {
-                                if (dbPath.split('/').length === 2) {
-                                    parentPath = '/';
-                                } else {
+                        const limit = clampR2SyncLimit(query?.limit);
+                        const cursor = clampR2SyncCursor(query?.cursor);
+                        const filesSlice = r2Files.slice(cursor, cursor + limit);
+                        const total = r2Files.length;
+                        let inserted = 0, skipped = 0, failed = 0;
+                        const failedList: any[] = [];
+                        // 本页存在性批量查询，避免逐文件 select
+                        const dbPaths = filesSlice.map((path) => normalizePath(path));
+                        const existRows = dbPaths.length > 0
+                            ? await db.select({ id: files.id, name: files.name, path: files.path })
+                                .from(files).where(inArray(files.path, dbPaths))
+                            : [];
+                        const existMap = new Map(existRows.map((r: any) => [r.path, r]));
+                        for (let i = 0; i < filesSlice.length; i++) {
+                            const path = filesSlice[i];
+                            const dbPath = dbPaths[i];
+                            const hashName = dbPath.split('/').pop() || dbPath;
+                            // 缩略图与文件夹占位对象不是文件记录
+                            if (hashName.startsWith('thumb_') || hashName === '.keep') { skipped++; continue; }
+                            try {
+                                const matchedFolder = s3Folders.find(folder => dbPath.startsWith('/' + folder + '/'));
+                                let parentPath = '/';
+                                if (matchedFolder) {
+                                    parentPath = '/' + matchedFolder;
+                                } else if (dbPath.split('/').length !== 2) {
                                     skipped++; continue;
                                 }
-                            }
-                            const exist = await db.select({id: files.id, name: files.name}).from(files).where(eq(files.path, dbPath));
-                            const meta = await getR2FileMeta(dbPath);
-                            if (!meta) { failed++; failedList.push({ path, error: 'R2无元信息' }); continue; }
-                            let name = meta.filename;
-                            if (!name) {
-                                if (exist && exist.length > 0 && exist[0].name) {
-                                    // 优先保留数据库中的原始文件名，即使它看起来像哈希值
-                                    name = exist[0].name;
-                                } else {
-                                    // 只有在数据库中没有记录时才使用哈希值作为文件名
-                                    name = hashName;
+                                const exist = existMap.get(dbPath);
+                                const meta = await getR2FileMeta(dbPath);
+                                if (!meta) { failed++; failedList.push({ path, error: 'R2无元信息' }); continue; }
+                                // 优先 R2 filename，其次保留数据库原名，最后才用 hash 名
+                                const name = meta.filename || exist?.name || hashName;
+                                const mimeType = meta.mimeType || 'application/octet-stream';
+                                const size = meta.size || 0;
+                                const hash = meta.hash || '';
+                                if (exist) {
+                                    const updateData: any = {
+                                        size, mimeType, userId: 1, parentPath, hash,
+                                        modifiedAt: new Date(),
+                                    };
+                                    if (meta.filename && meta.filename !== exist.name) {
+                                        updateData.name = meta.filename;
+                                    }
+                                    await db.update(files).set(updateData).where(eq(files.id, exist.id));
+                                    skipped++;
+                                    continue;
                                 }
+                                await db.insert(files).values({
+                                    path: dbPath, name, size, mimeType,
+                                    userId: 1, parentPath, hash, isFolder: 0,
+                                });
+                                inserted++;
+                            } catch (e) {
+                                failed++;
+                                failedList.push({ path, error: String(e) });
                             }
-                            const mimeType = meta.mimeType || 'application/octet-stream';
-                            const size = meta.size || 0;
-                            const hash = meta.hash || '';
-                            if (exist && exist.length > 0) {
-                                // 构建更新数据，保护现有文件名
-                                const updateData: any = {
-                                    size,
-                                    mimeType,
-                                    userId: 1,
-                                    parentPath,
-                                    hash,
-                                    modifiedAt: new Date(),
-                                };
-
-                                // 只有当R2有filename元信息且与数据库不同时才更新name
-                                if (meta.filename && meta.filename !== exist[0].name) {
-                                    updateData.name = meta.filename;
-                                }
-
-                                await db.update(files).set(updateData).where(eq(files.id, exist[0].id));
-                                skipped++;
-                                continue;
-                            }
-                            await db.insert(files).values({
-                                path: dbPath,
-                                name,
-                                size,
-                                mimeType,
-                                userId: 1,
-                                parentPath,
-                                hash,
-                                isFolder: 0
-                            });
-                            inserted++;
-                        } catch (e) {
-                            failed++;
-                            failedList.push({ path, error: String(e) });
                         }
-                    }
-                    const nextCursor = cursor + limit < total ? cursor + limit : null;
-                    return { total, inserted, skipped, failed, failedList, nextCursor };
+                        const nextCursor = cursor + limit < total ? cursor + limit : null;
+                        return {
+                            total, inserted, skipped, failed, failedList,
+                            cursor, limit, processed: filesSlice.length,
+                            nextCursor, hasMore: nextCursor !== null,
+                        };
                     } catch (error: any) {
                         console.error('R2同步失败:', error);
                         set.status = 500;
@@ -1141,7 +1339,9 @@ export function FileService() {
                     })
                 })
 
-                // 新增批量删除接口
+                // 批量删除：先全量预检（引用/非空文件夹），有阻断整批拒绝并返回清单、一个不删；
+                // 前端二次确认带 force=true 才删被引用文件（非空文件夹 force 也不删）。
+                // 执行时逐个先删 R2 后删 D1，R2 失败该项保留记录并记 errors，其余继续。
                 .delete('/batch', async ({ body, admin, set }) => {
                     if (!admin) {
                         set.status = 403;
@@ -1155,47 +1355,70 @@ export function FileService() {
                     const env = getEnv();
                     const s3 = createS3Client();
                     const bucket = env.S3_BUCKET;
-                    const { ids } = body; // 传入待删除文件id数组
-                    if (!Array.isArray(ids) || ids.length === 0) {
+                    const force = body?.force === true;
+                    const ids = [...new Set((body?.ids || []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0))];
+                    if (ids.length === 0) {
                         set.status = 400;
                         return { error: 'No files to delete' };
                     }
                     if (ids.length > 100) {
                         set.status = 400;
-                        return { error: 'Too many files: max 100 per batch' }; // CPU/子请求防护
+                        return { error: 'Too many files: max 100 per batch' };
                     }
-                    let deleted = 0, skipped = 0, errors = [];
+                    const rows = await db.select().from(files).where(inArray(files.id, ids));
+                    const rowMap = new Map(rows.map((r: any) => [r.id, r]));
+                    const skipped = ids.length - rows.length; // 不存在的 id
+                    // ---- 预检 ----
+                    const refsMap = await getReferencesMap(db, rows.filter((r: any) => !r.isFolder).map((r: any) => r.id));
+                    const blocked: any[] = [];
+                    for (const file of rows) {
+                        if (file.isFolder) {
+                            const childCount = await getFolderChildCount(db, file.path);
+                            if (childCount > 0) {
+                                blocked.push({
+                                    id: file.id, name: file.name, reason: 'folder_not_empty', childCount,
+                                });
+                            }
+                        } else if (!force) {
+                            const refs = refsMap.get(file.id) || [];
+                            if (refs.length > 0) {
+                                blocked.push({
+                                    id: file.id, name: file.name, reason: 'referenced',
+                                    referenceCount: refs.length, references: refs,
+                                });
+                            }
+                        }
+                    }
+                    if (blocked.length > 0) {
+                        set.status = 409;
+                        return {
+                            error: 'Batch delete blocked by pre-check; nothing was deleted',
+                            deleted: 0, skipped, blocked,
+                            // 全部阻断都是引用时前端才可二次确认 force；含非空文件夹必须先处理
+                            forceable: blocked.every((b) => b.reason === 'referenced'),
+                        };
+                    }
+                    // ---- 执行（与单删同一语义）----
+                    let deleted = 0;
+                    const errors: any[] = [];
                     for (const fileId of ids) {
+                        const file = rowMap.get(fileId);
+                        if (!file) continue;
                         try {
-                            const fileInfo = await db.select().from(files).where(and(eq(files.id, fileId), sql`not (${files.name} like 'thumb_%')`));
-                            if (!fileInfo.length) { skipped++; continue; }
-                            const file = fileInfo[0];
-                            if (!isHash(file.hash)) { skipped++; continue; }
-                            const r2Key = file.path.replace(/^\//, '');
-                            try {
-                                await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: r2Key }));
-                                // 统一删除缩略图（thumb_ + thumbnailHash）
-                                if (file.thumbnailHash) {
-                                    try {
-                                        // 统一的缩略图路径：thumb_ + hash
-                                        const thumbKey = (file.parentPath && file.parentPath !== '/')
-                                          ? file.parentPath.replace(/^\//, '') + '/thumb_' + file.thumbnailHash
-                                          : 'thumb_' + file.thumbnailHash;
-
-                                        await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: thumbKey }));
-                                    } catch (e) {
-                                        // 缩略图删除失败，静默处理
-                                    }
-                                }
-                            } catch (e) { errors.push({ id: fileId, error: String(e) }); }
-                            await db.delete(feedFiles).where(eq(feedFiles.fileId, fileId));
-                            await db.delete(files).where(eq(files.id, fileId));
+                            await deleteFileAndRecord(db, s3, bucket, file);
                             deleted++;
-                        } catch (e) { errors.push({ id: fileId, error: String(e) }); }
+                        } catch (e: any) {
+                            errors.push({ id: fileId, name: file.name, error: errMsg(e) });
+                        }
                     }
-                    return { deleted, skipped, errors };
+                    const cache = PublicCache();
+                    await cache.deletePrefix('files_');
+                    return { deleted, skipped, errors, forced: force };
                 }, {
-                    body: t.Object({ ids: t.Array(t.Numeric()) })
+                    body: t.Object({
+                        ids: t.Array(t.Numeric()),
+                        force: t.Optional(t.Boolean()),
+                    })
                 })
 
                 // 新增通用代理接口，解决前端 fetch 跨域问题

@@ -9,9 +9,15 @@ import { Config } from "../utils/config";
 import { getDB, getEnv } from "../utils/di";
 import { notify } from "../utils/webhook";
 import { safeParseId, validateStringLength, validateEmail, createSafeErrorResponse } from "../utils/validation";
+import { validateCommentParent, PARENT_VALIDATION_MESSAGES } from "../utils/comment-parent";
 
 // 匿名评论时使用的系统用户ID，通常是第一个用户
 const ANONYMOUS_USER_ID = 1;
+
+// parent_id 外键兜底：校验与插入之间父评论被删时 FK 报错，转 400 而非 500
+function isForeignKeyError(e: any): boolean {
+    return typeof e?.message === 'string' && /FOREIGN KEY constraint failed/i.test(e.message);
+}
 
 export function CommentService() {
     const db: DB = getDB();
@@ -197,6 +203,30 @@ export function CommentService() {
                     }
 
                     try {
+                        // parent_id 校验（匿名/登录共用）：父评论必须存在、同文章、父链无环，
+                        // 否则拒绝插入，防跨文章挂载与不可见幽灵回复（2026-12-14 审查 P0）
+                        let parentCommentId: number | undefined;
+                        if (parentId) {
+                            const parentIdParseResult = safeParseId(parentId);
+                            if (!parentIdParseResult.success) {
+                                set.status = 400;
+                                return `Invalid parent comment ID: ${parentIdParseResult.error}`;
+                            }
+                            parentCommentId = parentIdParseResult.value!;
+                            const validation = await validateCommentParent(
+                                parentCommentId,
+                                feedId,
+                                async (id) => db.query.comments.findFirst({
+                                    where: eq(comments.id, id),
+                                    columns: { id: true, feedId: true, parentId: true },
+                                }),
+                            );
+                            if (!validation.ok) {
+                                set.status = 400;
+                                return PARENT_VALIDATION_MESSAGES[validation.reason];
+                            }
+                        }
+
                         // 处理匿名评论
                         if (isAnonymous) {
                             if (!nickname) {
@@ -214,32 +244,15 @@ export function CommentService() {
                                     feedId,
                                     userId: ANONYMOUS_USER_ID, // 使用系统用户ID
                                     nickname: nicknameWithEmail,
-                                    content
+                                    content,
+                                    ...(parentCommentId !== undefined ? { parentId: parentCommentId } : {}),
                                 };
-
-                                // 如果有parentId，安全解析并添加到插入数据中
-                                if (parentId) {
-                                    const parentIdParseResult = safeParseId(parentId);
-                                    if (!parentIdParseResult.success) {
-                                        set.status = 400;
-                                        return `Invalid parent comment ID: ${parentIdParseResult.error}`;
-                                    }
-                                    insertData.parentId = parentIdParseResult.value!;
+                                await db.insert(comments).values(insertData);
+                            } catch (e: any) {
+                                if (parentCommentId !== undefined && isForeignKeyError(e)) {
+                                    set.status = 400;
+                                    return PARENT_VALIDATION_MESSAGES.parent_not_found;
                                 }
-
-                                try {
-                                    await db.insert(comments).values(insertData);
-                                } catch (dbError: any) {
-                                    // 如果是parentId字段不存在的错误，尝试不带parentId插入
-                                    if (dbError.message && (dbError.message.includes('no such column: parent_id') || dbError.message.includes('parentId'))) {
-                                        console.warn("Database doesn't support parentId field, inserting as top-level comment");
-                                        delete insertData.parentId;
-                                        await db.insert(comments).values(insertData);
-                                    } else {
-                                        throw dbError;
-                                    }
-                                }
-                            } catch (e) {
                                 console.error("Failed to insert anonymous comment:", e);
                                 set.status = 500;
                                 return 'Database error: Failed to save anonymous comment';
@@ -274,30 +287,18 @@ export function CommentService() {
                         const insertData: any = {
                             feedId,
                             userId,
-                            content
+                            content,
+                            ...(parentCommentId !== undefined ? { parentId: parentCommentId } : {}),
                         };
-
-                        // 如果有parentId，安全解析并添加到插入数据中
-                        if (parentId) {
-                            const parentIdParseResult = safeParseId(parentId);
-                            if (!parentIdParseResult.success) {
-                                set.status = 400;
-                                return `Invalid parent comment ID: ${parentIdParseResult.error}`;
-                            }
-                            insertData.parentId = parentIdParseResult.value!;
-                        }
 
                     try {
                         await db.insert(comments).values(insertData);
                     } catch (dbError: any) {
-                        // 如果是parentId字段不存在的错误，尝试不带parentId插入
-                        if (dbError.message && (dbError.message.includes('no such column: parent_id') || dbError.message.includes('parentId'))) {
-                            // 数据库不支持parentId字段，作为顶级评论插入
-                            delete insertData.parentId;
-                            await db.insert(comments).values(insertData);
-                        } else {
-                            throw dbError;
+                        if (parentCommentId !== undefined && isForeignKeyError(dbError)) {
+                            set.status = 400;
+                            return PARENT_VALIDATION_MESSAGES.parent_not_found;
                         }
+                        throw dbError;
                     }
 
                     const webhookUrl = await ServerConfig().get(Config.webhookUrl) || env.WEBHOOK_URL;

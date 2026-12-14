@@ -25,6 +25,74 @@ async function columns(typ: Typ, db: string, table: string): Promise<Map<string,
     return new Map(rows.map((r: any) => [r.name, r]))
 }
 
+// ---- comments 重建（parent_id 自引用外键，2026-12-14 幽灵数据审查 P0）----
+// 外键 ON DELETE SET NULL：删父评论子回复提升为根，与列表构建语义一致，不级联删回复。
+// 存量数据策略（不盲删）：
+//   - parent 指向不存在的评论（孤儿）或其他文章的评论（跨文章挂载）：
+//     只把 parent_id 置空提升为根，评论本身保留，显示结果与现状一致；
+//     重建前打印受影响 id 清单留痕。
+//   - 存量环（互为父子等）：外键本身合法、切哪条边是业务决定，迁移只检测
+//     并打印 id 警告，不自动改；插入校验已阻止新回复挂到环上，存量环待对账处置。
+// 复制分两步的原因：comments_new 的自引用外键指向 comments_new 自身，
+// 若复制时直接带 parent_id，环/子先于父的行会因父行未入新表触发外键失败；
+// 若外键指向旧 comments，DROP 旧表会按 SET NULL 把新表 parent_id 全部置空。
+// 故先以 parent_id=NULL 复制全表，再 UPDATE 回填（此时父行已在新表，环也合法）。
+
+export const COMMENTS_NEW_DDL = `CREATE TABLE comments_new (id integer PRIMARY KEY NOT NULL, feed_id integer NOT NULL, user_id integer, nickname text, parent_id integer, content text NOT NULL, created_at integer DEFAULT (unixepoch()) NOT NULL, updated_at integer DEFAULT (unixepoch()) NOT NULL, FOREIGN KEY (feed_id) REFERENCES feeds(id) ON DELETE cascade, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE cascade, FOREIGN KEY (parent_id) REFERENCES comments_new(id) ON DELETE SET NULL)`
+
+export function commentsCopySql(hasNickname: boolean): string {
+    const nicknameExpr = hasNickname ? 'nickname' : 'NULL'
+    return `INSERT INTO comments_new SELECT id, feed_id, user_id, ${nicknameExpr}, NULL, content, created_at, updated_at FROM comments`
+}
+
+// 回填 parent_id：仅当父评论存在且同文章才保留，其余（孤儿/跨文章）置空
+export const COMMENTS_RESTORE_PARENT_SQL = `UPDATE comments_new SET parent_id = (SELECT CASE WHEN o.parent_id IS NOT NULL AND EXISTS (SELECT 1 FROM comments p WHERE p.id = o.parent_id AND p.feed_id = o.feed_id) THEN o.parent_id ELSE NULL END FROM comments o WHERE o.id = comments_new.id)`
+
+export const COMMENTS_ORPHAN_SQL = `SELECT id, feed_id, parent_id FROM comments WHERE parent_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM comments p WHERE p.id = comments.parent_id AND p.feed_id = comments.feed_id) ORDER BY id`
+
+export const COMMENTS_CYCLE_SQL = `WITH RECURSIVE chain(start_id, id, parent_id, depth) AS (SELECT id, id, parent_id, 0 FROM comments WHERE parent_id IS NOT NULL UNION ALL SELECT c.start_id, p.id, p.parent_id, c.depth + 1 FROM chain c JOIN comments p ON p.id = c.parent_id WHERE c.depth < 1000) SELECT DISTINCT start_id AS id FROM chain WHERE id = start_id AND depth > 0 ORDER BY id`
+
+// DROP 旧表会连带删索引（0004/0006 建的），重建后必须补回
+export const COMMENTS_INDEX_SQL = [
+    `CREATE INDEX IF NOT EXISTS idx_comments_parent_id ON comments(parent_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_comments_feed_parent ON comments(feed_id, parent_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_comments_feed ON comments(feed_id, created_at)`,
+]
+
+export function hasParentForeignKey(fkRows: any[]): boolean {
+    return fkRows.some((r: any) =>
+        r.tbl === 'comments' && r.frm === 'parent_id' && r.dst === 'id' &&
+        String(r.od).toUpperCase() === 'SET NULL')
+}
+
+async function rebuildComments(typ: Typ, db: string, cols: Map<string, any>) {
+    if (cols.has('parent_id')) {
+        const orphans = await query(typ, db, COMMENTS_ORPHAN_SQL)
+        if (orphans.length > 0) {
+            console.log(`comments 存量孤儿/跨文章 parent_id ${orphans.length} 条，将置空提升为根（不删评论）:`,
+                orphans.slice(0, 20).map((r: any) => `#${r.id}(feed ${r.feed_id} -> parent ${r.parent_id})`).join(', '),
+                orphans.length > 20 ? `... 等 ${orphans.length} 条` : '')
+        }
+        const cycles = await query(typ, db, COMMENTS_CYCLE_SQL)
+        if (cycles.length > 0) {
+            console.warn(`comments 存量环 ${cycles.length} 个节点，迁移不自动切边，待对账处置:`,
+                cycles.slice(0, 20).map((r: any) => `#${r.id}`).join(', '),
+                cycles.length > 20 ? `... 等 ${cycles.length} 个` : '')
+        }
+    }
+    await exec(typ, db, `DROP TABLE IF EXISTS comments_new`)
+    await exec(typ, db, COMMENTS_NEW_DDL)
+    await exec(typ, db, commentsCopySql(cols.has('nickname')))
+    if (cols.has('parent_id')) {
+        await exec(typ, db, COMMENTS_RESTORE_PARENT_SQL)
+    }
+    await exec(typ, db, `DROP TABLE comments`)
+    await exec(typ, db, `ALTER TABLE comments_new RENAME TO comments`)
+    for (const sql of COMMENTS_INDEX_SQL) {
+        await exec(typ, db, sql)
+    }
+}
+
 export async function ensureSchema(typ: Typ, db: string) {
     // info 表 + migration_version 行（旧版只 UPDATE 不 INSERT，版本永远存不进去）
     await exec(typ, db, `CREATE TABLE IF NOT EXISTS info (key TEXT NOT NULL UNIQUE, value TEXT NOT NULL)`)
@@ -42,23 +110,24 @@ export async function ensureSchema(typ: Typ, db: string) {
         }
     }
 
-    if (await tableExists(typ, db, 'comments')) {
-        let cols = await columns(typ, db, 'comments')
-        // 旧库 comments.user_id 为 NOT NULL 且无 nickname：条件重建一次，保留已有列数据
-        if (cols.get('user_id')?.nn === 1 || !cols.has('nickname')) {
-            console.log("Rebuilding comments (nullable user_id + nickname)")
-            const nicknameExpr = cols.has('nickname') ? 'nickname' : 'NULL'
-            const parentExpr = cols.has('parent_id') ? 'parent_id' : 'NULL'
-            await exec(typ, db, `DROP TABLE IF EXISTS comments_new`)
-            await exec(typ, db, `CREATE TABLE comments_new (id integer PRIMARY KEY NOT NULL, feed_id integer NOT NULL, user_id integer, nickname text, parent_id integer, content text NOT NULL, created_at integer DEFAULT (unixepoch()) NOT NULL, updated_at integer DEFAULT (unixepoch()) NOT NULL, FOREIGN KEY (feed_id) REFERENCES feeds(id) ON DELETE cascade, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE cascade)`)
-            await exec(typ, db, `INSERT INTO comments_new SELECT id, feed_id, user_id, ${nicknameExpr}, ${parentExpr}, content, created_at, updated_at FROM comments`)
-            await exec(typ, db, `DROP TABLE comments`)
-            await exec(typ, db, `ALTER TABLE comments_new RENAME TO comments`)
-            cols = await columns(typ, db, 'comments')
+    // 上次重建若在 DROP comments 后、RENAME 前中断，数据在 comments_new 里，先救回
+    if (!(await tableExists(typ, db, 'comments')) && await tableExists(typ, db, 'comments_new')) {
+        console.log("Recovering comments from comments_new (interrupted rebuild)")
+        await exec(typ, db, `ALTER TABLE comments_new RENAME TO comments`)
+        for (const sql of COMMENTS_INDEX_SQL) {
+            await exec(typ, db, sql)
         }
-        if (!cols.has('parent_id')) {
-            console.log("Adding parent_id column to comments")
-            await exec(typ, db, `ALTER TABLE comments ADD COLUMN parent_id integer`)
+    }
+
+    if (await tableExists(typ, db, 'comments')) {
+        const cols = await columns(typ, db, 'comments')
+        const fkRows = await query(typ, db,
+            `SELECT "table" AS tbl, "from" AS frm, "to" AS dst, on_delete AS od FROM pragma_foreign_key_list('comments')`)
+        // 条件重建（任一命中只重建一次）：旧库 user_id NOT NULL / 无 nickname /
+        // 无 parent_id 列 / parent_id 无 SET NULL 自引用外键。已达标则零动作，幂等。
+        if (cols.get('user_id')?.nn === 1 || !cols.has('nickname') || !cols.has('parent_id') || !hasParentForeignKey(fkRows)) {
+            console.log("Rebuilding comments (nullable user_id + nickname + parent_id FK ON DELETE SET NULL)")
+            await rebuildComments(typ, db, cols)
         }
     }
 }

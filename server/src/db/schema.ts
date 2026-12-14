@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, sqliteTable, text, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 const created_at = integer("created_at", { mode: 'timestamp' }).default(sql`(unixepoch())`).notNull();
 const updated_at = integer("updated_at", { mode: 'timestamp' }).default(sql`(unixepoch())`).notNull();
@@ -59,7 +59,9 @@ export const comments = sqliteTable("comments", {
     id: integer("id").primaryKey(),
     feedId: integer("feed_id").references(() => feeds.id, { onDelete: 'cascade' }).notNull(),
     userId: integer("user_id").references(() => users.id, { onDelete: 'cascade' }),
-    parentId: integer("parent_id"),
+    // 自引用外键：删父评论时子回复置空提升为根（与列表构建的孤儿提升语义一致，
+    // 不级联删回复）；存量库由迁移脚本 ensureSchema 条件重建补齐
+    parentId: integer("parent_id").references((): AnySQLiteColumn => comments.id, { onDelete: 'set null' }),
     nickname: text("nickname"),
     content: text("content").notNull(),
     createdAt: created_at,

@@ -494,16 +494,16 @@ export function FileManager({
             headers: headersWithAuth(),
           });
           const data = await res.json();
-          if (res.status === 409 && data.error) {
-            // 引用冲突：尽量附引用详情，拿不到详情也给强制删除的二次确认（不再死路报错）
+          if (res.status === 409 && data.reason === 'folder_not_empty') {
+            // 非空文件夹禁删，force 也不例外：只提示先清空，不给强制删除入口
+            showToast(t('files.folder_not_empty', { count: data.childCount ?? 0 }), 'error');
+          } else if (res.status === 409 && data.error) {
+            // 引用冲突：附引用详情后二次确认，确认才带 force=true
             let refDetail = '';
-            try {
-              const refRes = await fetch(`${endpoint}/files/${file.id}`, { headers: headersWithAuth() });
-              const refData = await refRes.json();
-              if (refRes.ok && refData.references && refData.references.length > 0) {
-                refDetail = '\n' + t('files.ref_detail') + '\n' + refData.references.map((r:any) => `${r.title || t('files.ref_no_title')}`).join('\n');
-              }
-            } catch { /* 引用详情拉取失败不阻断强制删除确认 */ }
+            const refs = data.references || [];
+            if (refs.length > 0) {
+              refDetail = '\n' + t('files.ref_detail') + '\n' + refs.map((r:any) => `${r.title || t('files.ref_no_title')}`).join('\n');
+            }
             showConfirm(
               t('files.delete_error', { error: data.error }) + refDetail + '\n' + t('files.force_delete_confirm'),
               '',
@@ -649,7 +649,12 @@ export function FileManager({
         body: JSON.stringify({ name: renameValue })
       });
       if (res.ok) {
-        showToast(t('files.rename_success'), 'info');
+        const data = await res.json().catch(() => ({}));
+        if (data.warnings && data.warnings.length > 0) {
+          showToast(t('files.op_warnings', { warnings: data.warnings.join('; ') }), 'error');
+        } else {
+          showToast(t('files.rename_success'), 'info');
+        }
         refreshFiles();
       } else {
         const data = await res.json().catch(() => ({}));
@@ -704,36 +709,59 @@ export function FileManager({
     saveAs(content, `files_${Date.now()}.zip`);
   };
 
-  // 3. 批量删除
+  // 3. 批量删除（服务端先预检：被引用/非空文件夹整批拒绝并返回清单，确认后带 force 重发）
   const handleBatchDelete = async () => {
     if (selectedFiles.length === 0) return;
+    const ids = selectedFiles.map(f => f.id);
+    const doBatchDelete = async (force: boolean) => {
+      const res = await fetch(`${endpoint}/files/batch`, {
+        method: 'DELETE',
+        headers: { ...headersWithAuth(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(force ? { ids, force: true } : { ids })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && Array.isArray(data.blocked)) {
+        const lines = data.blocked.map((b: any) => b.reason === 'folder_not_empty'
+          ? t('files.blocked_folder_not_empty', { name: b.name, count: b.childCount ?? 0 })
+          : t('files.blocked_referenced', { name: b.name, count: b.referenceCount ?? 0 })
+            + ((b.references || []).length > 0
+              ? '（' + b.references.map((r: any) => r.title || t('files.ref_no_title')).join('、') + '）'
+              : ''));
+        const detail = t('files.batch_delete_blocked') + '\n' + lines.join('\n');
+        if (data.forceable) {
+          // 全部阻断都是被引用：二次确认后才带 force 删除
+          showConfirm(detail + '\n' + t('files.force_delete_confirm'), '', async () => {
+            try { await doBatchDelete(true); }
+            catch (error: any) { showToast(t('files.delete_failed', { error: error.message }), 'error'); }
+          });
+        } else {
+          // 含非空文件夹：force 也删不了，必须先清空/取消选择
+          showToast(detail, 'error');
+        }
+        return;
+      }
+      if (!res.ok || data.error) {
+        showToast(t('files.delete_failed', { error: data.error || res.status }), 'error');
+        return;
+      }
+      let msg = '';
+      if (data.deleted > 0) msg += t('files.delete_success_batch', { count: data.deleted });
+      if (data.skipped > 0) msg += (msg ? '，' : '') + t('files.delete_skipped_batch', { count: data.skipped });
+      if (data.errors && data.errors.length > 0) {
+        msg += (msg ? '，' : '') + t('files.delete_failed_batch', { count: data.errors.length })
+          + '（' + data.errors.map((e: any) => e.name || e.id).join('、') + '）';
+      }
+      if (!msg) msg = t('files.delete_none');
+      showToast(msg, data.deleted > 0 ? 'info' : 'error');
+      setSelectedFiles([]);
+      refreshFiles();
+    };
     showConfirm(
       t('files.confirm_delete', { name: t('files.selected', { count: selectedFiles.length }) }),
       '',
       async () => {
-        try {
-          const ids = selectedFiles.map(f => f.id);
-          const res = await fetch(`${endpoint}/files/batch`, {
-            method: 'DELETE',
-            headers: { ...headersWithAuth(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids })
-          });
-          const data = await res.json();
-          if (!res.ok || data.error) {
-            showToast(t('files.delete_failed', { error: data.error || res.status }), 'error');
-            return;
-          }
-          let msg = '';
-          if (data.deleted > 0) msg += t('files.delete_success_batch', { count: data.deleted });
-          if (data.skipped > 0) msg += (msg ? '，' : '') + t('files.delete_skipped_batch', { count: data.skipped });
-          if (data.errors && data.errors.length > 0) msg += (msg ? '，' : '') + t('files.delete_failed_batch', { count: data.errors.length });
-          if (!msg) msg = t('files.delete_none');
-          showToast(msg, data.deleted > 0 ? 'info' : 'error');
-          setSelectedFiles([]);
-          refreshFiles(); // 批量删除后自动刷新
-        } catch (error: any) {
-          showToast(t('files.delete_failed', { error: error.message }), 'error');
-        }
+        try { await doBatchDelete(false); }
+        catch (error: any) { showToast(t('files.delete_failed', { error: error.message }), 'error'); }
       }
     );
   };
@@ -753,6 +781,7 @@ export function FileManager({
     }
     setMoving(true);
     let hasError = false;
+    const moveWarnings: string[] = [];
     for (const file of selectedFiles) {
       if (file.parentPath === moveTargetPath) continue;
       try {
@@ -768,6 +797,9 @@ export function FileManager({
           const data = await res.json().catch(() => ({}));
           showToast(t('files.move_failed', { error: data.error || res.status }), 'error');
           hasError = true;
+        } else {
+          const data = await res.json().catch(() => ({}));
+          if (data.warnings && data.warnings.length > 0) moveWarnings.push(...data.warnings);
         }
       } catch (e: any) {
         showToast(t('files.move_failed', { error: e.message }), 'error');
@@ -783,7 +815,9 @@ export function FileManager({
     clearFilesCaches(moveTargetPath); // 清除目标路径缓存
     refreshFiles();
 
-    if (!hasError) {
+    if (moveWarnings.length > 0) {
+      showToast(t('files.op_warnings', { warnings: moveWarnings.join('; ') }), 'error');
+    } else if (!hasError) {
       showToast(t('files.move_success', { defaultValue: '移动成功' }), 'success');
     }
   };
@@ -1449,24 +1483,38 @@ export function FileManager({
                   setSyncResult(null);
                   setSyncDetailList([]);
                   try {
-                    const res = await fetch(`${endpoint}/files/r2sync`, {
-                      method: 'POST',
-                      headers: headersWithAuth(),
-                    });
-                    const data = await res.json();
-                    if (res.ok) {
-                      setSyncResult(t('files.r2sync_success', { total: data.total, inserted: data.inserted, skipped: data.skipped, failed: data.failed }));
-                      if (data.failedList && data.failedList.length > 0) {
-                        setSyncDetailList(data.failedList);
-                        setSyncDetailOpen(true);
-                      } else {
-                        setSyncDetailOpen(true);
+                    // 全量同步：循环 cursor 分页直到服务端 nextCursor=null，逐页累加结果
+                    const PAGE_LIMIT = 20;
+                    let cursor: number | null = 0;
+                    let total = 0, inserted = 0, skipped = 0, failed = 0;
+                    const failedList: any[] = [];
+                    let pages = 0;
+                    while (cursor !== null) {
+                      if (++pages > 1000) throw new Error('r2sync: too many pages');
+                      const res = await fetch(`${endpoint}/files/r2sync?limit=${PAGE_LIMIT}&cursor=${cursor}`, {
+                        method: 'POST',
+                        headers: headersWithAuth(),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok || data.error) {
+                        throw new Error(data.error || String(res.status));
                       }
-                      refreshFiles(); // 同上：不整页刷新，保留同步结果
-                    } else {
-                      setSyncResult(t('files.r2sync_failed', { error: data.error || res.status }));
-                      setSyncDetailOpen(true);
+                      total = data.total ?? total;
+                      inserted += data.inserted || 0;
+                      skipped += data.skipped || 0;
+                      failed += data.failed || 0;
+                      if (Array.isArray(data.failedList)) failedList.push(...data.failedList);
+                      const next: number | null = data.nextCursor ?? null;
+                      if (next !== null && next <= cursor) throw new Error('r2sync: cursor not advancing');
+                      cursor = next;
+                      if (cursor !== null) {
+                        setSyncResult(t('files.r2sync_progress', { processed: cursor, total }));
+                      }
                     }
+                    setSyncResult(t('files.r2sync_success', { total, inserted, skipped, failed }));
+                    if (failedList.length > 0) setSyncDetailList(failedList);
+                    setSyncDetailOpen(true);
+                    refreshFiles(); // 不整页刷新，保留同步结果
                   } catch (e: any) {
                     setSyncResult(t('files.r2sync_failed', { error: e.message }));
                     setSyncDetailOpen(true);

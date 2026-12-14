@@ -49,6 +49,21 @@ for (const [table, cols] of Object.entries(EXPECTED)) {
     if (!cols.includes(c)) console.log(`EXTRA COLUMN ${table}.${c} (仅报告，不处理)`);
   }
 }
+// comments.parent_id 必须有自引用外键 ON DELETE SET NULL（防幽灵回复，
+// 由 ensureSchema 条件重建补齐）；缺失说明迁移未跑或重建未生效
+if (tableNames.has("comments")) {
+  const fkRows = (await query(
+    `SELECT "table" AS tbl, "from" AS frm, "to" AS dst, on_delete AS od FROM pragma_foreign_key_list('comments')`,
+  )) as any[];
+  const parentFk = fkRows.find((r) => r.frm === "parent_id");
+  if (!parentFk) {
+    console.log("MISSING FK comments.parent_id -> comments.id (跑 bun scripts/migrate.ts 补齐)");
+    problems++;
+  } else if (parentFk.tbl !== "comments" || parentFk.dst !== "id" || String(parentFk.od).toUpperCase() !== "SET NULL") {
+    console.log(`WRONG FK comments.parent_id -> ${parentFk.tbl}.${parentFk.dst} ON DELETE ${parentFk.od} (期望 comments.id SET NULL)`);
+    problems++;
+  }
+}
 // info 表必须有 UNIQUE(key)，否则 ON CONFLICT 迁移与配置保存会挂
 const infoSql = tables.find((t) => t.name === "info")?.sql ?? "";
 if (infoSql && !/UNIQUE/i.test(infoSql)) {

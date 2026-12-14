@@ -867,8 +867,9 @@ export function FeedService() {
                         await bindTagToPost(db, id_num, tags);
                     }
                     await clearFeedCache(id_num, feed.alias, alias || null);
-                    // 自动同步文件引用
-                    if (content) {
+                    // 自动同步文件引用（content 清空为空串也要同步，触发零引用清关联；
+                    // undefined 表示本次未改正文，不动关联）
+                    if (content !== undefined) {
                         await syncFeedFileReferences(db, id_num, content, uid);
                     }
 
@@ -1238,31 +1239,7 @@ async function clearFeedCache(id: number, alias: string | null, newAlias: string
     }
 }
 
-import { CACHED_REGEX } from '../utils/regex-cache';
-
-// 辅助函数：提取内容中的文件引用
-function extractFileReferences(content: string): string[] {
-  const references: string[] = [];
-  if (!content || typeof content !== 'string') return references;
-  try {
-    // 图片 ![]()
-    let match;
-    while ((match = CACHED_REGEX.FILE_IMAGE_REF.exec(content)) !== null) {
-      references.push(match[1]);
-    }
-    // 链接 []()
-    while ((match = CACHED_REGEX.FILE_LINK_REF.exec(content)) !== null) {
-      references.push(match[1]);
-    }
-    // 媒体 <audio|video src="...">
-    while ((match = CACHED_REGEX.FILE_MEDIA_REF.exec(content)) !== null) {
-      references.push(match[2]);
-    }
-  } catch (e) {
-    // 兼容历史异常内容，直接跳过
-  }
-  return references;
-}
+import { extractFileReferences, filterFileReferences } from '../utils/file-references';
 
 // 优化：同步文件引用到files/feed_files，添加限制避免CPU超时
 async function syncFeedFileReferences(db: any, feedId: number, content: string, userId: number) {
@@ -1273,14 +1250,14 @@ async function syncFeedFileReferences(db: any, feedId: number, content: string, 
   const filesTable = files;
   const feedFilesTable = feedFiles;
   try {
-    let refs = extractFileReferences(content).filter(Boolean);
-    let filteredRefs = refs.map(ref => normalizePath(ref)).filter(x => x && !x.startsWith('http://') && !x.startsWith('https://'));
-    // 跳过缩略图对象
-    filteredRefs = filteredRefs.filter(x => !x.split('/').pop()?.startsWith('thumb_'));
+    const filteredRefs = filterFileReferences(extractFileReferences(content), normalizePath);
 
-    // 处理所有文件引用（移除数量限制）
-
-    if (filteredRefs.length === 0) return;
+    // 零引用必须清旧关联：此前提前返回，删光引用的文章留下永久幽灵引用，
+    // 文件永远被 409 拦住、手动全量同步也修不好（2026-12-14 审查 P0）。
+    if (filteredRefs.length === 0) {
+      await db.delete(feedFilesTable).where(eq(feedFilesTable.feedId, feedId));
+      return;
+    }
     // 查询已存在的files（只查标准化后的路径）
     const allPaths = filteredRefs;
     let filesInDb = [];

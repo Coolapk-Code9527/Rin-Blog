@@ -145,3 +145,50 @@ describe("thumbnail hash 与 limit 校验", () => {
     expect(safeParseLimit("abc").success).toBe(false);
   });
 });
+
+import {
+  normalizeS3Folder, normalizeS3Folders, clampR2SyncLimit, clampR2SyncCursor,
+  thumbKeyFor, keepKeyFor, replacePathPrefix, planFolderKeyMoves,
+} from "../server/src/utils/file-ops";
+describe("file-ops P0 止血纯函数", () => {
+  test("S3_FOLDER 尾斜杠规范化", () => {
+    expect(normalizeS3Folder("images/")).toBe("images");
+    expect(normalizeS3Folder("/images//")).toBe("images");
+    expect(normalizeS3Folder("")).toBe("");
+    expect(normalizeS3Folder(undefined)).toBe("");
+    expect(normalizeS3Folders(["images/", "/cache", "images", null])).toEqual(["images", "cache"]);
+  });
+  test("r2sync limit/cursor 夹取", () => {
+    expect(clampR2SyncLimit(undefined)).toBe(20);
+    expect(clampR2SyncLimit(2)).toBe(2);
+    expect(clampR2SyncLimit(999)).toBe(50);
+    expect(clampR2SyncLimit(0)).toBe(20);
+    expect(clampR2SyncLimit("abc")).toBe(20);
+    expect(clampR2SyncCursor(-5)).toBe(0);
+    expect(clampR2SyncCursor(40)).toBe(40);
+  });
+  test("缩略图/.keep key 推导", () => {
+    expect(thumbKeyFor("/", "abc")).toBe("thumb_abc");
+    expect(thumbKeyFor("/images", "abc")).toBe("images/thumb_abc");
+    expect(keepKeyFor("/images")).toBe("images/.keep");
+    expect(keepKeyFor("/a/b/")).toBe("a/b/.keep");
+  });
+  test("路径前缀替换带边界", () => {
+    expect(replacePathPrefix("/images", "/images", "/pics")).toBe("/pics");
+    expect(replacePathPrefix("/images/x/hash", "/images", "/pics")).toBe("/pics/x/hash");
+    expect(replacePathPrefix("/images2/hash", "/images", "/pics")).toBe("/images2/hash");
+  });
+  test("文件夹改名迁移计划含子文件/缩略图/各级 .keep", () => {
+    const moves = planFolderKeyMoves("/images", "/pics", [
+      { id: 1, path: "/images/aaa", parentPath: "/images", isFolder: 0, thumbnailHash: "t1" },
+      { id: 2, path: "/images/sub", parentPath: "/images", isFolder: 1, thumbnailHash: null },
+      { id: 3, path: "/images/sub/bbb", parentPath: "/images/sub", isFolder: 0, thumbnailHash: null },
+    ]);
+    expect(moves).toContainEqual({ from: "images/.keep", to: "pics/.keep", kind: "keep", optional: true });
+    expect(moves).toContainEqual({ from: "images/aaa", to: "pics/aaa", kind: "file", optional: false });
+    expect(moves).toContainEqual({ from: "images/thumb_t1", to: "pics/thumb_t1", kind: "thumbnail", optional: true });
+    expect(moves).toContainEqual({ from: "images/sub/.keep", to: "pics/sub/.keep", kind: "keep", optional: true });
+    expect(moves).toContainEqual({ from: "images/sub/bbb", to: "pics/sub/bbb", kind: "file", optional: false });
+    expect(moves).toHaveLength(5);
+  });
+});
