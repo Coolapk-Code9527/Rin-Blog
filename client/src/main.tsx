@@ -51,10 +51,23 @@ const i18n = i18next;
     backend: {
       loadPath: '/locales/{{lng}}/{{ns}}.json',
     },
-    // 只有 en/zh-CN/zh-TW/ja 四个目录：浏览器报 zh 时映射到 zh-CN，
-    // 否则请求 /locales/zh/ 拿到 SPA 回退 HTML 解析失败拖慢首屏
+    // 只有 en/zh-CN/zh-TW/ja 四个目录。
+    // 注意：不能开 nonExplicitSupportedLngs——它会把 zh-CN/zh-TW 折叠成
+    // 基础码 zh（不在 supportedLngs 里），resolvedLanguage 落到 fallback en，
+    // 表现为中文切换失效（实测 i18next 25.2）。
     supportedLngs: ['en', 'zh-CN', 'zh-TW', 'ja'],
-    nonExplicitSupportedLngs: true,
+    // 只加载当前语言本身，不再连带请求 zh 等基础码目录（SPA 回退 HTML 解析失败）
+    load: 'currentOnly',
+    detection: {
+      // 浏览器/旧缓存报 zh、zh-Hans 等时映射到实际存在的目录
+      convertDetectedLanguage: (lng: string) => {
+        if (/^zh-(TW|HK|MO|Hant)/i.test(lng)) return 'zh-TW';
+        if (/^zh/i.test(lng)) return 'zh-CN';
+        if (/^ja/i.test(lng)) return 'ja';
+        if (/^en/i.test(lng)) return 'en';
+        return lng;
+      },
+    },
     fallbackLng: "en",
     react: {
       // 翻译文件加载慢/失败时不要 Suspense 挂起整站，先渲染后补文案

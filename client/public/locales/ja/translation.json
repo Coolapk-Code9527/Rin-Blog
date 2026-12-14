@@ -1209,5 +1209,10 @@
   "oauth": {
     "processing": "ログイン処理中..."
   },
-  "delete_error": "システムフォルダは削除できません"
+  "delete_error": "システムフォルダは削除できません",
+  "pagination": {
+    "previous": "前のページ",
+    "next": "次のページ",
+    "page": "{{page}} ページ"
+  }
 }

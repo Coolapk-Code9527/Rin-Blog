@@ -1213,5 +1213,10 @@
   "states": {
     "empty": "Nothing here yet",
     "error": "Failed to load"
+  },
+  "pagination": {
+    "previous": "Previous page",
+    "next": "Next page",
+    "page": "Page {{page}}"
   }
 }

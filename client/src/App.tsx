@@ -626,7 +626,9 @@ function RouteMe({ path, children, headerComponent, paddingClassName }:
             <Header>
               {headerComponent}
             </Header>
-            <main className="flex-1 relative z-10 min-h-[calc(100vh-240px)]">
+            {/* flex-1 已撑满剩余高度，不再叠加 min-h-[calc(100vh-240px)]，
+                否则短页面在页脚上方多出一大段空白 */}
+            <main className="flex-1 relative z-10">
               <Padding className={paddingClassName}>
                 <Suspense fallback={<PageFallback />}>
                   {typeof children === 'function' ? children(params) : children}

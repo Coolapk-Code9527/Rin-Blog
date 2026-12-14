@@ -30,7 +30,7 @@ export function FilesPage() {
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <MacOSLoadingSpinner />
-          <p className="text-gray-600 dark:text-gray-400 mt-4">{t('loading', { defaultValue: '加载中...' })}</p>
+          <p className="text-ink-2 mt-4">{t('loading', { defaultValue: '加载中...' })}</p>
         </div>
       </div>
     );
@@ -56,9 +56,9 @@ export function FilesPage() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between py-2 sm:py-3 gap-3 sm:gap-3">
           {/* 左侧：标题和容量信息 - 优化移动端布局 */}
           <div className="flex flex-row items-center gap-2 sm:gap-3 w-full sm:w-auto flex-wrap">
-            <h1 className="text-2xl font-bold text-gray-800 dark:text-white relative group flex-shrink-0">
+            <h1 className="text-2xl font-bold text-ink relative group flex-shrink-0">
               {pageTitle}
-              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-theme group-hover:w-full transition-all duration-300"></span>
+              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-brand group-hover:w-full transition-all duration-300"></span>
             </h1>
             <CapacityInfoInline />
           </div>
@@ -66,7 +66,7 @@ export function FilesPage() {
 
         {/* 上方渐变分割线 */}
         <div className="w-full mb-2">
-          <hr className="h-0.5 border-0 bg-gradient-to-r from-transparent via-theme/40 dark:via-theme/30 to-transparent" />
+          <hr className="h-0.5 border-0 bg-gradient-to-r from-transparent via-brand/40 to-transparent" />
         </div>
       </div>
 
