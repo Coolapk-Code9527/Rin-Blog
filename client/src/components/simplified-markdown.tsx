@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import i18n from "i18next";
 import ReactMarkdown from "react-markdown";
 import gfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
@@ -20,7 +21,7 @@ export function SimplifiedMarkdown({ content }: { content: string }) {
     processed = processed.replace(/`([^`]+)`/g, '`…`');
     
     // 替换复杂的多行代码块为简单提示
-    processed = processed.replace(/```[\s\S]*?```/g, '[代码块]');
+    processed = processed.replace(/```[\s\S]*?```/g, i18n.t('markdown.code_block_placeholder'));
     
     return processed;
   }, [content]);
@@ -86,7 +87,7 @@ export function SimplifiedMarkdown({ content }: { content: string }) {
           return <span className="block"> ... </span>;
         },
         table() {
-          return <span className="block">[表格] </span>;
+          return <span className="block">{i18n.t('markdown.table_placeholder')} </span>;
         },
         // 其他元素使用默认渲染
       }}

@@ -1,4 +1,5 @@
 import React, { useRef, useEffect } from 'react';
+import i18n from 'i18next';
 import { useMouseTracker } from '../hooks/useMouseTracker';
 import { useEyeAnimation, EyeAnimationOptions } from '../hooks/useEyeAnimation';
 import { useGlassEffect, GLASS_LAYERS } from '../hooks/useGlassEffect';
@@ -159,7 +160,7 @@ export const AnimatedEye = ({
       className={`relative inline-block ${className}`}
       style={{ width: size, height: size }}
       role="img"
-      aria-label="动画眼睛"
+      aria-label={i18n.t('a11y.animated_eye')}
     >
       {/* 眼眶 */}
       <div

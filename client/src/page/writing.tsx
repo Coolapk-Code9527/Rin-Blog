@@ -9,9 +9,8 @@ import React, {useCallback, useContext, useEffect, useRef, useState, useMemo} fr
 import {Helmet} from "react-helmet-async";
 import {useTranslation} from "react-i18next";
 
-import { ToolbarButton, Button } from '../components/button';
+import { ToolbarButton } from '../components/button';
 import { useGlobalDialog } from '../components/dialog';
-// import {Checkbox, Input} from "../components/input"; // 不再需要，使用内联编辑
 import {Markdown} from "../components/markdown";
 import { MacOSLoadingSpinner } from '../components/loading';
 import {client} from "../main";
@@ -33,7 +32,6 @@ import type { Feed } from '../types/api';  // 根据实际路径调整
 
 import { FileSelectorDialog } from '../components/file_manager/FileSelectorDialog';
 import type { FileItem } from '../types/api';
-import { MODAL_Z_INDEX } from "../utils/modal-config";
 import { generateVideoThumbnail, isVideoFile } from '../utils/videoThumbnail';
 import { generateImageThumbnail, isImageFile } from '../utils/imageThumbnail';
 import { uploadThumbnailBlob } from '../utils/fileUpload';
@@ -528,19 +526,19 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary }: {
   return (
     <div className="w-full">
       {/* 标题区域 - 减小高度和内边距 */}
-      <div className="relative border border-gray-200 dark:border-gray-600 rounded-lg p-2">
+      <div className="relative border border-line-subtle rounded-lg p-2">
         <input
           type="text"
           value={title}
           onChange={handleTitleChange}
           placeholder={t('writing.title_placeholder')}
-          className="w-full text-lg font-bold bg-transparent border-none outline-none placeholder-gray-400 dark:placeholder-gray-500 text-gray-900 dark:text-gray-100 focus:ring-0 py-1"
+          className="w-full min-h-touch text-lg font-bold bg-transparent border-none outline-none placeholder:text-ink-disabled text-ink focus:ring-0 py-1"
         />
       </div>
       {/* 摘要编辑入口：summary 一直参与发布/草稿，但此前无任何输入框，
           只能被服务器值填充、无法修改（P1 摘要无入口） */}
-      <div className="relative border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1 mt-1.5">
-        <label className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400" htmlFor="writing-summary">
+      <div className="relative border border-line-subtle rounded-lg px-2 py-1 mt-1.5">
+        <label className="flex items-center gap-1.5 text-xs text-ink-3" htmlFor="writing-summary">
           <i className="ri-file-text-line" aria-hidden="true"></i>
           {t('summary', { defaultValue: '摘要' })}
           <span className="ml-auto tabular-nums">{summary.length}</span>
@@ -551,7 +549,7 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary }: {
           onChange={handleSummaryChange}
           rows={2}
           placeholder={t('writing.summary_placeholder', { defaultValue: '文章摘要（留空则自动截取正文）' })}
-          className="w-full text-sm bg-transparent border-none outline-none resize-y placeholder-gray-400 dark:placeholder-gray-500 text-gray-900 dark:text-gray-100 focus:ring-0 py-0.5"
+          className="w-full text-sm bg-transparent border-none outline-none resize-y placeholder:text-ink-disabled text-ink focus:ring-0 py-0.5"
         />
       </div>
     </div>
@@ -572,18 +570,14 @@ function TagManager({ tags, setTags }: {
   // 解析标签字符串为数组
   const tagArray = useMemo(() => parseTags(tags), [tags]);
 
-  // 标签颜色配置（与其他页面保持一致的鲜艳颜色）
+  // 标签颜色走语义 token（原 10 色彩虹硬编码与设计系统脱节）：
+  // brand/success/warning/info/error 填充配白字均为 AA，按标签 hash 分配
   const tagColors = useMemo(() => [
-    'bg-red-700 text-white border-red-700',
-    'bg-emerald-700 text-white border-emerald-700',
-    'bg-yellow-700 text-white border-yellow-700',
-    'bg-blue-700 text-white border-blue-700',
-    'bg-purple-700 text-white border-purple-700',
-    'bg-pink-700 text-white border-pink-700',
-    'bg-indigo-700 text-white border-indigo-700',
-    'bg-teal-700 text-white border-teal-700',
-    'bg-orange-700 text-white border-orange-700',
-    'bg-cyan-700 text-white border-cyan-700',
+    'bg-brand text-white border-brand',
+    'bg-success text-white border-success',
+    'bg-warning text-white border-warning',
+    'bg-info text-white border-info',
+    'bg-error text-white border-error',
   ], []);
 
   // 根据标签内容生成颜色索引
@@ -624,7 +618,7 @@ function TagManager({ tags, setTags }: {
           {tag}
           <button
             onClick={() => removeTag(tag)}
-            className="ml-1 hover:bg-white/20 rounded-full p-0.5 transition-colors"
+            className="relative ml-1 hover:bg-white/20 rounded-full p-0.5 transition-colors after:absolute after:-inset-3 after:content-['']"
           >
             <i className="ri-close-line text-xs"></i>
           </button>
@@ -633,7 +627,7 @@ function TagManager({ tags, setTags }: {
 
       {/* 添加标签按钮或输入框 */}
       {showTagInput ? (
-        <div className="flex items-center gap-2 h-8 w-full min-w-0 sm:w-auto">
+        <div className="flex items-center gap-2 min-h-touch w-full min-w-0 sm:w-auto">
           <input
             type="text"
             value={tagInput}
@@ -645,12 +639,12 @@ function TagManager({ tags, setTags }: {
               }
             }}
             placeholder={t('writing.tag_name_placeholder')}
-            className="px-3 py-2 text-xs border border-orange-300 dark:border-orange-600 rounded-lg bg-white/80 dark:bg-gray-700/80 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-orange-500 focus:border-transparent flex-1 min-w-0 sm:w-28 sm:flex-none backdrop-blur-sm shadow-sm h-8"
+            className="px-3 py-2 text-xs border border-line rounded-lg bg-surface/80 text-ink placeholder:text-ink-disabled focus:ring-2 focus:ring-brand/30 focus:border-brand flex-1 min-w-0 sm:w-28 sm:flex-none backdrop-blur-sm shadow-sm min-h-touch"
             autoFocus
           />
           <button
             onClick={addTag}
-            className="text-orange-500 hover:text-orange-600 text-sm p-1.5 hover:bg-orange-100 dark:hover:bg-orange-900/30 rounded-full transition-colors"
+            className="min-w-touch min-h-touch flex items-center justify-center text-brand-text hover:text-brand-text-hover text-sm hover:bg-brand/10 rounded-full transition-colors"
           >
             <i className="ri-check-line"></i>
           </button>
@@ -659,7 +653,7 @@ function TagManager({ tags, setTags }: {
               setShowTagInput(false);
               setTagInput('');
             }}
-            className="text-gray-400 hover:text-gray-600 text-sm p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
+            className="min-w-touch min-h-touch flex items-center justify-center text-ink-3 hover:text-ink text-sm hover:bg-brand/10 rounded-full transition-colors"
           >
             <i className="ri-close-line"></i>
           </button>
@@ -667,7 +661,7 @@ function TagManager({ tags, setTags }: {
       ) : (
         <button
           onClick={() => setShowTagInput(true)}
-          className="inline-flex items-center px-3 py-2 rounded-lg text-xs border border-dashed border-orange-300/60 dark:border-orange-600/60 text-orange-500 hover:border-orange-400 dark:hover:border-orange-500 hover:bg-orange-50/80 dark:hover:bg-orange-900/20 transition-all shadow-sm h-8 font-medium hover:shadow-md"
+          className="inline-flex items-center px-3 py-2 rounded-lg text-xs border border-dashed border-line text-brand-text hover:border-brand hover:bg-brand/5 transition-all shadow-sm min-h-touch font-medium hover:shadow-md"
         >
           <i className="ri-add-line mr-1.5 text-xs"></i>
           {t('writing.add_tag')}
@@ -676,215 +670,6 @@ function TagManager({ tags, setTags }: {
     </div>
   );
 }
-
-// 内容模板组件
-const ContentTemplates = React.memo(({ editor, onClose }: { editor?: MonacoEditor, onClose?: () => void }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [customTemplates, setCustomTemplates] = useState<Template[]>([]);
-  const [templateName, setTemplateName] = useState('');
-  const [showSaveForm, setShowSaveForm] = useState(false);
-  const { t } = useTranslation();
-  const templatesPanelRef = useRef<HTMLDivElement>(null);
-  
-  // 预定义模板
-  const defaultTemplates = [
-    {
-      name: t('templates.table'),
-      content: `| ${t('templates.header')} 1 | ${t('templates.header')} 2 | ${t('templates.header')} 3 |\n| --- | --- | --- |\n| ${t('templates.content')} 1 | ${t('templates.content')} 2 | ${t('templates.content')} 3 |\n| ${t('templates.content')} 4 | ${t('templates.content')} 5 | ${t('templates.content')} 6 |\n`
-    },
-    {
-      name: t('templates.code_block'),
-      content: '```javascript\n// 代码示例\nfunction hello() {\n  console.log("Hello World!");\n}\n```\n'
-    },
-    {
-      name: t('templates.quote'),
-      content: '> 这是一段引用文本\n> \n> 可以有多行\n'
-    },
-    {
-      name: t('templates.todo_list'),
-      content: '- [ ] 待办事项 1\n- [ ] 待办事项 2\n- [x] 已完成事项\n'
-    },
-    {
-      name: t('templates.image_gallery'),
-      content: '<div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;">\n\n![图片1](图片URL1)\n\n![图片2](图片URL2)\n\n![图片3](图片URL3)\n\n</div>\n'
-    },
-    {
-      name: t('templates.callout'),
-      content: ':::info\n这是一个信息提示框\n:::\n'
-    },
-    {
-      name: t('templates.mermaid'),
-      content: '```mermaid\ngraph TD;\n  A-->B;\n  A-->C;\n  B-->D;\n  C-->D;\n```\n'
-    }
-  ];
-  
-  // 从LocalStorage加载自定义模板
-  useEffect(() => {
-    const savedTemplates = localStorage.getItem('markdown_templates');
-    if (savedTemplates) {
-      try {
-        setCustomTemplates(JSON.parse(savedTemplates));
-      } catch (e) {
-        console.error('Failed to parse saved templates', e);
-      }
-    }
-  }, []);
-  
-  // 保存自定义模板到LocalStorage
-  const saveCustomTemplate = useCallback(() => {
-    if (!editor || !templateName.trim()) return;
-    
-    const selection = editor.getSelection();
-    if (!selection) return;
-    
-    const selectedText = editor.getModel()?.getValueInRange(selection) || '';
-    if (!selectedText) return;
-    
-    const newTemplate = { name: templateName.trim(), content: selectedText };
-    const updatedTemplates = [...customTemplates, newTemplate];
-    
-    setCustomTemplates(updatedTemplates);
-    localStorage.setItem('markdown_templates', JSON.stringify(updatedTemplates));
-    
-    setTemplateName('');
-    setShowSaveForm(false);
-  }, [editor, templateName, customTemplates]);
-  
-  // 删除自定义模板
-  const deleteCustomTemplate = useCallback((index: number) => {
-    const updatedTemplates = customTemplates.filter((_: Template, i: number) => i !== index);
-    setCustomTemplates(updatedTemplates);
-    localStorage.setItem('markdown_templates', JSON.stringify(updatedTemplates));
-  }, [customTemplates]);
-  
-  // 插入模板内容
-  const insertTemplate = useCallback((content: string) => {
-    if (!editor) return;
-
-    const selection = editor.getSelection();
-    if (!selection) return;
-
-    editor.executeEdits('', [{
-      range: selection,
-      text: content
-    }]);
-
-    setIsOpen(false);
-
-    // 如果有外部关闭回调，也调用它
-    if (onClose) {
-      onClose();
-    }
-  }, [editor, onClose]);
-  
-  // 点击外部关闭面板
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (templatesPanelRef.current && !templatesPanelRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
-  
-  return (
-    <div className="relative inline-block" ref={templatesPanelRef}>
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="h-8 px-3 bg-purple-50/70 dark:bg-purple-900/25 backdrop-blur-md text-purple-600 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-800/40 border border-purple-200 dark:border-purple-800 shadow-enhanced hover:shadow-enhanced-lg rounded-xl font-medium transition-all duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-theme/30 focus:ring-offset-2 dark:focus:ring-offset-gray-900 flex items-center justify-center"
-        title={t('templates.insert')}
-      >
-        <i className="ri-file-list-line text-base mr-1" />
-        <span className="text-sm hidden sm:inline">{t('templates.templates')}</span>
-      </button>
-      
-      {isOpen && (
-        <div
-          className="absolute mt-2 w-64 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md rounded-md shadow-enhanced-lg border border-line-subtle/60"
-          style={{ zIndex: MODAL_Z_INDEX.DROPDOWN }}
-        >
-          <div className="p-2 border-b border-line-subtle flex justify-between items-center">
-            <h3 className="font-medium text-sm">{t('templates.templates')}</h3>
-            <button 
-              onClick={() => setShowSaveForm(!showSaveForm)}
-              className="text-xs text-blue-500 hover:text-blue-700"
-            >
-              {showSaveForm ? t('templates.cancel') : t('templates.save_selection')}
-            </button>
-          </div>
-          
-          {showSaveForm && (
-            <div className="p-2 border-b border-line-subtle">
-              <input
-                type="text"
-                placeholder={t('templates.template_name')}
-                className="w-full p-1 text-sm border border-line rounded mb-2 bg-white dark:bg-gray-700"
-                value={templateName}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTemplateName(e.target.value)}
-              />
-              <div className="flex justify-end">
-                <button
-                  onClick={saveCustomTemplate}
-                  className="text-xs bg-blue-700 text-white px-2 py-1 rounded hover:bg-blue-800"
-                  disabled={!templateName.trim()}
-                >
-                  {t('templates.save')}
-                </button>
-              </div>
-            </div>
-          )}
-          
-          <div className="max-h-64 overflow-y-auto custom-scrollbar">
-            <div className="p-1">
-              <p className="text-xs text-gray-500 mb-1 px-2">{t('templates.default')}</p>
-              {defaultTemplates.map((template, index) => (
-                <button
-                  key={`default-${index}`}
-                  onClick={() => insertTemplate(template.content)}
-                  className="w-full text-left p-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
-                >
-                  {template.name}
-                </button>
-              ))}
-            </div>
-            
-            {customTemplates.length > 0 && (
-              <div className="p-1 border-t border-line-subtle">
-                <p className="text-xs text-gray-500 mb-1 px-2">{t('templates.custom')}</p>
-                {customTemplates.map((template: Template, index: number) => (
-                  <div 
-                    key={`custom-${index}`}
-                    className="group flex items-center"
-                  >
-                    <button
-                      onClick={() => insertTemplate(template.content)}
-                      className="flex-grow text-left p-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
-                    >
-                      {template.name}
-                    </button>
-                    <button
-                      onClick={() => deleteCustomTemplate(index)}
-                      className="text-red-500 hover:text-red-700 p-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                      title={t('templates.delete')}
-                    >
-                      <i className="ri-delete-bin-line text-xs" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-});
-// 确保有一个明确的displayName
-ContentTemplates.displayName = 'ContentTemplates';
 
 // 改进的Markdown工具栏组件 - 支持多行处理和更多工具
 function MarkdownToolbar({
@@ -1332,7 +1117,7 @@ function MarkdownToolbar({
     <div ref={toolbarRef} className="relative flex items-center space-x-0.5 flex-wrap gap-y-1">
       {primaryActions.map((action) => (
         <span key={action.icon + action.title} className="contents">
-          <ToolbarButton icon={action.icon} onClick={action.onClick} title={action.title} variant="ghost" />
+          <ToolbarButton icon={action.icon} onClick={action.onClick} title={action.title} variant="ghost" className="[@media(pointer:coarse)]:min-w-touch [@media(pointer:coarse)]:min-h-touch" />
         </span>
       ))}
       <button
@@ -1341,7 +1126,7 @@ function MarkdownToolbar({
         aria-haspopup="menu"
         aria-expanded={overflowOpen}
         title={t('writing.toolbar_more', { defaultValue: '更多工具' })}
-        className="h-8 px-2 inline-flex items-center gap-1 rounded-lg text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+        className="h-8 [@media(pointer:coarse)]:min-h-touch px-2 inline-flex items-center gap-1 rounded-lg text-sm text-ink-2 hover:bg-brand/10 hover:text-brand-text transition-colors"
       >
         <i className="ri-more-2-line" aria-hidden="true"></i>
         <span className="hidden sm:inline">{t('writing.toolbar_more', { defaultValue: '更多' })}</span>
@@ -1351,11 +1136,11 @@ function MarkdownToolbar({
         <div
           role="menu"
           aria-label={t('writing.toolbar_more', { defaultValue: '更多工具' })}
-          className="absolute left-0 top-full z-30 mt-1 w-[min(92vw,430px)] max-h-[min(60dvh,480px)] overflow-y-auto custom-scrollbar rounded-xl border border-gray-200 dark:border-gray-700 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md shadow-enhanced-lg p-2"
+          className="absolute left-0 top-full z-30 mt-1 w-[min(92vw,430px)] max-h-[min(60dvh,480px)] overflow-y-auto custom-scrollbar rounded-xl border border-line-subtle bg-surface/95 backdrop-blur-md shadow-enhanced-lg p-2"
         >
           {overflowGroups.map(({ group, items }) => (
             <div key={group} className="mb-1.5 last:mb-0">
-              <div className="px-1.5 py-1 text-xs font-medium text-gray-500 dark:text-gray-400">{groupLabels[group]}</div>
+              <div className="px-1.5 py-1 text-xs font-medium text-ink-3">{groupLabels[group]}</div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
                 {items.map((action) => (
                   <button
@@ -1364,7 +1149,7 @@ function MarkdownToolbar({
                     role="menuitem"
                     title={action.title}
                     onClick={() => { action.onClick(); setOverflowOpen(false); }}
-                    className="min-h-[40px] flex items-center gap-1.5 px-2 rounded-lg text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                    className="min-h-touch flex items-center gap-1.5 px-2 rounded-lg text-left text-sm text-ink-2 hover:bg-brand/10 hover:text-brand-text transition-colors"
                   >
                     <i className={`${action.icon} shrink-0`} aria-hidden="true"></i>
                     <span className="truncate">{action.title}</span>
@@ -1853,7 +1638,6 @@ function configureEditorKeybindings(editor: MonacoEditor, autoSave: () => boolea
       
       const edits = [];
       for (let i = startLine; i <= endLine; i++) {
-        const lineContent = editor.getModel()?.getLineContent(i) || '';
         edits.push({
           range: new monaco.Range(i, 1, i, 1),
           text: '  '
@@ -2556,7 +2340,7 @@ export function WritingPage({ id }: { id?: number }) {
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <MacOSLoadingSpinner />
-          <p className="text-gray-600 dark:text-gray-400 mt-4">{t('loading', { defaultValue: '加载中...' })}</p>
+          <p className="text-ink-2 mt-4">{t('loading', { defaultValue: '加载中...' })}</p>
         </div>
       </div>
     );
@@ -2616,10 +2400,10 @@ export function WritingPage({ id }: { id?: number }) {
                     {/* 左侧：预览模式切换 - 统一按钮样式 */}
                     <div className="flex items-center space-x-0.5 mobile-preview-buttons">
                       <button
-                        className={`px-1.5 py-1 rounded-md text-xs font-medium transition-all duration-200 mobile-preview-button min-h-[32px] touch-manipulation ${
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all duration-200 mobile-preview-button min-h-touch min-w-touch touch-manipulation ${
                           preview === 'edit'
-                            ? 'bg-theme/10 dark:bg-theme/20 text-brand-text dark:text-theme-light'
-                            : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                            ? 'bg-brand/10 text-brand-text'
+                            : 'text-ink-2 hover:bg-brand/10 hover:text-brand-text'
                         }`}
                         onClick={() => setPreview('edit')}
                         title={t('writing.preview_modes.edit.title')}
@@ -2628,10 +2412,10 @@ export function WritingPage({ id }: { id?: number }) {
                         <span className="ml-1 hidden sm:inline text-xs">{t('writing.preview_modes.edit.label')}</span>
                       </button>
                       <button
-                        className={`px-1.5 py-1 rounded-md text-xs font-medium transition-all duration-200 mobile-preview-button min-h-[32px] touch-manipulation ${
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all duration-200 mobile-preview-button min-h-touch min-w-touch touch-manipulation ${
                           preview === 'preview'
-                            ? 'bg-success/10 dark:bg-success/20 text-success dark:text-success-light'
-                            : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                            ? 'bg-success/10 text-success-text'
+                            : 'text-ink-2 hover:bg-brand/10 hover:text-brand-text'
                         }`}
                         onClick={() => setPreview('preview')}
                         title={t('writing.preview_modes.preview.title')}
@@ -2640,10 +2424,10 @@ export function WritingPage({ id }: { id?: number }) {
                         <span className="ml-1 hidden sm:inline text-xs">{t('writing.preview_modes.preview.label')}</span>
                       </button>
                       <button
-                        className={`px-1.5 py-1 rounded-md text-xs font-medium transition-all duration-200 mobile-preview-button min-h-[32px] touch-manipulation ${
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all duration-200 mobile-preview-button min-h-touch min-w-touch touch-manipulation ${
                           preview === 'comparison'
-                            ? 'bg-info/10 dark:bg-info/20 text-info dark:text-info-light'
-                            : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                            ? 'bg-info/10 text-info-text'
+                            : 'text-ink-2 hover:bg-brand/10 hover:text-brand-text'
                         }`}
                         onClick={() => setPreview('comparison')}
                         title={t('writing.preview_modes.comparison.title')}
@@ -2654,24 +2438,24 @@ export function WritingPage({ id }: { id?: number }) {
                     </div>
 
                     {/* 右侧：紧凑状态信息 */}
-                    <div className="flex items-center space-x-2 text-xs text-gray-600 dark:text-gray-400 mobile-stats-info">
+                    <div className="flex items-center space-x-2 text-xs text-ink-2 mobile-stats-info">
                       {/* 紧凑统计信息 */}
                       <div className="flex items-center space-x-1.5 mobile-stats-compact">
                         <span className="flex items-center">
                           <i className="ri-character-recognition-line text-xs mr-0.5"></i>
                           <span className="font-medium text-xs">{wordCount}</span>
                         </span>
-                        <span className="text-gray-300 dark:text-gray-600">•</span>
+                        <span className="text-line">•</span>
                         <span className="flex items-center">
                           <i className="ri-time-line text-xs mr-0.5"></i>
                           <span className="font-medium text-xs">{writingStats.readingTime}min</span>
                         </span>
-                        <span className="text-gray-300 dark:text-gray-600">•</span>
+                        <span className="text-line">•</span>
                         {/* 保存状态图标 */}
                         <div className={`flex items-center ${
                           saveStatus === t('save')
-                            ? 'text-success dark:text-success-light'
-                            : 'text-warning dark:text-warning-light'
+                            ? 'text-success-text'
+                            : 'text-warning-text'
                         }`}>
                           <i className={`text-xs ${saveStatus === t('save') ? 'ri-checkbox-circle-line' : 'ri-edit-line'}`}></i>
                         </div>
@@ -2684,9 +2468,9 @@ export function WritingPage({ id }: { id?: number }) {
                           e.stopPropagation();
                           setFocusMode(!focusMode);
                         }}
-                        className={`px-1.5 py-1 rounded-md transition-all duration-200 mobile-focus-button min-h-[32px] touch-manipulation relative z-10 ${focusMode
-                          ? 'bg-info/10 dark:bg-info/20 text-info dark:text-info-light'
-                          : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                        className={`px-2.5 py-1 rounded-md transition-all duration-200 mobile-focus-button min-h-touch min-w-touch touch-manipulation relative z-10 ${focusMode
+                          ? 'bg-info/10 text-info-text'
+                          : 'text-ink-2 hover:bg-brand/10 hover:text-brand-text'
                         }`}
                         title={focusMode ? '退出专注模式' : '进入专注模式'}
                         type="button"
@@ -2711,18 +2495,18 @@ export function WritingPage({ id }: { id?: number }) {
                     {editorLoaded && editorRef.current ? (
                       <MarkdownToolbar editor={editorRef.current} />
                     ) : editorLoadFailed ? (
-                      <div className="min-h-8 py-1 flex flex-wrap items-center justify-center gap-2 text-amber-600 dark:text-amber-400 text-sm" role="alert">
+                      <div className="min-h-touch py-1 flex flex-wrap items-center justify-center gap-2 text-warning-text text-sm" role="alert">
                         <span>{t('writing.editor_fallback', { defaultValue: '编辑器加载失败，已切换到纯文本编辑（内容不受影响）' })}</span>
                         <button
                           type="button"
-                          className="px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-900/30 transition-colors"
+                          className="min-h-touch px-3 rounded-md border border-warning/50 hover:bg-warning/10 transition-colors"
                           onClick={() => { setEditorLoadFailed(false); setEditorAttempt((a) => a + 1); }}
                         >
                           {t('retry', { defaultValue: '重试' })}
                         </button>
                       </div>
                     ) : (
-                      <div className="h-8 flex items-center justify-center text-gray-400 text-sm">
+                      <div className="min-h-touch flex items-center justify-center text-ink-3 text-sm">
                         {t('writing.editor_loading')}
                       </div>
                     )}
@@ -2761,10 +2545,10 @@ export function WritingPage({ id }: { id?: number }) {
                   >
                     {/* 拖放提示 - 不影响布局 */}
                     {dragDropHandlers.isDragging && (
-                      <div className="absolute inset-0 z-50 flex items-center justify-center bg-blue-50/90 dark:bg-blue-900/20 backdrop-blur-sm border-2 border-dashed border-blue-400 rounded-lg pointer-events-none">
+                      <div className="absolute inset-0 z-50 flex items-center justify-center bg-brand/10 backdrop-blur-sm border-2 border-dashed border-brand/60 rounded-lg pointer-events-none">
                         <div className="text-center">
-                          <i className="ri-upload-cloud-2-line text-4xl text-blue-500 mb-2"></i>
-                          <p className="text-blue-600 dark:text-blue-400 font-medium">{t('upload.drop_files_here')}</p>
+                          <i className="ri-upload-cloud-2-line text-4xl text-brand-text mb-2"></i>
+                          <p className="text-brand-text font-medium">{t('upload.drop_files_here')}</p>
                         </div>
                       </div>
                     )}
@@ -2778,7 +2562,7 @@ export function WritingPage({ id }: { id?: number }) {
                           onPaste={handleFallbackPaste}
                           placeholder={t('content.writing_placeholder', { defaultValue: '开始写作…' })}
                           aria-label={t('writing.title', { defaultValue: '写作' })}
-                          className="w-full h-full resize-none bg-transparent p-4 font-mono text-sm leading-relaxed text-gray-900 dark:text-gray-100 outline-none"
+                          className="w-full h-full resize-none bg-transparent p-4 font-mono text-sm leading-relaxed text-ink outline-none"
                         />
                       ) : (
                       <Editor
@@ -2934,80 +2718,70 @@ export function WritingPage({ id }: { id?: number }) {
                 {/* 高级工具区域 - 移除背景颜色 */}
                 <div className="p-2.5 sm:p-3 flex-shrink-0 border-b border-line-subtle/60">
                   <div className="flex items-center mb-2 sm:mb-3">
-                    <div className="w-5 h-5 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center mr-1.5 shadow-sm">
-                      <i className="ri-tools-fill text-xs text-blue-600 dark:text-blue-400"></i>
+                    <div className="w-5 h-5 bg-brand/10 rounded-lg flex items-center justify-center mr-1.5 shadow-sm">
+                      <i className="ri-tools-fill text-xs text-brand-text"></i>
                     </div>
-                    <h3 className="font-medium text-gray-900 dark:text-gray-100 text-xs sm:text-sm">{t('writing.advanced_tools.title')}</h3>
+                    <h3 className="font-medium text-ink text-xs sm:text-sm">{t('writing.advanced_tools.title')}</h3>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-2 gap-1.5 sm:gap-2 mobile-tool-grid">
                     <button
                       onClick={() => setDraftDialogOpen(true)}
-                      className="flex flex-col items-center p-1.5 sm:p-2 bg-blue-50/80 dark:bg-blue-900/30 backdrop-blur-sm rounded-lg hover:bg-blue-100/80 dark:hover:bg-blue-900/40 transition-all duration-200 border border-blue-200/40 dark:border-blue-800/40 mobile-tool-button min-h-[44px] touch-manipulation"
+                      className="flex flex-col items-center justify-center p-1.5 sm:p-2 bg-surface-secondary/70 backdrop-blur-sm rounded-lg hover:bg-brand/10 transition-all duration-200 border border-line-subtle/60 hover:border-brand/40 mobile-tool-button min-h-touch touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                     >
-                      <i className="ri-draft-fill text-sm sm:text-base text-blue-600 dark:text-blue-400 mb-0.5"></i>
-                      <span className="text-xs sm:text-xs text-gray-600 dark:text-gray-400 font-medium">{t('writing.advanced_tools.draft')}</span>
+                      <i className="ri-draft-fill text-sm sm:text-base text-brand-text mb-0.5"></i>
+                      <span className="text-xs text-ink-2 font-medium">{t('writing.advanced_tools.draft')}</span>
                     </button>
 
                     <button
                       onClick={() => setHistoryDialogOpen(true)}
-                      className="flex flex-col items-center p-1.5 sm:p-2 bg-green-50/80 dark:bg-green-900/30 backdrop-blur-sm rounded-lg hover:bg-green-100/80 dark:hover:bg-green-900/40 transition-all duration-200 border border-green-200/40 dark:border-green-800/40 mobile-tool-button min-h-[44px] touch-manipulation"
+                      className="flex flex-col items-center justify-center p-1.5 sm:p-2 bg-surface-secondary/70 backdrop-blur-sm rounded-lg hover:bg-brand/10 transition-all duration-200 border border-line-subtle/60 hover:border-brand/40 mobile-tool-button min-h-touch touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                     >
-                      <i className="ri-history-fill text-sm sm:text-base text-green-600 dark:text-green-400 mb-0.5"></i>
-                      <span className="text-xs sm:text-xs text-gray-600 dark:text-gray-400 font-medium">{t('writing.advanced_tools.history')}</span>
+                      <i className="ri-history-fill text-sm sm:text-base text-brand-text mb-0.5"></i>
+                      <span className="text-xs text-ink-2 font-medium">{t('writing.advanced_tools.history')}</span>
                     </button>
 
                     <button
                       onClick={manualSaveHistory}
-                      className="flex flex-col items-center p-1.5 sm:p-2 bg-purple-50/80 dark:bg-purple-900/30 backdrop-blur-sm rounded-lg hover:bg-purple-100/80 dark:hover:bg-purple-900/40 transition-all duration-200 border border-purple-200/40 dark:border-purple-800/40 mobile-tool-button min-h-[44px] touch-manipulation"
+                      className="flex flex-col items-center justify-center p-1.5 sm:p-2 bg-surface-secondary/70 backdrop-blur-sm rounded-lg hover:bg-brand/10 transition-all duration-200 border border-line-subtle/60 hover:border-brand/40 mobile-tool-button min-h-touch touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                     >
-                      <i className="ri-save-fill text-sm sm:text-base text-purple-600 dark:text-purple-400 mb-0.5"></i>
-                      <span className="text-xs sm:text-xs text-gray-600 dark:text-gray-400 font-medium">{t('writing.advanced_tools.snapshot')}</span>
+                      <i className="ri-save-fill text-sm sm:text-base text-brand-text mb-0.5"></i>
+                      <span className="text-xs text-ink-2 font-medium">{t('writing.advanced_tools.snapshot')}</span>
                     </button>
 
                     <button
                       onClick={() => setFileSelectorOpen(true)}
-                      className="flex flex-col items-center p-1.5 sm:p-2 bg-orange-50/80 dark:bg-orange-900/30 backdrop-blur-sm rounded-lg hover:bg-orange-100/80 dark:hover:bg-orange-900/40 transition-all duration-200 border border-orange-200/40 dark:border-orange-800/40 mobile-tool-button min-h-[44px] touch-manipulation"
+                      className="flex flex-col items-center justify-center p-1.5 sm:p-2 bg-surface-secondary/70 backdrop-blur-sm rounded-lg hover:bg-brand/10 transition-all duration-200 border border-line-subtle/60 hover:border-brand/40 mobile-tool-button min-h-touch touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                     >
-                      <i className="ri-file-add-fill text-sm sm:text-base text-orange-600 dark:text-orange-400 mb-0.5"></i>
-                      <span className="text-xs sm:text-xs text-gray-600 dark:text-gray-400 font-medium">{t('writing.advanced_tools.files')}</span>
+                      <i className="ri-file-add-fill text-sm sm:text-base text-brand-text mb-0.5"></i>
+                      <span className="text-xs text-ink-2 font-medium">{t('writing.advanced_tools.files')}</span>
                     </button>
 
                     <button
                       onClick={() => setShowTemplateDialog(true)}
-                      className="flex flex-col items-center p-1.5 sm:p-2 bg-pink-50/80 dark:bg-pink-900/30 backdrop-blur-sm rounded-lg hover:bg-pink-100/80 dark:hover:bg-pink-900/40 transition-all duration-200 border border-pink-200/40 dark:border-pink-800/40 mobile-tool-button min-h-[44px] touch-manipulation"
+                      className="flex flex-col items-center justify-center p-1.5 sm:p-2 bg-surface-secondary/70 backdrop-blur-sm rounded-lg hover:bg-brand/10 transition-all duration-200 border border-line-subtle/60 hover:border-brand/40 mobile-tool-button min-h-touch touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                     >
-                      <i className="ri-layout-fill text-sm sm:text-base text-pink-600 dark:text-pink-400 mb-0.5"></i>
-                      <span className="text-xs sm:text-xs text-gray-600 dark:text-gray-400 font-medium">{t('writing.advanced_tools.templates')}</span>
+                      <i className="ri-layout-fill text-sm sm:text-base text-brand-text mb-0.5"></i>
+                      <span className="text-xs text-ink-2 font-medium">{t('writing.advanced_tools.templates')}</span>
                     </button>
 
-                    <button
-                      onClick={() => {
-                        // 预留功能：可以添加AI写作助手、导出功能等
-                        console.log('更多功能待开发');
-                      }}
-                      className="flex flex-col items-center p-1.5 sm:p-2 bg-gray-50/80 dark:bg-gray-700/30 backdrop-blur-sm rounded-lg hover:bg-gray-100/80 dark:hover:bg-gray-700/40 transition-all duration-200 border border-gray-200/40 dark:border-gray-700/40 mobile-tool-button min-h-[44px] touch-manipulation"
-                    >
-                      <i className="ri-more-fill text-sm sm:text-base text-gray-600 dark:text-gray-400 mb-0.5"></i>
-                      <span className="text-xs sm:text-xs text-gray-600 dark:text-gray-400 font-medium">{t('writing.advanced_tools.more')}</span>
-                    </button>
                   </div>
                 </div>
 
                 {/* 发布设置区域 - 移除背景颜色 */}
                 <div className="p-2.5 sm:p-3 flex-1 flex flex-col mobile-publish-settings overflow-y-auto">
                   <div className="flex items-center mb-2 sm:mb-3">
-                    <div className="w-5 h-5 bg-green-100 dark:bg-green-900/30 rounded-lg flex items-center justify-center mr-1.5 shadow-sm">
-                      <i className="ri-settings-3-fill text-xs text-green-600 dark:text-green-400"></i>
+                    <div className="w-5 h-5 bg-brand/10 rounded-lg flex items-center justify-center mr-1.5 shadow-sm">
+                      <i className="ri-settings-3-fill text-xs text-brand-text"></i>
                     </div>
-                    <h3 className="font-medium text-gray-900 dark:text-gray-100 text-xs sm:text-sm">{t('writing.publish_settings.title')}</h3>
+                    <h3 className="font-medium text-ink text-xs sm:text-sm">{t('writing.publish_settings.title')}</h3>
                   </div>
 
                   {/* 均匀分布的设置区域 */}
                   <div className="flex-1 flex flex-col space-y-2.5">
                     {/* 别名设置卡片 */}
-                    <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-2.5 shadow-sm flex-1 min-h-0 flex flex-col justify-center">
-                      <label className="text-xs font-medium text-gray-700 dark:text-gray-300 flex items-center mb-1.5">
-                        <i className="ri-link mr-1.5 text-blue-600 dark:text-blue-400"></i>
+                    <div className="bg-surface-secondary/70 rounded-lg p-2.5 shadow-sm flex-1 min-h-0 flex flex-col justify-center">
+                      <label className="text-xs font-medium text-ink-2 flex items-center mb-1.5">
+                        <i className="ri-link mr-1.5 text-brand-text"></i>
                         <span className="hidden sm:inline">{t('writing.publish_settings.alias')}</span>
                         <span className="sm:hidden">{t('writing.publish_settings.alias_short')}</span>
                       </label>
@@ -3016,16 +2790,16 @@ export function WritingPage({ id }: { id?: number }) {
                         value={alias}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => { markTouched('alias'); setAlias(e.target.value); }}
                         placeholder="about"
-                        className="w-full px-2.5 py-1.5 sm:py-2 text-sm sm:text-base border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent mobile-publish-input min-h-[44px] touch-manipulation"
+                        className="w-full px-2.5 py-1.5 sm:py-2 text-sm sm:text-base border border-line rounded-lg bg-surface text-ink placeholder:text-ink-disabled focus:ring-2 focus:ring-brand/30 focus:border-brand mobile-publish-input min-h-touch touch-manipulation"
                       />
                     </div>
 
                     {/* 可见性设置卡片 */}
-                    <div className="bg-purple-50 dark:bg-purple-900/20 rounded-lg p-2.5 shadow-sm flex-1 min-h-0 flex flex-col justify-center">
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-gray-600 dark:text-gray-400 flex items-center">
-                            <i className="ri-eye-close-line mr-1.5 text-purple-600 dark:text-purple-400 text-sm"></i>
+                    <div className="bg-surface-secondary/70 rounded-lg p-2.5 shadow-sm flex-1 min-h-0 flex flex-col justify-center">
+                      <div className="space-y-1">
+                        <label className="flex items-center justify-between min-h-touch cursor-pointer">
+                          <span className="text-xs text-ink-2 flex items-center">
+                            <i className="ri-eye-close-line mr-1.5 text-brand-text text-sm"></i>
                             <span className="hidden sm:inline">{t('writing.publish_settings.private')}</span>
                             <span className="sm:hidden">{t('writing.publish_settings.private_short')}</span>
                           </span>
@@ -3033,13 +2807,13 @@ export function WritingPage({ id }: { id?: number }) {
                             type="checkbox"
                             checked={draft}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => { markTouched('draft'); setDraft(e.target.checked); }}
-                            className="w-3.5 h-3.5 text-purple-600 bg-gray-100 border-gray-300 rounded focus:ring-purple-500 dark:focus:ring-purple-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                            className="w-5 h-5 shrink-0 rounded border-line accent-brand focus:ring-2 focus:ring-brand/50"
                           />
-                        </div>
+                        </label>
 
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-gray-600 dark:text-gray-400 flex items-center">
-                            <i className="ri-list-settings-line mr-1.5 text-purple-600 dark:text-purple-400 text-sm"></i>
+                        <label className="flex items-center justify-between min-h-touch cursor-pointer">
+                          <span className="text-xs text-ink-2 flex items-center">
+                            <i className="ri-list-settings-line mr-1.5 text-brand-text text-sm"></i>
                             <span className="hidden sm:inline">{t('writing.publish_settings.listed')}</span>
                             <span className="sm:hidden">{t('writing.publish_settings.listed_short')}</span>
                           </span>
@@ -3047,17 +2821,17 @@ export function WritingPage({ id }: { id?: number }) {
                             type="checkbox"
                             checked={listed}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => { markTouched('listed'); setListed(e.target.checked); }}
-                            className="w-3.5 h-3.5 text-purple-600 bg-gray-100 border-gray-300 rounded focus:ring-purple-500 dark:focus:ring-purple-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                            className="w-5 h-5 shrink-0 rounded border-line accent-brand focus:ring-2 focus:ring-brand/50"
                           />
-                        </div>
+                        </label>
                       </div>
                     </div>
 
                     {/* 发布时间卡片 */}
-                    <div className="bg-orange-50 dark:bg-orange-900/20 rounded-lg p-2.5 shadow-sm flex-1 min-h-0 flex flex-col justify-center">
+                    <div className="bg-surface-secondary/70 rounded-lg p-2.5 shadow-sm flex-1 min-h-0 flex flex-col justify-center">
                       <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-xs font-medium text-gray-700 dark:text-gray-300 flex items-center">
-                          <i className="ri-calendar-fill mr-1.5 text-orange-600 dark:text-orange-400 text-sm"></i>
+                        <span className="text-xs font-medium text-ink-2 flex items-center">
+                          <i className="ri-calendar-fill mr-1.5 text-brand-text text-sm"></i>
                           <span className="hidden sm:inline">{t('publish_time')}</span>
                           <span className="sm:hidden">{t('time.label')}</span>
                         </span>
@@ -3066,17 +2840,17 @@ export function WritingPage({ id }: { id?: number }) {
                         type="datetime-local"
                         value={createdAt ? new Date(createdAt.getTime() - createdAt.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => { markTouched('createdAt'); setCreatedAt(e.target.value ? new Date(e.target.value) : undefined); }}
-                        className="w-full px-2.5 py-1.5 text-xs border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-left"
+                        className="w-full min-h-touch px-2.5 py-1.5 text-xs border border-line rounded-lg bg-surface text-ink text-left focus:ring-2 focus:ring-brand/30 focus:border-brand"
                       />
                     </div>
 
-                    {/* 操作按钮卡片 - 苹果macOS蓝色风格 */}
-                    <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-2.5 shadow-sm flex-1 min-h-0">
+                    {/* 操作按钮卡片 - brand 主操作 */}
+                    <div className="bg-brand/5 rounded-lg p-2.5 shadow-sm flex-1 min-h-0">
                       <div className="h-full flex flex-col justify-center">
                         <button
                           onClick={publishButton}
                           disabled={publishing}
-                          className="w-full bg-blue-700 hover:bg-blue-800 active:bg-blue-700 disabled:bg-gray-400 text-white py-2.5 sm:py-3 rounded-lg font-medium transition-all duration-200 flex items-center justify-center space-x-2 text-sm sm:text-base mobile-publish-button min-h-[48px] touch-manipulation shadow-sm hover:shadow-md"
+                          className="w-full bg-brand hover:bg-brand-hover active:bg-brand-active disabled:bg-ink-disabled text-white py-2.5 sm:py-3 rounded-lg font-medium transition-all duration-200 flex items-center justify-center space-x-2 text-sm sm:text-base mobile-publish-button min-h-[48px] touch-manipulation shadow-sm hover:shadow-md"
                         >
                           {publishing ? (
                             <>
@@ -3103,20 +2877,20 @@ export function WritingPage({ id }: { id?: number }) {
               底栏常驻保存状态/私密切换/发布，桌面端隐藏（面板内已有）。 */}
           <div className="sticky bottom-2 z-40 mt-4 lg:hidden">
             <div className={`${sidebarGlassClass} rounded-2xl shadow-enhanced-lg border border-line-subtle/60 px-3 py-2 flex items-center gap-3`} style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
-              <span className="text-xs text-gray-500 dark:text-gray-400 shrink-0" aria-live="polite">{saveStatus}</span>
-              <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 shrink-0 min-h-[44px]">
+              <span className="text-xs text-ink-3 shrink-0" aria-live="polite">{saveStatus}</span>
+              <label className="flex items-center gap-1.5 text-xs text-ink-2 shrink-0 min-h-touch cursor-pointer">
                 <input
                   type="checkbox"
                   checked={draft}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => { markTouched('draft'); setDraft(e.target.checked); }}
-                  className="w-4 h-4 rounded"
+                  className="w-5 h-5 rounded border-line accent-brand"
                 />
                 {t('writing.publish_settings.private_short', { defaultValue: '私密' })}
               </label>
               <button
                 onClick={publishButton}
                 disabled={publishing}
-                className="flex-1 bg-blue-700 hover:bg-blue-800 active:bg-blue-700 disabled:bg-gray-400 text-white py-2.5 rounded-lg font-medium transition-all duration-200 flex items-center justify-center space-x-2 text-sm min-h-[48px] touch-manipulation shadow-sm"
+                className="flex-1 bg-brand hover:bg-brand-hover active:bg-brand-active disabled:bg-ink-disabled text-white py-2.5 rounded-lg font-medium transition-all duration-200 flex items-center justify-center space-x-2 text-sm min-h-[48px] touch-manipulation shadow-sm"
               >
                 {publishing ? (
                   <>
@@ -3169,21 +2943,21 @@ export function WritingPage({ id }: { id?: number }) {
 
       {/* 模板对话框 - 重新设计 */}
       {showTemplateDialog && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-4 max-w-5xl w-full mx-4 max-h-[80vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-modal">
+          <div className="bg-surface rounded-2xl shadow-enhanced-xl p-4 max-w-5xl w-full mx-4 max-h-[80vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">{t('templates.select_title')}</h3>
+              <h3 className="text-lg font-semibold text-ink">{t('templates.select_title')}</h3>
               <div className="flex items-center space-x-3">
                 <button
                   onClick={() => setShowSaveTemplateForm(!showSaveTemplateForm)}
-                  className="px-3 py-1.5 text-sm bg-blue-700 text-white rounded-lg hover:bg-blue-800 transition-colors"
+                  className="min-h-touch px-3 py-1.5 text-sm bg-brand text-white rounded-lg hover:bg-brand-hover active:bg-brand-active transition-colors"
                 >
                   <i className="ri-add-line mr-1"></i>
                   保存模板
                 </button>
                 <button
                   onClick={() => setShowTemplateDialog(false)}
-                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                  className="min-w-touch min-h-touch flex items-center justify-center rounded-lg text-ink-3 hover:text-ink hover:bg-brand/10 transition-colors" aria-label={t('close', { defaultValue: '关闭' })}
                 >
                   <i className="ri-close-line text-xl"></i>
                 </button>
@@ -3192,20 +2966,20 @@ export function WritingPage({ id }: { id?: number }) {
 
             {/* 保存自定义模板表单 */}
             {showSaveTemplateForm && (
-              <div className="mb-6 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-700">
-                <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-3">{t('writing.save_template_title')}</h4>
+              <div className="mb-6 p-4 bg-brand/5 rounded-lg border border-brand/20">
+                <h4 className="text-sm font-medium text-ink mb-3">{t('writing.save_template_title')}</h4>
                 <div className="flex items-center space-x-3">
                   <input
                     type="text"
                     value={newTemplateName}
                     onChange={(e) => setNewTemplateName(e.target.value)}
                     placeholder={t('writing.template_name_placeholder')}
-                    className="flex-1 px-3 py-2 text-sm border border-line rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="flex-1 min-w-0 min-h-touch px-3 py-2 text-sm border border-line rounded-lg bg-surface text-ink placeholder:text-ink-disabled focus:ring-2 focus:ring-brand/30 focus:border-brand"
                   />
                   <button
                     onClick={saveCustomTemplate}
                     disabled={!newTemplateName.trim()}
-                    className="px-4 py-2 text-sm bg-blue-700 text-white rounded-lg hover:bg-blue-800 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+                    className="min-h-touch px-4 py-2 text-sm bg-brand text-white rounded-lg hover:bg-brand-hover active:bg-brand-active disabled:bg-ink-disabled disabled:cursor-not-allowed transition-colors"
                   >
                     保存
                   </button>
@@ -3214,12 +2988,12 @@ export function WritingPage({ id }: { id?: number }) {
                       setShowSaveTemplateForm(false);
                       setNewTemplateName('');
                     }}
-                    className="px-4 py-2 text-sm bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors"
+                    className="min-h-touch px-4 py-2 text-sm bg-surface-secondary text-ink-2 border border-line-subtle rounded-lg hover:bg-brand/10 hover:text-brand-text transition-colors"
                   >
                     取消
                   </button>
                 </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                <p className="text-xs text-ink-3 mt-2">
                   请先在编辑器中选择要保存为模板的文本，然后输入模板名称并保存
                 </p>
               </div>
@@ -3228,15 +3002,15 @@ export function WritingPage({ id }: { id?: number }) {
             {/* 自定义模板区域 */}
             {customTemplates.length > 0 && (
               <div className="mb-6">
-                <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-3 flex items-center">
-                  <i className="ri-star-line mr-2 text-yellow-500"></i>
+                <h4 className="text-sm font-medium text-ink mb-3 flex items-center">
+                  <i className="ri-star-line mr-2 text-warning-text"></i>
                   我的模板
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {customTemplates.map((template, index) => (
                     <div
                       key={index}
-                      className="group relative p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-yellow-300 dark:hover:border-yellow-500 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 cursor-pointer transition-all"
+                      className="group relative p-4 border border-line-subtle rounded-lg hover:border-brand/50 hover:bg-brand/5 cursor-pointer transition-all"
                       onClick={() => {
                         insertEditorText(template.content);
                         setShowTemplateDialog(false);
@@ -3244,21 +3018,21 @@ export function WritingPage({ id }: { id?: number }) {
                     >
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center">
-                          <i className="ri-file-text-line text-xl text-yellow-600 dark:text-yellow-400 mr-2"></i>
-                          <h5 className="font-medium text-gray-900 dark:text-gray-100 text-sm">{template.name}</h5>
+                          <i className="ri-file-text-line text-xl text-brand-text mr-2"></i>
+                          <h5 className="font-medium text-ink text-sm">{template.name}</h5>
                         </div>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             deleteCustomTemplate(index);
                           }}
-                          className="opacity-0 group-hover:opacity-100 text-red-500 hover:text-red-700 p-1 transition-opacity"
+                          className="min-w-touch min-h-touch -my-2 -mr-2 flex items-center justify-center rounded-lg opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100 text-danger-text hover:bg-danger/10 transition-opacity"
                           title={t('templates.delete_title')}
                         >
                           <i className="ri-delete-bin-line text-sm"></i>
                         </button>
                       </div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">
+                      <p className="text-sm text-ink-3 line-clamp-2">
                         {template.content.substring(0, 60)}...
                       </p>
                     </div>
@@ -3269,8 +3043,8 @@ export function WritingPage({ id }: { id?: number }) {
 
             {/* 预设模板区域 */}
             <div>
-              <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-3 flex items-center">
-                <i className="ri-layout-grid-line mr-2 text-blue-500"></i>
+              <h4 className="text-sm font-medium text-ink mb-3 flex items-center">
+                <i className="ri-layout-grid-line mr-2 text-brand-text"></i>
                 {t('templates.preset')}
               </h4>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -3296,13 +3070,13 @@ ${t('templates.article.summary_content')}
                   insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
-                className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-blue-300 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 cursor-pointer transition-all"
+                className="p-4 border border-line-subtle rounded-lg hover:border-brand/50 hover:bg-brand/5 cursor-pointer transition-all"
               >
                 <div className="flex items-center mb-3">
-                  <i className="ri-article-line text-2xl text-blue-600 dark:text-blue-400 mr-3"></i>
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100">{t('templates.article.title')}</h4>
+                  <i className="ri-article-line text-2xl text-brand-text mr-3"></i>
+                  <h4 className="font-medium text-ink">{t('templates.article.title')}</h4>
                 </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">{t('templates.article.description')}</p>
+                <p className="text-sm text-ink-3">{t('templates.article.description')}</p>
               </div>
 
               {/* 技术文档模板 */}
@@ -3339,13 +3113,13 @@ ${t('templates.technical.answer')}
                   insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
-                className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-green-300 dark:hover:border-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 cursor-pointer transition-all"
+                className="p-4 border border-line-subtle rounded-lg hover:border-brand/50 hover:bg-brand/5 cursor-pointer transition-all"
               >
                 <div className="flex items-center mb-3">
-                  <i className="ri-code-line text-2xl text-green-600 dark:text-green-400 mr-3"></i>
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100">{t('templates.technical.title')}</h4>
+                  <i className="ri-code-line text-2xl text-brand-text mr-3"></i>
+                  <h4 className="font-medium text-ink">{t('templates.technical.title')}</h4>
                 </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">{t('templates.technical.description')}</p>
+                <p className="text-sm text-ink-3">{t('templates.technical.description')}</p>
               </div>
 
               {/* 日记模板 */}
@@ -3372,13 +3146,13 @@ ${t('templates.diary.plans_content')}
                   insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
-                className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-purple-300 dark:hover:border-purple-500 hover:bg-purple-50 dark:hover:bg-purple-900/20 cursor-pointer transition-all"
+                className="p-4 border border-line-subtle rounded-lg hover:border-brand/50 hover:bg-brand/5 cursor-pointer transition-all"
               >
                 <div className="flex items-center mb-3">
-                  <i className="ri-calendar-line text-2xl text-purple-600 dark:text-purple-400 mr-3"></i>
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100">{t('templates.diary.title')}</h4>
+                  <i className="ri-calendar-line text-2xl text-brand-text mr-3"></i>
+                  <h4 className="font-medium text-ink">{t('templates.diary.title')}</h4>
                 </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">{t('templates.diary.description')}</p>
+                <p className="text-sm text-ink-3">{t('templates.diary.description')}</p>
               </div>
 
               {/* 会议记录模板 */}
@@ -3416,13 +3190,13 @@ ${t('templates.meeting.next_meeting_content')}
                   insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
-                className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-orange-300 dark:hover:border-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20 cursor-pointer transition-all"
+                className="p-4 border border-line-subtle rounded-lg hover:border-brand/50 hover:bg-brand/5 cursor-pointer transition-all"
               >
                 <div className="flex items-center mb-3">
-                  <i className="ri-team-line text-2xl text-orange-600 dark:text-orange-400 mr-3"></i>
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100">{t('templates.meeting.title')}</h4>
+                  <i className="ri-team-line text-2xl text-brand-text mr-3"></i>
+                  <h4 className="font-medium text-ink">{t('templates.meeting.title')}</h4>
                 </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">{t('templates.meeting.description')}</p>
+                <p className="text-sm text-ink-3">{t('templates.meeting.description')}</p>
               </div>
 
               {/* 表格模板 */}
@@ -3436,13 +3210,13 @@ ${t('templates.meeting.next_meeting_content')}
                   insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
-                className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-indigo-300 dark:hover:border-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 cursor-pointer transition-all"
+                className="p-4 border border-line-subtle rounded-lg hover:border-brand/50 hover:bg-brand/5 cursor-pointer transition-all"
               >
                 <div className="flex items-center mb-3">
-                  <i className="ri-table-line text-2xl text-indigo-600 dark:text-indigo-400 mr-3"></i>
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100">{t('templates.table_template')}</h4>
+                  <i className="ri-table-line text-2xl text-brand-text mr-3"></i>
+                  <h4 className="font-medium text-ink">{t('templates.table_template')}</h4>
                 </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">标准表格结构，3列示例</p>
+                <p className="text-sm text-ink-3">标准表格结构，3列示例</p>
               </div>
 
               {/* 代码块模板 */}
@@ -3461,13 +3235,13 @@ hello();
                   insertEditorText(template);
                   setShowTemplateDialog(false);
                 }}
-                className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg hover:border-red-300 dark:hover:border-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 cursor-pointer transition-all"
+                className="p-4 border border-line-subtle rounded-lg hover:border-brand/50 hover:bg-brand/5 cursor-pointer transition-all"
               >
                 <div className="flex items-center mb-3">
-                  <i className="ri-code-s-slash-line text-2xl text-red-600 dark:text-red-400 mr-3"></i>
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100">{t('templates.code_template')}</h4>
+                  <i className="ri-code-s-slash-line text-2xl text-brand-text mr-3"></i>
+                  <h4 className="font-medium text-ink">{t('templates.code_template')}</h4>
                 </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">代码示例模板，支持语法高亮</p>
+                <p className="text-sm text-ink-3">代码示例模板，支持语法高亮</p>
               </div>
             </div>
             </div>

@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import i18n from "i18next";
 import { Link } from "wouter";
 import { UnifiedContainer } from "./UnifiedContainer";
 import { EmptyState } from "./states";
@@ -43,7 +44,7 @@ export function UnifiedTimelineItem({ item, onToggleItem, t }: UnifiedTimelineIt
             <span className="text-sm text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-3 py-1 rounded-full font-medium">
               {data.count}{t('timeline.article_count')}
             </span>
-            <i className={`ri-arrow-down-s-line text-gray-400 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : ''}`}></i>
+            <i className={`ri-arrow-down-s-line text-gray-500 dark:text-gray-400 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : ''}`} aria-hidden="true"></i>
           </button>
         );
 
@@ -59,13 +60,13 @@ export function UnifiedTimelineItem({ item, onToggleItem, t }: UnifiedTimelineIt
             <span className="text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full font-medium">
               {data.count}{t('timeline.article_count')}
             </span>
-            <i className={`ri-arrow-down-s-line text-gray-400 transition-transform duration-200 text-sm ${isCollapsed ? '-rotate-90' : ''}`}></i>
+            <i className={`ri-arrow-down-s-line text-gray-500 dark:text-gray-400 transition-transform duration-200 text-sm ${isCollapsed ? '-rotate-90' : ''}`} aria-hidden="true"></i>
           </button>
         );
 
       default: // article
         const date = new Date(data.createdAt);
-        const formattedDate = `${date.getDate()}日`;
+        const formattedDate = date.toLocaleDateString(i18n.language, { day: 'numeric' });
 
         return (
           <div className="w-full">
@@ -197,7 +198,7 @@ export function UnifiedTimeline({ feeds, t }: { feeds: any[], t: any }) {
 
         sortedMonths.forEach(([monthKey, monthFeeds]) => {
           const monthId = `month-${monthKey}`;
-          const monthName = `${new Date(monthFeeds[0].createdAt).getMonth() + 1}月`;
+          const monthName = new Date(monthFeeds[0].createdAt).toLocaleDateString(i18n.language, { month: 'long' });
 
           // 添加月份项目
           items.push({

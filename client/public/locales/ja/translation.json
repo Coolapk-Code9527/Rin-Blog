@@ -109,7 +109,8 @@
     },
     "confirm": "削除してもよろしいですか？",
     "success": "削除に成功しました",
-    "title": "削除"
+    "title": "削除",
+    "error": "削除に失敗しました"
   },
   "description": "説明",
   "draft": "下書き",
@@ -137,7 +138,22 @@
     "article_list_loading": "記事リスト読み込み中",
     "draft_only_visible": "(自分のみ表示)",
     "unlisted_link_access": "(リンクでのみアクセス可能)",
-    "network": "ネットワークエラーです。再試行してください"
+    "network": "ネットワークエラーです。再試行してください",
+    "label": "エラー",
+    "load_feeds_failed": "記事一覧の読み込みに失敗しました",
+    "page_load_failed": "ページの読み込みに失敗しました",
+    "page_load_failed_hint": "ネットワークの不安定さやバージョン更新が原因かもしれません。再試行してください。",
+    "search_failed": "検索に失敗しました",
+    "app_crashed": "ページでエラーが発生しました",
+    "app_crashed_hint": "再読み込みで通常は回復します。繰り返す場合はしばらくしてからお試しください。",
+    "animation_failed": "アニメーションの読み込みに失敗しました",
+    "animation_fallback": "アニメーションで問題が発生し、静的モードに切り替わりました。ページの機能には影響ありません。",
+    "retry_loading": "再読み込み",
+    "view_details": "エラーの詳細を表示",
+    "info": "エラーメッセージ:",
+    "stack": "エラースタック:",
+    "component_stack": "コンポーネントスタック:",
+    "chart_render_failed": "グラフの描画に失敗しました。再読み込みしてください"
   },
   "feed_card": {
     "published$time": "{{time}}に公開",
@@ -251,13 +267,13 @@
     "open_new_window": "新しいウィンドウで開く",
     "partial_display": "...（一部のみ表示）",
     "cannot_delete_system_dir": "システムディレクトリは削除できません",
-    "create_folder_confirm": "[TODO: 确定要新建文件夹\"{{name}}\"吗？]",
-    "delete_failed": "[TODO: 删除失败: {{error}}]",
-    "delete_file_confirm": "[TODO: 确定要删除文件\"{{name}}\"吗？]",
-    "delete_folder_confirm": "[TODO: 确定要删除文件夹\"{{name}}\"及其所有内容吗？]",
+    "create_folder_confirm": "フォルダ「{{name}}」を新規作成しますか？",
+    "delete_failed": "削除に失敗しました: {{error}}",
+    "delete_file_confirm": "ファイル「{{name}}」を削除しますか？",
+    "delete_folder_confirm": "フォルダ「{{name}}」とその中身をすべて削除しますか？",
     "delete_success": "削除しました",
     "load_failed": "読み込みに失敗しました",
-    "loading_original": "[TODO: 加载原图...]",
+    "loading_original": "元の画像を読み込み中...",
     "next": "次へ",
     "no_original_name": "元の名前なし",
     "previous": "前へ",
@@ -265,17 +281,17 @@
     "ref_load_error": "参照詳細の読み込みに失敗しました",
     "ref_none": "このファイルはどの記事からも参照されていません",
     "references": "参照詳細",
-    "rename_failed": "[TODO: 重命名失败: {{error}}]",
+    "rename_failed": "名前の変更に失敗しました: {{error}}",
     "rename_prompt": "新しいファイル名を入力してください",
     "rename_success": "名前を変更しました",
     "sync": "データ同期",
-    "sync_confirm": "[TODO: 确定要全量同步 R2 存储桶所有文件到数据库吗？]",
-    "sync_failed": "[TODO: 同步失败：{{error}}]",
+    "sync_confirm": "R2 バケットのすべてのファイルをデータベースに同期しますか？",
+    "sync_failed": "同期に失敗しました：{{error}}",
     "sync_result": "同期結果",
-    "sync_success": "[TODO: 同步完成：共{{total}}项，成功{{success}}，失败{{failed}}。]",
-    "syncing": "[TODO: 正在同步...]",
+    "sync_success": "同期完了：合計 {{total}} 件、成功 {{success}} 件、失敗 {{failed}} 件。",
+    "syncing": "同期中...",
     "thumbnail": "サムネイル",
-    "upload_failed": "[TODO: 上传失败: {{error}}]",
+    "upload_failed": "アップロードに失敗しました: {{error}}",
     "upload_success": "アップロードしました",
     "download_file": "このサイトのファイルをダウンロード",
     "email_link": "メールリンク",
@@ -292,7 +308,17 @@
     "type_text": "テキスト",
     "type_document": "ドキュメント/その他",
     "r2sync_result": "R2 同期結果",
-    "filtered_count": "絞り込み結果：{{count}} 件"
+    "filtered_count": "絞り込み結果：{{count}} 件",
+    "enter_select_mode": "選択モード（一括操作）",
+    "exit_select_mode": "選択モードを終了",
+    "preview_too_large": "ファイルが大きいため（{{size}}）、オンラインプレビューが重くなる場合があります。ダウンロードしてご覧ください",
+    "preview_truncated_entries": "アーカイブ内の項目が多いため、{{total}} 件中最初の {{shown}} 件を表示しています",
+    "preview_truncated_rows": "表が大きいため、{{total}} 行中最初の {{shown}} 行を表示しています。全体はダウンロードしてご覧ください",
+    "preview_truncated_text": "ファイルが大きいため、{{total}} 文字中最初の {{shown}} 文字を表示しています。全体はダウンロードしてご覧ください",
+    "selected_off_page": "（他のページの {{count}} 件を含む）",
+    "upload_partial_failed": "アップロード完了：成功 {{success}} 件、失敗 {{failed}} 件（{{names}}）",
+    "drop_hint": "複数ファイルの同時アップロードに対応し、サムネイルを自動生成します",
+    "syncing_files": "ファイルを同期中..."
   },
   "footer": {
     "rss": "RSS 購読リンク",
@@ -323,7 +349,10 @@
     },
     "title": "友人",
     "total$count_one": "{{count}} 人の友人",
-    "total$count_other": "{{count}} 人の友人"
+    "total$count_other": "{{count}} 人の友人",
+    "apply_login_required": "申請にはログインが必要です。入力して送信するとログイン画面が開きます",
+    "empty": "友達リンクはまだありません",
+    "invalid_url": "リンクとアバターは http/https で始まる完全な URL である必要があります"
   },
   "github_login": "Github ログイン",
   "hashtags": "ラベル",
@@ -344,7 +373,9 @@
     "title": "目次",
     "empty": {
       "description": "記事の内容が読み込まれると目次が表示されます"
-    }
+    },
+    "close": "目次を閉じる",
+    "show": "目次を表示"
   },
   "languages": "言語",
   "languageNames": {
@@ -533,7 +564,17 @@
     "wordpress": {
       "desc": "WordPressからエクスポートされたXMLファイルをアップロードする",
       "title": "WordPressからインポート"
-    }
+    },
+    "current_empty": "（未設定）",
+    "current_off": "オフ",
+    "current_on": "オン",
+    "current_value": "現在の値",
+    "import_confirm_count": "合計 {{count}} 件を記事として作成します（重複タイトルはスキップされる場合があります）",
+    "import_confirm_file": "ファイル",
+    "import_confirm_title": "WordPress の記事をインポートしますか？",
+    "import_not_wxr": "このファイルは WordPress エクスポート（WXR）ではないようです。インポートを中止しました。別のファイルを選んでください",
+    "importing": "インポート中…",
+    "load_failed": "設定の読み込みに失敗しました。既存の設定を上書きしないよう編集を無効化しています"
   },
   "sitename": "サイト名",
   "site": {
@@ -566,7 +607,7 @@
     "uploading": "アップロード中...",
     "all_file_types_supported": "すべてのファイル形式をサポート",
     "drop_files_here": "ファイルをここにドラッグ&ドロップ",
-    "max_size": "[TODO: 最大 {{size}}MB]"
+    "max_size": "最大 {{size}}MB"
   },
   "uploading": "アップロード中...",
   "url": "サイトURL",
@@ -615,23 +656,39 @@
       "listed_short": "一覧表示",
       "publish_button": "記事を公開"
     },
-    "article_info": "[TODO: 文章信息]",
-    "article_info_desc": "[TODO: 设置文章的基本信息]",
-    "characters": "[TODO: 字符数]",
-    "collapse_metadata": "[TODO: 折叠元数据]",
-    "enter_focus_mode": "[TODO: 进入专注模式]",
-    "exit_focus_mode": "[TODO: 退出专注模式]",
-    "expand_metadata": "[TODO: 展开元数据]",
-    "lines": "[TODO: 行数]",
-    "quick_actions": "[TODO: 快速操作]",
-    "save_draft": "[TODO: 保存草稿]",
+    "article_info": "記事情報",
+    "article_info_desc": "記事の基本情報を設定",
+    "characters": "文字数",
+    "collapse_metadata": "メタデータを折りたたむ",
+    "enter_focus_mode": "集中モードに入る",
+    "exit_focus_mode": "集中モードを終了",
+    "expand_metadata": "メタデータを展開",
+    "lines": "行数",
+    "quick_actions": "クイック操作",
+    "save_draft": "下書きを保存",
     "scroll_sync": "スクロール同期",
-    "statistics": "[TODO: 统计信息]",
+    "statistics": "統計情報",
     "unauthorized": {
-      "description": "[TODO: 写作功能仅限管理员使用。请使用管理员账户登录后再试。]",
+      "description": "執筆は管理者のみ利用できます。管理者アカウントでログインして再試行してください。",
       "title": "執筆権限が制限されています"
     },
-    "words": "[TODO: 单词数]"
+    "words": "単語数",
+    "editor_fallback": "エディタの読み込みに失敗し、プレーンテキスト編集に切り替わりました（内容は保持されています）",
+    "summary_placeholder": "記事の要約（空欄の場合は本文から自動抽出）",
+    "toolbar_group": {
+      "callout": "コールアウト",
+      "code": "コード",
+      "edit": "編集",
+      "format": "書式",
+      "heading": "見出し",
+      "insert": "挿入",
+      "list": "リスト",
+      "mark": "マーク",
+      "quick": "クイック挿入",
+      "structure": "構造",
+      "style": "スタイル"
+    },
+    "toolbar_more": "その他のツール"
   },
   "year$year": "{{year}} 年",
   "editing": "編集中...",
@@ -765,7 +822,9 @@
     "loadError": "音声の読み込みに失敗しました",
     "playError": "再生に失敗しました",
     "volume": "音量",
-    "defaultTitle": "バックグラウンドミュージック"
+    "defaultTitle": "バックグラウンドミュージック",
+    "progress": "再生位置",
+    "click_to_play": "どこかをクリックして再生を開始"
   },
   "feedDetail": {
     "publishDate": "公開日",
@@ -781,7 +840,10 @@
     "qq": "QQでシェア",
     "telegram": "Telegramでシェア",
     "wechat": "WeChatのQRコードを生成",
-    "copyLink": "リンクをコピー"
+    "copyLink": "リンクをコピー",
+    "system": "共有",
+    "copied": "コピーしました",
+    "copyFailed": "コピーに失敗しました。アドレスバーのリンクを手動でコピーしてください"
   },
   "settingsTabs": {
     "basic": "基本設定",
@@ -995,7 +1057,15 @@
     "loading": "読み込み中...",
     "processing": "処理中...",
     "uploading": "{{filename}}をアップロード中",
-    "operation_failed": "操作に失敗しました"
+    "operation_failed": "操作に失敗しました",
+    "type_success": "成功通知",
+    "type_error": "エラー通知",
+    "type_warning": "警告通知",
+    "type_info": "情報通知",
+    "type_loading": "読み込み通知",
+    "type_progress": "進捗通知",
+    "close": "通知を閉じる",
+    "close_hint": "ESC キーまたはクリックで閉じる"
   },
   "new_article": "新しい記事",
   "all_articles": "すべての記事",
@@ -1053,106 +1123,106 @@
       "processing": "複数行フォーマット処理中..."
     },
     "bold": {
-      "defaultText": "[TODO: 粗体文本]",
-      "title": "[TODO: 粗体 (Ctrl+B) - 支持多行]"
+      "defaultText": "太字テキスト",
+      "title": "太字 (Ctrl+B) - 複数行対応"
     },
     "clearFormat": {
-      "description": "[TODO: 清除选中文本的所有Markdown格式]",
-      "title": "[TODO: 清除格式]"
+      "description": "選択テキストの Markdown 書式をすべて除去",
+      "title": "書式をクリア"
     },
     "code": {
       "block": {
-        "defaultText": "[TODO: 代码块]",
-        "title": "[TODO: 代码块]"
+        "defaultText": "コードブロック",
+        "title": "コードブロック"
       },
       "inline": {
-        "defaultText": "[TODO: 行内代码]",
-        "title": "[TODO: 行内代码 - 支持多行]"
+        "defaultText": "インラインコード",
+        "title": "インラインコード - 複数行対応"
       }
     },
     "comment": {
-      "defaultText": "[TODO: 注释内容]",
-      "title": "[TODO: HTML注释 - 支持多行]"
+      "defaultText": "コメント内容",
+      "title": "HTML コメント - 複数行対応"
     },
     "heading": {
       "h1": {
-        "defaultText": "[TODO: 一级标题]",
-        "title": "[TODO: 一级标题 - 支持多行]"
+        "defaultText": "見出し1",
+        "title": "見出し1 - 複数行対応"
       },
       "h2": {
-        "defaultText": "[TODO: 二级标题]",
-        "title": "[TODO: 二级标题 - 支持多行]"
+        "defaultText": "見出し2",
+        "title": "見出し2 - 複数行対応"
       },
       "h3": {
-        "defaultText": "[TODO: 三级标题]",
-        "title": "[TODO: 三级标题 - 支持多行]"
+        "defaultText": "見出し3",
+        "title": "見出し3 - 複数行対応"
       }
     },
     "highlight": {
-      "defaultText": "[TODO: 高亮文本]",
-      "title": "[TODO: 高亮标记 - 支持多行]"
+      "defaultText": "ハイライトテキスト",
+      "title": "ハイライト - 複数行対応"
     },
     "italic": {
-      "defaultText": "[TODO: 斜体文本]",
-      "title": "[TODO: 斜体 (Ctrl+I) - 支持多行]"
+      "defaultText": "斜体テキスト",
+      "title": "斜体 (Ctrl+I) - 複数行対応"
     },
     "keyboard": {
-      "defaultText": "[TODO: 按键]",
-      "title": "[TODO: 键盘按键 - 支持多行]"
+      "defaultText": "キー",
+      "title": "キーボードキー - 複数行対応"
     },
     "list": {
       "completed": {
-        "defaultText": "[TODO: 已完成任务]",
-        "title": "[TODO: 已完成任务 - 支持多行]"
+        "defaultText": "完了したタスク",
+        "title": "完了したタスク - 複数行対応"
       },
       "task": {
-        "defaultText": "[TODO: 待办任务]",
-        "title": "[TODO: 任务列表 - 支持多行]"
+        "defaultText": "未完了タスク",
+        "title": "タスクリスト - 複数行対応"
       }
     },
     "mark": {
       "bookmark": {
-        "defaultText": "[TODO: 重点]",
-        "title": "[TODO: 重点标记 - 支持多行]"
+        "defaultText": "重要",
+        "title": "重要マーク - 複数行対応"
       },
       "hot": {
-        "defaultText": "[TODO: 热门]",
-        "title": "[TODO: 热门标记 - 支持多行]"
+        "defaultText": "人気",
+        "title": "人気マーク - 複数行対応"
       },
       "star": {
-        "defaultText": "[TODO: 重要标记]",
-        "title": "[TODO: 重要标记 - 支持多行]"
+        "defaultText": "重要マーク",
+        "title": "重要マーク - 複数行対応"
       },
       "tip": {
-        "defaultText": "[TODO: 提示]",
-        "title": "[TODO: 提示标记 - 支持多行]"
+        "defaultText": "ヒント",
+        "title": "ヒントマーク - 複数行対応"
       }
     },
     "redo": {
-      "description": "[TODO: 重做上一步操作]",
-      "title": "[TODO: 重做 (Ctrl+Y)]"
+      "description": "直前の操作をやり直す",
+      "title": "やり直し (Ctrl+Y)"
     },
     "strikethrough": {
-      "defaultText": "[TODO: 删除线文本]",
-      "title": "[TODO: 删除线 - 支持多行]"
+      "defaultText": "打ち消しテキスト",
+      "title": "打ち消し - 複数行対応"
     },
     "style": {
       "center": {
-        "defaultText": "[TODO: 居中文本]",
-        "title": "[TODO: 居中对齐 - 支持多行]"
+        "defaultText": "中央揃えテキスト",
+        "title": "中央揃え - 複数行対応"
       },
       "color": {
-        "defaultText": "[TODO: 彩色文本]",
-        "title": "[TODO: 彩色文本 - 支持多行]"
+        "defaultText": "カラーテキスト",
+        "title": "カラーテキスト - 複数行対応"
       }
     },
     "underline": {
-      "defaultText": "[TODO: 下划线文本]",
-      "title": "[TODO: 下划线 - 支持多行]"
+      "defaultText": "下線テキスト",
+      "title": "下線 - 複数行対応"
     },
     "undo": {
-      "description": "[TODO: 撤销上一步操作]",
-      "title": "[TODO: 撤销 (Ctrl+Z)]"
+      "description": "直前の操作を元に戻す",
+      "title": "元に戻す (Ctrl+Z)"
     }
   },
   "user": "ユーザー",
@@ -1223,12 +1293,17 @@
     "table": "テーブル",
     "task_list": "タスクリスト",
     "tools": "ツール",
-    "unordered_list": "箇条書きリスト"
+    "unordered_list": "箇条書きリスト",
+    "no_language": "言語未指定",
+    "inserted_text": "挿入されたテキスト",
+    "variable": "変数",
+    "code_block_placeholder": "[コードブロック]",
+    "table_placeholder": "[表]"
   },
   "more_options": "その他のオプション",
   "no_articles": "記事がありません",
   "no_articles_description": "まだ記事がありません。今後追加予定です〜",
-  "publishing": "[TODO: 发布中...]",
+  "publishing": "公開中...",
   "scroll_sync": "スクロール同期",
   "unlisted_description": "非公開記事、リンクがあればアクセス可能",
   "config": {
@@ -1241,12 +1316,41 @@
   "deleting": "削除中...",
   "saving": "保存中...",
   "oauth": {
-    "processing": "ログイン処理中..."
+    "processing": "ログイン処理中...",
+    "back_home": "ホームに戻る",
+    "failed": "ログインに失敗しました。リンクの有効期限が切れている可能性があります。再度ログインしてください。"
   },
   "delete_error": "システムフォルダは削除できません",
   "pagination": {
     "previous": "前のページ",
     "next": "次のページ",
     "page": "{{page}} ページ"
+  },
+  "image": {
+    "view": "大きな画像を表示"
+  },
+  "no_more_data": "これ以上ありません",
+  "profile": {
+    "load_failed": "プロフィールの読み込みに失敗しました。執筆・ファイル・設定ページが開けない場合があります。",
+    "relogin": "再度ログイン",
+    "session_expired": "セッションの有効期限が切れました。再度ログインしてください。"
+  },
+  "retry": "再試行",
+  "back_to_top": "トップに戻る",
+  "search": {
+    "no_results": "検索結果がありません"
+  },
+  "states": {
+    "empty": "まだ何もありません",
+    "error": "読み込みに失敗しました"
+  },
+  "today": "今日",
+  "a11y": {
+    "animated_eye": "アニメーションの目",
+    "robot_avatar": "ロボットのアバター",
+    "animated_robot": "アニメーションロボットのアバター",
+    "typing": "入力中: {{text}}",
+    "article_list": "記事一覧",
+    "sidebar": "サイドバー"
   }
 }

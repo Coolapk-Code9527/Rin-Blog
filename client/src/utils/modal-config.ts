@@ -439,6 +439,10 @@ export const RESPONSIVE_Z_INDEX = {
     MOBILE_MENU: 1200,      // 移动端菜单
     DRAWER: 1300,           // 移动端抽屉
     MODAL: 1400,            // 移动端弹窗
+    DIALOG: 1420,           // 移动端对话框
+    NESTED_DIALOG: 1440,    // 移动端嵌套弹窗
+    PREVIEW: 1460,          // 移动端文件预览
+    LIGHTBOX: 1480,         // 移动端图片灯箱
     TOAST: 1500,            // 移动端提示
     LOADING: 1600,          // 移动端加载
     CRITICAL: 1700,         // 移动端关键弹窗

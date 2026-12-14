@@ -494,7 +494,7 @@ function MobileMenu() {
                                                         {searchValue.trim() && (
                                                             <button 
                                                                 onClick={() => setSearchValue('')}
-                                                                className="p-1 rounded-full text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                                                                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                                                                 aria-label={t('clear')}
                                                                 type="button"
                                                             >
@@ -509,8 +509,8 @@ function MobileMenu() {
                                                                     setIsSearchExpanded(false);
                                                                 }
                                                             }}
-                                                            className="p-1 rounded-full text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
-                                                            aria-label={searchValue.trim() ? t('search') : t('close')}
+                                                            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                                                            aria-label={searchValue.trim() ? t('article.search.title') : t('close')}
                                                             type="button"
                                                         >
                                                             {searchValue.trim() ? (
@@ -571,7 +571,7 @@ function MobileMenu() {
                                                                 >
                                                                     <i className="ri-time-line mr-2 text-gray-400 group-hover:text-brand-text transition-colors duration-150" aria-hidden="true"></i>
                                                                     <span className="truncate flex-1">{term}</span>
-                                                                    <span className="opacity-0 group-hover:opacity-100 text-xs text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded transition-opacity duration-150">
+                                                                    <span className="opacity-0 group-hover:opacity-100 text-xs text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded transition-opacity duration-150">
                                                                         {t('article.search.use') || '使用'}
                                                                     </span>
                                                                 </button>
@@ -954,7 +954,7 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                             {value.trim() && (
                                 <button 
                                     onClick={() => setValue('')}
-                                    className="p-1 rounded-full text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                                     aria-label={getTranslatedText('clear', '清除')}
                                     type="button"
                                 >
@@ -969,8 +969,8 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                                         setIsExpanded(false);
                                     }
                                 }}
-                                className="p-1 rounded-full text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
-                                aria-label={value.trim() ? getTranslatedText('search', '搜索') : getTranslatedText('close', '关闭')}
+                                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                                aria-label={value.trim() ? getTranslatedText('article.search.title', '搜索') : getTranslatedText('close', '关闭')}
                                 type="button"
                             >
                                 {value.trim() ? (
@@ -1022,7 +1022,7 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                                         >
                                             <i className="ri-time-line mr-2 text-gray-400 group-hover:text-brand-text transition-colors duration-150" aria-hidden="true"></i>
                                             <span className="truncate flex-1">{term}</span>
-                                            <span className="opacity-0 group-hover:opacity-100 text-xs text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded transition-opacity duration-150">
+                                            <span className="opacity-0 group-hover:opacity-100 text-xs text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded transition-opacity duration-150">
                                                 {t('article.search.use') || '使用'}
                                             </span>
                                         </button>
@@ -1090,7 +1090,7 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
     };
 
     // 隐藏登录入口机制（保留）：login.enabled=false 时未登录不显示顶栏登录按钮，
-    // 改走页脚「2025 Powered by Rin」双击三次触发登录弹窗（footer.tsx），
+    // 改走页脚「Powered by Rin」双击三次触发登录弹窗（footer.tsx），
     // 设置页高级设置可开关。已登录则始终显示头像菜单（写作/文件/设置/退出），
     // 否则管理员登录后桌面无任何管理入口；管理项仅管理员（permission）可见。
     const config = useContext(ClientConfigContext);
@@ -1240,24 +1240,5 @@ function CollapsedMenu() {
     );
 }
 
-// 添加CSS动画类
-if (typeof document !== "undefined") {
-    const style = document.createElement('style');
-    style.innerHTML = `
-        @keyframes slideInRight {
-            from { transform: translateX(100%); opacity: 0; }
-            to { transform: translateX(0); opacity: 1; }
-        }
-        .animate-slideInRight {
-            animation: slideInRight 0.3s ease-out forwards;
-        }
-        @keyframes fadeIn {
-            from { opacity: 0; }
-            to { opacity: 1; }
-        }
-        .animate-fadeIn {
-            animation: fadeIn 0.3s ease-out forwards;
-        }
-    `;
-    document.head.appendChild(style);
-}
+// slideInRight/fadeIn 动画已统一到 index.css + styles/modal-animations.css，
+// 不再运行时注入 <style>（旧注入会覆盖样式表同名定义，形成第三套来源）。

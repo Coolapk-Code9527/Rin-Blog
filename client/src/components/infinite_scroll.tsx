@@ -96,7 +96,7 @@ export function InfiniteScroll({
     <div className="w-full py-4 flex justify-center items-center">
       <div className="flex items-center space-x-3">
         <MacOSSpinner size="small" />
-        <p className="text-gray-500 text-sm">{t("loading")}</p>
+        <p className="text-ink-3 text-sm">{t("loading")}</p>
       </div>
     </div>
   );
@@ -104,7 +104,7 @@ export function InfiniteScroll({
   // 默认结束消息
   const defaultEndMessage = (
     <div className="w-full py-4 flex justify-center">
-      <p className="text-gray-400 text-sm">{t("no_more_data")}</p>
+      <p className="text-ink-3 text-sm">{t("no_more_data")}</p>
     </div>
   );
   

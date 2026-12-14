@@ -125,13 +125,13 @@ function LazyFeedCardComponent({ id, viewMode, ...props }: LazyFeedCardProps) {
                 <Link
                     href={`/feed/${id}`}
                     aria-label={props.title}
-                    className={`block w-full rounded-2xl ${glassClass} h-full overflow-hidden border border-neutral-300/60 dark:border-neutral-600/60 shadow-enhanced transition-opacity duration-300 focus:outline-none focus:ring-2 focus:ring-theme/40 ${isIntersecting ? 'opacity-100' : 'opacity-40'} ${viewMode === 'list' ? 'flex flex-row h-[160px] sm:h-[180px] md:h-[200px]' : 'flex flex-col h-[380px] sm:h-[400px] md:h-[420px]'}`}
+                    className={`block w-full rounded-2xl ${glassClass} h-full overflow-hidden border border-line-subtle/60 shadow-enhanced transition-opacity duration-300 focus:outline-none focus:ring-2 focus-visible:ring-brand/50 ${isIntersecting ? 'opacity-100' : 'opacity-40'} ${viewMode === 'list' ? 'flex flex-row h-[168px] sm:h-[184px] md:h-[200px]' : 'flex flex-col h-full min-h-[340px] sm:min-h-[360px]'}`}
                 >
                     {/* 骨架屏图片区域 - 使用彩色背景 */}
                     <div
                         className={viewMode === 'list'
-                            ? `w-[140px] sm:w-[160px] md:w-[200px] h-full overflow-hidden rounded-l-xl relative animate-pulse flex-shrink-0`
-                            : `w-full h-44 xs:h-48 sm:h-52 md:h-56 overflow-hidden rounded-t-xl relative animate-pulse`
+                            ? `w-28 xs:w-32 sm:w-40 md:w-48 h-full overflow-hidden rounded-l-xl relative animate-pulse flex-shrink-0`
+                            : `w-full h-40 xs:h-44 sm:h-48 md:h-52 overflow-hidden rounded-t-xl relative animate-pulse`
                         }
                         style={{
                             background: `linear-gradient(${gradientConfig.angle}deg, ${gradientConfig.colors.join(', ')})`
@@ -145,40 +145,40 @@ function LazyFeedCardComponent({ id, viewMode, ...props }: LazyFeedCardProps) {
                     }>
                         {/* 标题占位 - 匹配智能截断逻辑 */}
                         <div className={viewMode === 'list'
-                            ? "h-4 sm:h-5 bg-gray-200 dark:bg-gray-700 rounded-md w-3/4 mb-1 animate-pulse"
-                            : "h-6 sm:h-7 bg-gray-200 dark:bg-gray-700 rounded-md w-3/4 mb-1 sm:mb-1.5 animate-pulse"
+                            ? "h-4 sm:h-5 bg-line-subtle rounded-md w-3/4 mb-1 animate-pulse"
+                            : "h-6 sm:h-7 bg-line-subtle rounded-md w-3/4 mb-1 sm:mb-1.5 animate-pulse"
                         }></div>
                         {/* 第二行标题占位 - 与普通骨架屏保持一致 */}
                         <div className={viewMode === 'list'
-                            ? "h-3 sm:h-4 bg-gray-200 dark:bg-gray-700 rounded-md w-1/2 mb-2 animate-pulse hidden sm:block"
-                            : "h-4 sm:h-5 bg-gray-200 dark:bg-gray-700 rounded-md w-1/2 mb-2 sm:mb-3 animate-pulse"
+                            ? "h-3 sm:h-4 bg-line-subtle rounded-md w-1/2 mb-2 animate-pulse hidden sm:block"
+                            : "h-4 sm:h-5 bg-line-subtle rounded-md w-1/2 mb-2 sm:mb-3 animate-pulse"
                         }></div>
                         {/* 第三行标题占位 - 仅网格视图桌面端显示 */}
                         {viewMode === 'grid' && (
-                            <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-md w-1/3 mb-2 animate-pulse hidden sm:block"></div>
+                            <div className="h-4 bg-line-subtle rounded-md w-1/3 mb-2 animate-pulse hidden sm:block"></div>
                         )}
 
                         {/* 日期和状态占位 */}
                         <div className="flex justify-between mb-2">
-                            <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-md w-1/4 animate-pulse"></div>
-                            <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-md w-1/5 animate-pulse"></div>
+                            <div className="h-4 bg-line-subtle rounded-md w-1/4 animate-pulse"></div>
+                            <div className="h-4 bg-line-subtle rounded-md w-1/5 animate-pulse"></div>
                         </div>
 
                         {/* 摘要占位 */}
                         <div className={viewMode === 'list' ? "space-y-1.5 mb-2" : "space-y-1.5 mb-3"}>
-                            <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-full animate-pulse"></div>
-                            <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-full animate-pulse"></div>
-                            <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-4/5 animate-pulse"></div>
+                            <div className="h-3 bg-line-subtle rounded w-full animate-pulse"></div>
+                            <div className="h-3 bg-line-subtle rounded w-full animate-pulse"></div>
+                            <div className="h-3 bg-line-subtle rounded w-4/5 animate-pulse"></div>
                         </div>
 
                         {/* 标签占位 */}
                         <div className={viewMode === 'list'
-                            ? "mt-auto pt-1 border-t border-gray-100 dark:border-gray-700/30 flex-shrink-0"
-                            : "mt-auto pt-2 border-t border-gray-100 dark:border-gray-700/30"
+                            ? "mt-auto pt-1 border-t border-line-subtle/60 flex-shrink-0"
+                            : "mt-auto pt-2 border-t border-line-subtle/60"
                         }>
                             <div className="flex gap-2">
-                                <div className="h-6 w-16 bg-gray-200 dark:bg-gray-700 rounded-full animate-pulse"></div>
-                                <div className="h-6 w-10 bg-gray-200 dark:bg-gray-700 rounded-full animate-pulse"></div>
+                                <div className="h-6 w-16 bg-line-subtle rounded-full animate-pulse"></div>
+                                <div className="h-6 w-10 bg-line-subtle rounded-full animate-pulse"></div>
                             </div>
                         </div>
                     </div>
@@ -467,15 +467,15 @@ export function FeedsPage() {
                             {Array(6).fill(0).map((_, i) => (
                                 <div
                                     key={`skeleton-${i}`}
-                                    className={`block w-full rounded-2xl ${glassClass} h-full overflow-hidden border border-neutral-300/60 dark:border-neutral-600/60 shadow-enhanced ${viewMode === 'list' ? 'flex flex-row h-[160px] sm:h-[180px] md:h-[200px]' : 'flex flex-col h-[380px] sm:h-[400px] md:h-[420px]'}`}
+                                    className={`block w-full rounded-2xl ${glassClass} h-full overflow-hidden border border-line-subtle/60 shadow-enhanced ${viewMode === 'list' ? 'flex flex-row h-[168px] sm:h-[184px] md:h-[200px]' : 'flex flex-col h-full min-h-[340px] sm:min-h-[360px]'}`}
                                     aria-hidden="true"
                                     aria-label={t('error.article_list_loading')}
                                 >
                                     {/* 骨架屏图片区域 - 使用彩色背景 */}
                                     <div
                                         className={viewMode === 'list'
-                                            ? `w-[140px] sm:w-[160px] md:w-[200px] h-full overflow-hidden rounded-l-xl relative animate-pulse flex-shrink-0`
-                                            : `w-full h-44 xs:h-48 sm:h-52 md:h-56 overflow-hidden rounded-t-xl relative animate-pulse`
+                                            ? `w-28 xs:w-32 sm:w-40 md:w-48 h-full overflow-hidden rounded-l-xl relative animate-pulse flex-shrink-0`
+                                            : `w-full h-40 xs:h-44 sm:h-48 md:h-52 overflow-hidden rounded-t-xl relative animate-pulse`
                                         }
                                         style={{
                                             background: `linear-gradient(${135 + (i * 30) % 360}deg, #667eea 0%, #764ba2 100%)`
@@ -489,40 +489,40 @@ export function FeedsPage() {
                                     }>
                                         {/* 标题占位 - 匹配智能截断逻辑 */}
                                         <div className={viewMode === 'list'
-                                            ? "h-4 sm:h-5 bg-gray-200 dark:bg-gray-700 rounded-md w-3/4 mb-1 animate-pulse"
-                                            : "h-6 sm:h-7 bg-gray-200 dark:bg-gray-700 rounded-md w-3/4 mb-1 sm:mb-1.5 animate-pulse"
+                                            ? "h-4 sm:h-5 bg-line-subtle rounded-md w-3/4 mb-1 animate-pulse"
+                                            : "h-6 sm:h-7 bg-line-subtle rounded-md w-3/4 mb-1 sm:mb-1.5 animate-pulse"
                                         }></div>
                                         {/* 第二行标题占位 - 列表视图在桌面端显示，网格视图始终显示 */}
                                         <div className={viewMode === 'list'
-                                            ? "h-3 sm:h-4 bg-gray-200 dark:bg-gray-700 rounded-md w-1/2 mb-2 animate-pulse hidden sm:block"
-                                            : "h-4 sm:h-5 bg-gray-200 dark:bg-gray-700 rounded-md w-1/2 mb-2 sm:mb-3 animate-pulse"
+                                            ? "h-3 sm:h-4 bg-line-subtle rounded-md w-1/2 mb-2 animate-pulse hidden sm:block"
+                                            : "h-4 sm:h-5 bg-line-subtle rounded-md w-1/2 mb-2 sm:mb-3 animate-pulse"
                                         }></div>
                                         {/* 第三行标题占位 - 仅网格视图桌面端显示 */}
                                         {viewMode === 'grid' && (
-                                            <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-md w-1/3 mb-2 animate-pulse hidden sm:block"></div>
+                                            <div className="h-4 bg-line-subtle rounded-md w-1/3 mb-2 animate-pulse hidden sm:block"></div>
                                         )}
                                         
                                         {/* 日期和状态占位 */}
                                         <div className="flex justify-between mb-2">
-                                            <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-md w-1/4 animate-pulse"></div>
-                                            <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-md w-1/5 animate-pulse"></div>
+                                            <div className="h-4 bg-line-subtle rounded-md w-1/4 animate-pulse"></div>
+                                            <div className="h-4 bg-line-subtle rounded-md w-1/5 animate-pulse"></div>
                                         </div>
                                         
                                         {/* 摘要占位 */}
                                         <div className={viewMode === 'list' ? "space-y-1.5 mb-2" : "space-y-1.5 mb-3"}>
-                                            <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-full animate-pulse"></div>
-                                            <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-full animate-pulse"></div>
-                                            <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-4/5 animate-pulse"></div>
+                                            <div className="h-3 bg-line-subtle rounded w-full animate-pulse"></div>
+                                            <div className="h-3 bg-line-subtle rounded w-full animate-pulse"></div>
+                                            <div className="h-3 bg-line-subtle rounded w-4/5 animate-pulse"></div>
                                         </div>
 
                                         {/* 标签占位 */}
                                         <div className={viewMode === 'list'
-                                            ? "mt-auto pt-1 border-t border-gray-100 dark:border-gray-700/30 flex-shrink-0"
-                                            : "mt-auto pt-2 border-t border-gray-100 dark:border-gray-700/30"
+                                            ? "mt-auto pt-1 border-t border-line-subtle/60 flex-shrink-0"
+                                            : "mt-auto pt-2 border-t border-line-subtle/60"
                                         }>
                                             <div className="flex gap-2">
-                                                <div className="h-6 w-16 bg-gray-200 dark:bg-gray-700 rounded-full animate-pulse"></div>
-                                                <div className="h-6 w-10 bg-gray-200 dark:bg-gray-700 rounded-full animate-pulse"></div>
+                                                <div className="h-6 w-16 bg-line-subtle rounded-full animate-pulse"></div>
+                                                <div className="h-6 w-10 bg-line-subtle rounded-full animate-pulse"></div>
                                             </div>
                                         </div>
                                     </div>

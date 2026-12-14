@@ -599,7 +599,8 @@ export function FeedService() {
                                     }
                                 }
                             }, user: {
-                                columns: { id: true, username: true, avatar: true }
+                                // 作者卡真数据：认证徽标(permission)与加入年份(createdAt)
+                                columns: { id: true, username: true, avatar: true, permission: true, createdAt: true }
                             }
                         }
                     });

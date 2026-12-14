@@ -86,7 +86,7 @@ function Footer() {
                 {/* 标签式页脚信息 */}
                 <div className="flex flex-wrap justify-center items-center gap-2">
                     {/* 版权和Powered by合并标签 */}
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-success text-white text-xs font-medium rounded-md shadow-sm">
+                    <div className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-success text-white text-xs font-medium rounded-md shadow-sm">
                         <i className="ri-copyright-line"></i>
                         <span
                             onDoubleClick={() => {
@@ -101,7 +101,7 @@ function Footer() {
                             }}
                             className="cursor-pointer select-none"
                         >
-                            2025 Powered by Rin
+                            {new Date().getFullYear()} Powered by Rin
                         </span>
                     </div>
 
@@ -110,7 +110,7 @@ function Footer() {
                         href="https://github.com/Coolapk-Code9527/Rin-Blog"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-500 hover:bg-purple-600 text-white text-xs font-medium rounded-md shadow-sm transition-colors duration-200"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-purple-600 hover:bg-purple-700 text-white text-xs font-medium rounded-md shadow-sm transition-colors duration-200"
                     >
                         <i className="ri-github-line"></i>
                         <span>GitHub</span>
@@ -119,7 +119,7 @@ function Footer() {
                     {/* RSS 标签 */}
                     {config.get<boolean>('rss') && (
                         <Popup trigger={
-                            <button className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-medium rounded-md shadow-sm transition-colors duration-200" type="button">
+                            <button className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-orange-700 hover:bg-orange-800 text-white text-xs font-medium rounded-md shadow-sm transition-colors duration-200" type="button">
                                 <i className="ri-rss-line"></i>
                                 <span>RSS</span>
                             </button>
@@ -137,21 +137,21 @@ function Footer() {
                                 <div className="space-y-2">
                                     <a
                                         href='/sub/rss.xml'
-                                        className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
+                                        className="flex items-center gap-2 px-3 min-h-[44px] text-sm text-gray-600 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
                                     >
                                         <i className="ri-file-text-line"></i>
                                         RSS
                                     </a>
                                     <a
                                         href='/sub/atom.xml'
-                                        className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
+                                        className="flex items-center gap-2 px-3 min-h-[44px] text-sm text-gray-600 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
                                     >
                                         <i className="ri-file-code-line"></i>
                                         Atom
                                     </a>
                                     <a
                                         href='/sub/rss.json'
-                                        className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
+                                        className="flex items-center gap-2 px-3 min-h-[44px] text-sm text-gray-600 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
                                     >
                                         <i className="ri-file-code-line"></i>
                                         JSON
@@ -166,9 +166,9 @@ function Footer() {
                 <div className="inline-flex items-center rounded-lg shadow-md overflow-hidden">
                     <button
                         onClick={() => setMode('light')}
-                        className={`px-4 py-2 text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
+                        className={`px-4 min-h-[44px] text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
                             modeState === 'light'
-                                ? 'bg-yellow-500 text-white'
+                                ? 'bg-yellow-700 text-white'
                                 : 'bg-yellow-100 hover:bg-yellow-200 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
                         }`}
                         aria-label={t('theme.light_mode')}
@@ -178,9 +178,9 @@ function Footer() {
                     </button>
                     <button
                         onClick={() => setMode('system')}
-                        className={`px-4 py-2 text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
+                        className={`px-4 min-h-[44px] text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
                             modeState === 'system'
-                                ? 'bg-teal-500 text-white'
+                                ? 'bg-teal-700 text-white'
                                 : 'bg-teal-100 hover:bg-teal-200 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400'
                         }`}
                         aria-label={t('theme.system_mode')}
@@ -190,9 +190,9 @@ function Footer() {
                     </button>
                     <button
                         onClick={() => setMode('dark')}
-                        className={`px-4 py-2 text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
+                        className={`px-4 min-h-[44px] text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
                             modeState === 'dark'
-                                ? 'bg-indigo-500 text-white'
+                                ? 'bg-indigo-600 text-white'
                                 : 'bg-indigo-100 hover:bg-indigo-200 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
                         }`}
                         aria-label={t('theme.dark_mode')}

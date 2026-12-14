@@ -7,6 +7,7 @@
 import { useEffect, useRef } from 'react';
 import { useClickEffect } from './hooks/useClickEffect';
 import { ClickEffectCanvasProps } from './types/clickEffect';
+import { MODAL_Z_INDEX } from '../../utils/modal-config';
 
 /**
  * 点击特效Canvas组件
@@ -36,7 +37,7 @@ export const ClickEffectCanvas = ({
         width: '100%',
         height: '100%',
         pointerEvents: 'none',
-        zIndex: 99999,
+        zIndex: MODAL_Z_INDEX.CRITICAL,
       }}
       aria-hidden="true"
       role="presentation"
@@ -66,7 +67,7 @@ export const SimpleClickEffectCanvas = () => {
         width: '100%',
         height: '100%',
         pointerEvents: 'none',
-        zIndex: 99999,
+        zIndex: MODAL_Z_INDEX.CRITICAL,
       }}
       aria-hidden="true"
       role="presentation"

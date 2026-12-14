@@ -1,4 +1,5 @@
 import React from 'react';
+import i18n from 'i18next';
 
 /**
  * 动画错误边界属性接口
@@ -119,42 +120,42 @@ export class AnimationErrorBoundary extends React.Component<
 
           {/* 错误标题 */}
           <h3 className="text-xl font-semibold text-gray-800 dark:text-gray-200 mb-2">
-            动画加载失败
+            {i18n.t('error.animation_failed')}
           </h3>
 
           {/* 错误描述 */}
           <p className="text-gray-600 dark:text-gray-400 mb-4 max-w-md">
-            动画组件遇到了问题，已切换到静态模式。页面功能不受影响。
+            {i18n.t('error.animation_fallback')}
           </p>
 
           {/* 重试按钮 */}
           <button
             onClick={this.resetError}
-            className="px-4 py-2 bg-theme text-white rounded-lg hover:bg-theme-hover transition-colors duration-200 flex items-center gap-2"
+            className="px-4 min-h-touch bg-theme text-white rounded-lg hover:bg-theme-hover transition-colors duration-200 flex items-center gap-2"
           >
             <i className="ri-refresh-line"></i>
-            重试加载
+            {i18n.t('error.retry_loading')}
           </button>
 
           {/* 开发环境错误详情 */}
           {showErrorDetails && process.env.NODE_ENV === 'development' && error && (
             <details className="mt-6 w-full max-w-2xl">
               <summary className="cursor-pointer text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300">
-                查看错误详情
+                {i18n.t('error.view_details')}
               </summary>
               <div className="mt-2 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-left">
                 <div className="text-sm font-mono text-red-800 dark:text-red-200">
-                  <div className="font-bold mb-2">错误信息:</div>
+                  <div className="font-bold mb-2">{i18n.t('error.info')}</div>
                   <div className="mb-4">{error.message}</div>
                   
-                  <div className="font-bold mb-2">错误堆栈:</div>
+                  <div className="font-bold mb-2">{i18n.t('error.stack')}</div>
                   <pre className="whitespace-pre-wrap text-xs overflow-auto max-h-40">
                     {error.stack}
                   </pre>
                   
                   {errorInfo && (
                     <>
-                      <div className="font-bold mb-2 mt-4">组件堆栈:</div>
+                      <div className="font-bold mb-2 mt-4">{i18n.t('error.component_stack')}</div>
                       <pre className="whitespace-pre-wrap text-xs overflow-auto max-h-40">
                         {errorInfo.componentStack}
                       </pre>

@@ -68,7 +68,7 @@ export function HashTag({ name }: { name: string }) {
             onMouseLeave={() => setIsHovered(false)}
             onFocus={() => setIsHovered(true)}
             onBlur={() => setIsHovered(false)}
-            className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium
+            className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 [@media(pointer:coarse)]:min-h-[40px] rounded-lg text-xs sm:text-sm font-medium
                 transition-all duration-200 hover:scale-105 shadow-sm hover:shadow-md transform
                 ${tagColor}
                 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}

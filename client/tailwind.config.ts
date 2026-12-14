@@ -16,6 +16,10 @@ export default {
   darkMode: ['selector', '[data-color-mode="dark"]'],
   theme: {
     extend: {
+      // xs 断点（大屏手机/小平板竖屏）：此前未定义，xs: 类被 Tailwind 静默丢弃
+      screens: {
+        xs: '480px',
+      },
       colors: {
         // 品牌色（填充色配白字 AA；text 版随深浅切换）
         brand: v('brand'),

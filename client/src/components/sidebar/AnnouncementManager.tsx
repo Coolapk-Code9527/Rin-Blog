@@ -203,40 +203,40 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
       <div className="p-4 border-b border-line-subtle/60">
         <div className="space-y-3">
           <div>
-            <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+            <label className="block text-sm font-medium text-ink-2 mb-1">
               {t('announcements.title', { defaultValue: '标题' })}
             </label>
             <input
               type="text"
               value={formData.title}
               onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              className="w-full px-3 py-2 border border-line rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent"
+              className="w-full min-h-touch px-3 py-2 border border-line rounded-lg bg-surface text-ink placeholder:text-ink-disabled focus:ring-2 focus:ring-brand/30 focus:border-brand"
               placeholder={t('announcements.titlePlaceholder', { defaultValue: '请输入公告标题' })}
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+            <label className="block text-sm font-medium text-ink-2 mb-1">
               {t('announcements.content', { defaultValue: '内容' })}
             </label>
             <textarea
               value={formData.content}
               onChange={(e) => setFormData({ ...formData, content: e.target.value })}
               rows={3}
-              className="w-full px-3 py-2 border border-line rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent resize-none"
+              className="w-full min-h-touch px-3 py-2 border border-line rounded-lg bg-surface text-ink placeholder:text-ink-disabled focus:ring-2 focus:ring-brand/30 focus:border-brand resize-none"
               placeholder={t('announcements.contentPlaceholder', { defaultValue: '请输入公告内容' })}
             />
           </div>
 
           <div className="flex gap-3">
             <div className="flex-1">
-              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+              <label className="block text-sm font-medium text-ink-2 mb-1">
                 {t('announcements.priority', { defaultValue: '优先级' })}
               </label>
               <select
                 value={formData.priority}
                 onChange={(e) => setFormData({ ...formData, priority: e.target.value as 'normal' | 'important' })}
-                className="w-full px-3 py-2 border border-line rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent"
+                className="w-full min-h-touch px-3 py-2 border border-line rounded-lg bg-surface text-ink placeholder:text-ink-disabled focus:ring-2 focus:ring-brand/30 focus:border-brand"
               >
                 <option value="normal">{t('announcements.normal', { defaultValue: '普通' })}</option>
                 <option value="important">{t('announcements.important', { defaultValue: '重要' })}</option>
@@ -244,14 +244,14 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
             </div>
 
             <div className="flex-1">
-              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+              <label className="block text-sm font-medium text-ink-2 mb-1">
                 {t('announcements.expiresAt', { defaultValue: '过期时间' })}
               </label>
               <input
                 type="datetime-local"
                 value={formData.expiresAt}
                 onChange={(e) => setFormData({ ...formData, expiresAt: e.target.value })}
-                className="w-full px-3 py-2 border border-line rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent"
+                className="w-full min-h-touch px-3 py-2 border border-line rounded-lg bg-surface text-ink placeholder:text-ink-disabled focus:ring-2 focus:ring-brand/30 focus:border-brand"
               />
             </div>
           </div>
@@ -259,7 +259,7 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
           <div className="flex gap-2">
             <button
               onClick={isEditing ? handleUpdateAnnouncement : handleAddAnnouncement}
-              className="px-4 py-2 bg-theme text-white rounded-lg hover:bg-theme-dark transition-colors duration-200 text-sm font-medium"
+              className="min-h-touch px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-hover active:bg-brand-active transition-colors duration-200 text-sm font-medium"
             >
               {isEditing 
                 ? t('announcements.update', { defaultValue: '更新' })
@@ -269,7 +269,7 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
             {isEditing && (
               <button
                 onClick={resetForm}
-                className="px-4 py-2 bg-neutral-500 text-white rounded-lg hover:bg-neutral-600 transition-colors duration-200 text-sm font-medium"
+                className="min-h-touch px-4 py-2 bg-surface-secondary text-ink-2 border border-line-subtle rounded-lg hover:bg-brand/10 hover:text-brand-text transition-colors duration-200 text-sm font-medium"
               >
                 {t('cancel', { defaultValue: '取消' })}
               </button>
@@ -281,7 +281,7 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
       {/* 公告列表 */}
       <div className="max-h-96 overflow-y-auto">
         {announcements.length === 0 ? (
-          <div className="p-4 text-center text-neutral-500 dark:text-neutral-400">
+          <div className="p-4 text-center text-ink-3">
             {t('announcements.empty', { defaultValue: '暂无公告' })}
           </div>
         ) : (
@@ -291,19 +291,19 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
-                      <h4 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+                      <h4 className="text-sm font-semibold text-ink truncate">
                         {announcement.title}
                       </h4>
                       {announcement.priority === 'important' && (
-                        <span className="px-2 py-0.5 bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs rounded-full">
+                        <span className="px-2 py-0.5 bg-danger/10 text-danger-text text-xs rounded-full">
                           {t('announcements.important', { defaultValue: '重要' })}
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-neutral-600 dark:text-neutral-400 line-clamp-2 mb-2">
+                    <p className="text-xs text-ink-2 line-clamp-2 mb-2">
                       {announcement.content}
                     </p>
-                    <div className="text-xs text-neutral-500 dark:text-neutral-400">
+                    <div className="text-xs text-ink-3">
                       {formatDate(announcement.createdAt)}
                       {announcement.expiresAt && (
                         <span className="ml-2">
@@ -315,14 +315,14 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
                   <div className="flex gap-1">
                     <button
                       onClick={() => handleEditAnnouncement(announcement.id)}
-                      className="p-1.5 text-neutral-500 hover:text-brand-text hover:bg-theme/10 rounded transition-colors duration-200"
+                      className="min-w-touch min-h-touch flex items-center justify-center text-ink-3 hover:text-brand-text hover:bg-brand/10 rounded-lg transition-colors duration-200"
                       title={t('edit', { defaultValue: '编辑' })}
                     >
                       <i className="ri-edit-line text-sm"></i>
                     </button>
                     <button
                       onClick={() => handleDeleteAnnouncement(announcement.id)}
-                      className="p-1.5 text-neutral-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors duration-200"
+                      className="min-w-touch min-h-touch flex items-center justify-center text-ink-3 hover:text-danger-text hover:bg-danger/10 rounded-lg transition-colors duration-200"
                       title={t('announcements.delete')}
                     >
                       <i className="ri-delete-bin-line text-sm"></i>

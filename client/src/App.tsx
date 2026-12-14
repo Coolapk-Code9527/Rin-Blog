@@ -172,6 +172,7 @@ function CacheSyncManager() {
 
 // 返回顶部按钮组件
 function BackToTop() {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   
   useEffect(() => {
@@ -199,8 +200,8 @@ function BackToTop() {
       {visible && (
         <button
           onClick={scrollToTop}
-          className="fixed right-5 bottom-5 z-50 w-10 h-10 rounded-full bg-theme text-white shadow-lg flex items-center justify-center transition-all duration-300 hover:bg-theme-hover active:bg-theme-active hover:scale-110 focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-          aria-label="返回顶部"
+          className="fixed right-5 bottom-5 z-sticky w-11 h-11 rounded-full bg-theme text-white shadow-lg flex items-center justify-center transition-all duration-300 hover:bg-theme-hover active:bg-theme-active hover:scale-110 focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+          aria-label={t('back_to_top')}
         >
           <i className="ri-arrow-up-line"></i>
         </button>
@@ -618,7 +619,7 @@ function App() {
               {profileError && (
                 <div
                   role="alert"
-                  className="fixed left-4 right-20 sm:right-auto sm:max-w-sm bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-xl border border-red-300/70 dark:border-red-700/60 bg-red-50/95 dark:bg-red-950/90 px-4 py-3 shadow-enhanced-lg backdrop-blur"
+                  className="fixed left-4 right-20 sm:right-auto sm:max-w-sm bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-toast flex items-center gap-3 rounded-xl border border-red-300/70 dark:border-red-700/60 bg-red-50/95 dark:bg-red-950/90 px-4 py-3 shadow-enhanced-lg backdrop-blur"
                 >
                   <i className="ri-user-unfollow-line text-red-500 text-lg shrink-0" aria-hidden="true"></i>
                   <p className="text-xs text-red-800 dark:text-red-200 flex-1">
@@ -629,7 +630,7 @@ function App() {
                   <button
                     onClick={retryProfile}
                     disabled={profileRetrying}
-                    className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-theme text-white hover:bg-theme-hover transition-colors duration-200 disabled:opacity-50"
+                    className="shrink-0 px-3 min-h-[44px] rounded-lg text-xs font-medium bg-theme text-white hover:bg-theme-hover transition-colors duration-200 disabled:opacity-50"
                   >
                     {profileRetrying
                       ? t('config.retrying', { defaultValue: '重试中…' })
@@ -640,7 +641,7 @@ function App() {
                   <button
                     onClick={() => setProfileError(null)}
                     aria-label={t('close', { defaultValue: '关闭' })}
-                    className="shrink-0 p-1 rounded-md text-red-600 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors duration-200"
+                    className="shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-red-600 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors duration-200"
                   >
                     <i className="ri-close-line" aria-hidden="true"></i>
                   </button>
@@ -649,7 +650,7 @@ function App() {
               {configError && (
                 <div
                   role="alert"
-                  className="fixed left-4 right-20 sm:right-auto sm:max-w-sm bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-xl border border-amber-300/70 dark:border-amber-700/60 bg-amber-50/95 dark:bg-amber-950/90 px-4 py-3 shadow-enhanced-lg backdrop-blur"
+                  className="fixed left-4 right-20 sm:right-auto sm:max-w-sm bottom-[calc(1rem+env(safe-area-inset-bottom))] z-toast flex items-center gap-3 rounded-xl border border-amber-300/70 dark:border-amber-700/60 bg-amber-50/95 dark:bg-amber-950/90 px-4 py-3 shadow-enhanced-lg backdrop-blur"
                 >
                   <i className="ri-error-warning-line text-amber-500 text-lg shrink-0" aria-hidden="true"></i>
                   <p className="text-xs text-amber-800 dark:text-amber-200 flex-1">
@@ -658,7 +659,7 @@ function App() {
                   <button
                     onClick={retryConfig}
                     disabled={configRetrying}
-                    className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-theme text-white hover:bg-theme-hover transition-colors duration-200 disabled:opacity-50"
+                    className="shrink-0 px-3 min-h-[44px] rounded-lg text-xs font-medium bg-theme text-white hover:bg-theme-hover transition-colors duration-200 disabled:opacity-50"
                   >
                     {configRetrying
                       ? t('config.retrying', { defaultValue: '重试中…' })
@@ -667,7 +668,7 @@ function App() {
                   <button
                     onClick={() => setConfigError(null)}
                     aria-label={t('close', { defaultValue: '关闭' })}
-                    className="shrink-0 p-1 rounded-md text-amber-600 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors duration-200"
+                    className="shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors duration-200"
                   >
                     <i className="ri-close-line" aria-hidden="true"></i>
                   </button>

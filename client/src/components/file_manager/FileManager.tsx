@@ -17,7 +17,6 @@ import { ClientConfigContext } from '../../state/config';
 import { ProfileContext } from '../../state/profile';
 import { FilePreview } from './FilePreview';
 import { FileTypeSvgIcon } from './FileTypeSvgIcon';
-import { useGlassEffect, GLASS_LAYERS } from '../../hooks/useGlassEffect';
 import { UnifiedContainer } from '../UnifiedContainer';
 
 // 导入FileItem类型
@@ -106,9 +105,6 @@ export function FileManager({
   
 
 
-  // 使用智能Hook系统，按照文档迁移指南使用GLASS_LAYERS.CARD
-  const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
-  
   // 状态定义
   const [currentPath, setCurrentPath] = useState<string>('/');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
@@ -125,9 +121,6 @@ export function FileManager({
   const [typeFilter, setTypeFilter] = useState<string>(
     allowedTypes && allowedTypes.length === 1 ? allowedTypes[0] : ''
   );
-  // 管理员全部文件切换（暂无 UI 入口，默认只看自己的文件）
-  const [showAll, setShowAll] = useState(false);
-
   // 权限检查：只有管理员可以使用文件管理器
   // 注意：这里只算布尔值，early return 必须放在全部 hooks 之后（见 return 前）
   const isAdmin = profile?.permission === true;
@@ -141,34 +134,20 @@ export function FileManager({
     sort: sortBy,
     order: sortOrder,
     type: typeFilter || undefined,
-    all: showAll,
     enabled: isAdmin
   });
 
   const files = filesData?.files || [];
   const totalItems = filesData?.total || 0;
 
-  // 清除文件相关缓存的函数
-  const clearFilesCaches = useCallback((targetPath?: string) => {
-    // 清除指定路径的所有文件缓存
-    const pathToClean = targetPath || currentPath;
-    const encodedPath = encodeURIComponent(pathToClean);
-
-    // TanStack Query自动处理缓存失效
-    console.log(`路径变更，自动刷新缓存: ${pathToClean}`);
-  }, [currentPath]);
-
-  // 刷新文件列表的函数（替代loadFiles）
-  const refreshFiles = useCallback((reload = false, targetPath?: string) => {
+  // 刷新文件列表：失效 TanStack Query 缓存触发重新获取（reload 为整页刷新）
+  const refreshFiles = useCallback((reload = false) => {
     if (reload) {
       window.location.reload();
     } else {
-      // 清除相关路径的所有文件缓存
-      clearFilesCaches(targetPath);
-      // 然后失效当前缓存以触发重新获取
       invalidateFilesCache();
     }
-  }, [invalidateFilesCache, clearFilesCaches]);
+  }, [invalidateFilesCache]);
   const [selectedFiles, setSelectedFiles] = useState<FileItem[]>([]);
   const [breadcrumbs, setBreadcrumbs] = useState<{name: string, path: string}[]>([{ name: t('files.root'), path: '/' }]);
   
@@ -177,7 +156,6 @@ export function FileManager({
   const folderNameInputRef = useRef<HTMLInputElement>(null);
   const cleanupTimersRef = useRef<NodeJS.Timeout[]>([]);
   const [showNewFolderDialog, setShowNewFolderDialog] = useState<boolean>(false);
-  const [isUploading] = useState<boolean>(false);
   
   // 使用缓存Hook的错误状态，不再需要手动管理
   const errorMessage = cacheError ? String(cacheError) : null;
@@ -195,7 +173,6 @@ export function FileManager({
 
   // 新增引用详情弹窗状态
   const [refDialogOpen, setRefDialogOpen] = useState(false);
-  const [refDialogFile, setRefDialogFile] = useState<FileItem | null>(null);
   const [refDialogLoading, setRefDialogLoading] = useState(false);
   const [refDialogRefs, setRefDialogRefs] = useState<{id:number,title:string,type:string}[]>([]);
   const [refDialogError, setRefDialogError] = useState<string|null>(null);
@@ -208,9 +185,6 @@ export function FileManager({
   const [selectionMode, setSelectionMode] = useState(showSelector);
   const selecting = showSelector || selectionMode;
   const effectiveMultiple = showSelector ? multipleState : true;
-
-  // 新增同步菜单状态
-  const [showSyncMenu, setShowSyncMenu] = useState(false);
 
   // 搜索防抖效果
   useEffect(() => {
@@ -473,7 +447,7 @@ export function FileManager({
       setUploadError(error.message);
       notification.error(t('files.upload_failed', { error: error.message }), {
         action: {
-          label: '重试',
+          label: t('retry'),
           onClick: () => handleFileUpload(event)
         }
       });
@@ -580,70 +554,8 @@ export function FileManager({
     setCurrentPage(1);
   };
 
-  // 同步处理函数
-  const handleSyncFiles = async () => {
-    if (!window.confirm(t('files.sync_confirm'))) return;
-
-    setIsSyncing(true);
-    setSyncResult(null);
-    setSyncDetailList([]);
-
-    // 显示同步进度通知
-    const syncToastId = notification.loading('正在同步文件...');
-
-    try {
-      const res = await fetch(`${endpoint}/files/sync`, {
-        method: 'POST',
-        headers: headersWithAuth(),
-      });
-      const data = await res.json();
-
-      // 移除加载通知
-      notification.removeToast(syncToastId);
-
-      if (res.ok) {
-        const successMessage = t('files.sync_success', { total: data.total, success: data.success, failed: data.failed });
-        setSyncResult(successMessage);
-
-        if (data.failed > 0) {
-          notification.warning(successMessage, {
-            action: {
-              label: t('files.view_details'),
-              onClick: () => setSyncDetailOpen(true)
-            }
-          });
-        } else {
-          notification.success(successMessage);
-        }
-
-        if (data.failedDetails && data.failedDetails.length > 0) {
-          setSyncDetailList(data.failedDetails);
-          setSyncDetailOpen(true);
-        } else {
-          setSyncDetailOpen(true);
-        }
-        refreshFiles(); // 同步后只失效列表缓存刷新，不整页 reload，结果弹窗保留可看
-      } else {
-        const errorMessage = t('files.sync_failed', { error: data.error || res.status });
-        setSyncResult(errorMessage);
-        setSyncDetailOpen(true);
-        notification.error(errorMessage);
-      }
-    } catch (e: any) {
-      // 移除加载通知
-      notification.removeToast(syncToastId);
-
-      const errorMessage = t('files.sync_failed', { error: e.message });
-      setSyncResult(errorMessage);
-      setSyncDetailOpen(true);
-      notification.networkError(errorMessage);
-    }
-    setIsSyncing(false);
-  };
-
   // 打开引用详情弹窗
   const handleShowReferences = async (file: FileItem) => {
-    setRefDialogFile(file);
     setRefDialogOpen(true);
     setRefDialogLoading(true);
     setRefDialogError(null);
@@ -968,8 +880,6 @@ export function FileManager({
     setShowMoveDialog(false);
     setMovePrecheck(null);
     setSelectedFiles(failures.map((f) => f.file));
-    clearFilesCaches(currentPath);
-    clearFilesCaches(target);
     refreshFiles();
 
     if (successCount > 0) {
@@ -992,12 +902,12 @@ export function FileManager({
   // 移除重复的useModalBodyLock调用，统一在后面处理
 
   // 拖拽上传事件处理 - 优化拖拽体验
-  const [dragCounter, setDragCounter] = useState(0);
+  const dragCounterRef = useRef(0); // 计数只驱动 dragActive, 不需渲染
 
   const handleDragEnter = (e: any) => {
     e.preventDefault();
     e.stopPropagation();
-    setDragCounter(prev => prev + 1);
+    dragCounterRef.current += 1;
     if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
       setDragActive(true);
     }
@@ -1015,20 +925,17 @@ export function FileManager({
   const handleDragLeave = (e: any) => {
     e.preventDefault();
     e.stopPropagation();
-    setDragCounter(prev => {
-      const newCounter = prev - 1;
-      if (newCounter === 0) {
-        setDragActive(false);
-      }
-      return newCounter;
-    });
+    dragCounterRef.current -= 1;
+    if (dragCounterRef.current === 0) {
+      setDragActive(false);
+    }
   };
 
   const handleDrop = async (e: any) => {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    setDragCounter(0);
+    dragCounterRef.current = 0;
 
     const files = e.dataTransfer.files;
     if (!files || files.length === 0) return;
@@ -1037,20 +944,6 @@ export function FileManager({
     const fakeEvent = { target: { files } } as any;
     await handleFileUpload(fakeEvent);
   };
-
-  // 新增：R2容量状态
-  const [r2Usage, setR2Usage] = useState<number | null>(null);
-  useEffect(() => {
-    // 仅管理员请求
-    if (!isAdmin) return;
-    fetch(`${endpoint}/files/stat`, {
-      headers: headersWithAuth(),
-    })
-      .then(res => res.json())
-      .then((data: any) => {
-        if (data && data.r2 && typeof data.r2.used === 'number') setR2Usage(data.r2.used);
-      });
-  }, [isAdmin]);
 
   // 弹窗键盘事件和body锁定 - 统一管理所有弹窗状态
   const hasAnyModalOpen = showNewFolderDialog || !!visibleError || refDialogOpen || showMoveDialog || showRenameDialog || syncDetailOpen;
@@ -1064,14 +957,14 @@ export function FileManager({
 
   useModalBodyLock(hasAnyModalOpen);
 
-  // 卡片/列表共用操作按钮：常显（触控无 hover）、40px 触控区、中性色，
+  // 卡片/列表共用操作按钮：常显（触控无 hover）、44px 触控区（--touch-min）、中性色，
   // 仅删除用危险色，避免每个图标一种颜色抢主次
   const fileActionClass =
-    'w-full min-w-0 h-10 flex items-center justify-center rounded-control text-ink-2 hover:text-brand-text hover:bg-brand/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50';
+    'w-full min-w-0 h-touch flex items-center justify-center rounded-control text-ink-2 hover:text-brand-text hover:bg-brand/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50';
   const fileDangerActionClass =
-    'w-full min-w-0 h-10 flex items-center justify-center border-l border-line-subtle/60 rounded-r-control text-danger-text hover:bg-danger/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50';
+    'w-full min-w-0 h-touch flex items-center justify-center border-l border-line-subtle/60 rounded-r-control text-danger-text hover:bg-danger/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50';
   const refPillClass = (active: boolean) =>
-    `h-6 px-2 shrink-0 inline-flex items-center justify-center gap-1 rounded-control text-xs font-medium transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${active ? 'text-info-text bg-info/10 hover:bg-info/20 cursor-pointer' : 'text-ink-3 bg-surface-secondary cursor-default'}`;
+    `h-6 px-2 shrink-0 inline-flex items-center justify-center gap-1 rounded-control text-xs font-medium transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${active ? 'relative text-info-text bg-info/10 hover:bg-info/20 cursor-pointer after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[\'\']' : 'text-ink-3 bg-surface-secondary cursor-default'}`;
 
   // 骨架屏组件（与新卡片同构：头行图标+信息、底行操作，避免加载完成跳版）
   const FileSkeleton = () => (
@@ -1091,10 +984,10 @@ export function FileManager({
               </div>
             </div>
             <div className="grid grid-flow-col auto-cols-fr gap-1 border-t border-line-subtle/60 pt-2">
-              <div className="h-10 bg-ink/10 rounded-control"></div>
-              <div className="h-10 bg-ink/10 rounded-control"></div>
-              <div className="h-10 bg-ink/10 rounded-control"></div>
-              <div className="h-10 bg-ink/10 rounded-control"></div>
+              <div className="h-touch bg-ink/10 rounded-control"></div>
+              <div className="h-touch bg-ink/10 rounded-control"></div>
+              <div className="h-touch bg-ink/10 rounded-control"></div>
+              <div className="h-touch bg-ink/10 rounded-control"></div>
             </div>
           </div>
         ))}
@@ -1134,7 +1027,7 @@ export function FileManager({
               {/* 多选模式显式复选框（与列表一致），选中态不只靠边框颜色 */}
               {selecting && (
                 <label
-                  className="absolute top-1 right-1 z-10 w-10 h-10 flex items-center justify-center rounded-control cursor-pointer"
+                  className="absolute top-1 right-1 z-10 w-touch h-touch flex items-center justify-center rounded-control cursor-pointer"
                   onClick={(e: React.MouseEvent) => e.stopPropagation()}
                 >
                   <input
@@ -1189,7 +1082,7 @@ export function FileManager({
 
                 <div className="flex-1 min-w-0">
                   <h3
-                    className={`text-sm font-medium text-ink leading-snug line-clamp-2 break-all ${selecting ? 'pr-9' : ''}`}
+                    className={`text-sm font-medium text-ink leading-snug line-clamp-2 break-all ${selecting ? 'pr-12' : ''}`}
                     title={file.name}
                   >
                     {file.name && !/^[a-f0-9]{32,}$/.test(file.name)
@@ -1295,7 +1188,7 @@ export function FileManager({
           type="button"
           onClick={() => handleSortChange(key)}
           aria-label={`${t('sort.label')}: ${label}`}
-          className="h-10 px-2 -mx-2 flex items-center gap-1 rounded-control hover:text-brand-text transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+          className="h-touch px-2 -mx-2 flex items-center gap-1 rounded-control hover:text-brand-text transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
         >
           {label}
           {sortBy === key && (
@@ -1330,7 +1223,7 @@ export function FileManager({
                 {selecting && (
                   <td className="px-2 py-1 w-12">
                     <label
-                      className="w-10 h-10 flex items-center justify-center rounded-control cursor-pointer"
+                      className="w-touch h-touch flex items-center justify-center rounded-control cursor-pointer"
                       onClick={(e: React.MouseEvent) => e.stopPropagation()}
                     >
                       <input
@@ -1451,7 +1344,7 @@ export function FileManager({
   // 渲染面包屑 - 移动端优化
   const renderBreadcrumbs = () => {
     return (
-      <nav aria-label={t('files.root')} className="flex items-center w-full max-w-full text-sm mb-0 min-h-10 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <nav aria-label={t('files.root')} className="flex items-center w-full max-w-full text-sm mb-0 min-h-touch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {breadcrumbs.map((crumb, index) => (
           <div key={crumb.path} className="flex items-center flex-shrink-0">
             {index > 0 && <i className="ri-arrow-right-s-line mx-0.5 text-ink-3 text-sm" aria-hidden="true"></i>}
@@ -1462,7 +1355,7 @@ export function FileManager({
                 setCurrentPath(crumb.path);
                 setCurrentPage(1);
               }}
-              className={`h-10 px-2.5 rounded-control transition-all duration-base whitespace-nowrap ${
+              className={`h-touch px-2.5 rounded-control transition-all duration-base whitespace-nowrap ${
                 index === breadcrumbs.length - 1
                   ? 'font-medium text-brand-text bg-brand/10'
                   : 'text-ink-2 hover:bg-brand/10 hover:text-brand-text'
@@ -1476,25 +1369,6 @@ export function FileManager({
       </nav>
     );
   };
-
-  // 移除重复的modal-open类管理，由useModalBodyLock统一处理
-  // useEffect(() => {
-  //   const hasModal = showNewFolderDialog || errorMessage || refDialogOpen || showMoveDialog;
-  //   if (hasModal) {
-  //     document.body.classList.add('modal-open');
-  //     window.dispatchEvent(new Event('modal-toggle'));
-  //   } else {
-  //     document.body.classList.remove('modal-open');
-  //     window.dispatchEvent(new Event('modal-toggle'));
-  //   }
-  //   return () => {
-  //     document.body.classList.remove('modal-open');
-  //     window.dispatchEvent(new Event('modal-toggle'));
-  //   };
-  // }, [showNewFolderDialog, errorMessage, refDialogOpen, showMoveDialog]);
-
-  // 移除file-upload-success事件监听器，因为FileManager组件自己处理文件上传后的缓存更新
-  // 其他组件（如writing.tsx）的文件上传会触发此事件，但FileManager不需要监听自己的上传事件
 
   // 权限检查的 early return 放在全部 hooks 之后，避免 hooks 顺序随权限变化
   if (!isAdmin) {
@@ -1548,7 +1422,7 @@ export function FileManager({
       >
       {/* 上传进度条 */}
       {uploading && (
-        <div role="status" aria-live="polite" className="fixed top-0 left-0 w-full z-[12001] flex flex-col items-center px-4 pointer-events-none select-none">
+        <div role="status" aria-live="polite" className="fixed top-0 left-0 w-full z-critical flex flex-col items-center px-4 pointer-events-none select-none">
           {/* 品牌色进度条 */}
           <div className="w-full h-1.5 bg-surface-secondary rounded-pill shadow-enhanced overflow-hidden mt-2 mx-auto max-w-2xl">
             <div
@@ -1578,7 +1452,7 @@ export function FileManager({
       )}
       {/* 简化拖拽上传覆盖层 - 减少层级嵌套 */}
       {dragActive && (
-        <div className="absolute inset-0 z-[12000] pointer-events-none select-none bg-brand/10 backdrop-blur-sm rounded-card animate-in fade-in duration-300">
+        <div className="absolute inset-0 z-30 pointer-events-none select-none bg-brand/10 backdrop-blur-sm rounded-card animate-in fade-in duration-300">
           {/* 拖拽指示区域 */}
           <div className="absolute inset-3 sm:inset-4 border-2 border-dashed border-brand/60 rounded-modal flex items-center justify-center px-4">
             <div className="text-center space-y-4">
@@ -1593,7 +1467,7 @@ export function FileManager({
                   {t('files.drag_to_upload', { defaultValue: '松开上传文件' })}
                 </h3>
                 <p className="text-sm text-ink-2 max-w-xs mx-auto">
-                  支持多文件同时上传，自动生成缩略图
+                  {t('files.drop_hint')}
                 </p>
               </div>
 
@@ -1638,12 +1512,14 @@ export function FileManager({
                 : (selectionMode ? t('files.exit_select_mode', { defaultValue: '退出选择模式' }) : t('files.enter_select_mode', { defaultValue: '选择模式（批量操作）' }))}
               variant="secondary"
               size="medium"
+              className="min-w-touch min-h-touch"
               selected={selecting}
             />
             <Button
               onClick={() => setShowNewFolderDialog(true)}
               variant="secondary"
               ariaLabel={t('files.new_folder')}
+              className="min-h-touch min-w-touch"
             >
               <i className="ri-folder-add-line text-base" aria-hidden="true"></i>
               <span className="hidden md:inline">{t('files.new_folder')}</span>
@@ -1702,6 +1578,7 @@ export function FileManager({
             title={t('files.r2sync')}
               variant="secondary"
               size="medium"
+              className="min-w-touch min-h-touch"
               disabled={isSyncing}
             />
             {/* 唯一主按钮：上传（带文字、品牌填充、最右位置稳定） */}
@@ -1709,8 +1586,8 @@ export function FileManager({
               <Button
                 onClick={() => uploadInputRef.current?.click()}
                 variant="primary"
-                disabled={isUploading}
                 ariaLabel={t('files.upload')}
+                className="min-h-touch"
               >
                 <i className="ri-upload-2-line text-base" aria-hidden="true"></i>
                 <span>{t('files.upload')}</span>
@@ -1743,13 +1620,13 @@ export function FileManager({
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
               placeholder={t('files.search_placeholder')}
               aria-label={t('files.search_placeholder')}
-              className="block w-full h-10 pl-10 pr-10 border border-line-subtle rounded-control control-surface text-ink placeholder:text-control-placeholder focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all duration-base text-sm"
+              className="block w-full h-touch pl-10 pr-10 border border-line-subtle rounded-control control-surface text-ink placeholder:text-control-placeholder focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all duration-base text-sm"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-0 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-control text-ink-3 hover:text-brand-text hover:bg-brand/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-touch h-touch flex items-center justify-center rounded-control text-ink-3 hover:text-brand-text hover:bg-brand/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                 title={t('cancel')}
                 aria-label={t('cancel')}
               >
@@ -1766,7 +1643,7 @@ export function FileManager({
                 setTypeFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="h-10 pl-3 pr-8 border border-line-subtle rounded-control control-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all duration-base text-sm max-w-full appearance-none cursor-pointer min-w-[104px]"
+              className="h-touch pl-3 pr-8 border border-line-subtle rounded-control control-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all duration-base text-sm max-w-full appearance-none cursor-pointer min-w-[104px]"
               title={t('files.type_filter', { defaultValue: '类型过滤' })}
               aria-label={t('files.type_filter', { defaultValue: '类型过滤' })}
             >
@@ -1797,7 +1674,7 @@ export function FileManager({
                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
                   if (e.target.value !== sortBy) handleSortChange(e.target.value);
                 }}
-                className="h-10 pl-3 pr-8 border border-line-subtle rounded-control control-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all duration-base text-sm max-w-full appearance-none cursor-pointer min-w-[88px]"
+                className="h-touch pl-3 pr-8 border border-line-subtle rounded-control control-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all duration-base text-sm max-w-full appearance-none cursor-pointer min-w-[88px]"
                 title={t('sort.label')}
                 aria-label={t('sort.label')}
               >
@@ -1813,6 +1690,7 @@ export function FileManager({
               title={`${t('sort.label')}: ${sortOrder === 'asc' ? '↑' : '↓'}`}
               variant="secondary"
               size="medium"
+              className="min-w-touch min-h-touch"
               selected={sortOrder === 'desc'}
             />
             <div className="relative shrink-0">
@@ -1822,7 +1700,7 @@ export function FileManager({
                   setItemsPerPage(Number(e.target.value));
                   setCurrentPage(1);
                 }}
-                className="h-10 pl-3 pr-8 border border-line-subtle rounded-control control-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all duration-base text-sm max-w-full appearance-none cursor-pointer min-w-[88px]"
+                className="h-touch pl-3 pr-8 border border-line-subtle rounded-control control-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all duration-base text-sm max-w-full appearance-none cursor-pointer min-w-[88px]"
                 title={t('files.page_size') || '每页数量'}
                 aria-label={t('files.page_size') || '每页数量'}
               >
@@ -1837,7 +1715,7 @@ export function FileManager({
                 type="button"
                 onClick={() => setViewMode('grid')}
                 aria-pressed={viewMode === 'grid'}
-                className={`w-10 h-10 transition-all duration-base flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 ${viewMode === 'grid' ? 'bg-brand text-white' : 'hover:bg-brand/10 hover:text-brand-text text-ink-2'}`}
+                className={`w-touch h-touch transition-all duration-base flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 ${viewMode === 'grid' ? 'bg-brand text-white' : 'hover:bg-brand/10 hover:text-brand-text text-ink-2'}`}
                 title={t('files.grid_view')}
                 aria-label={t('files.grid_view')}
               >
@@ -1847,7 +1725,7 @@ export function FileManager({
                 type="button"
                 onClick={() => setViewMode('list')}
                 aria-pressed={viewMode === 'list'}
-                className={`w-10 h-10 border-l border-line-subtle/60 transition-all duration-base flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 ${viewMode === 'list' ? 'bg-brand text-white' : 'hover:bg-brand/10 hover:text-brand-text text-ink-2'}`}
+                className={`w-touch h-touch border-l border-line-subtle/60 transition-all duration-base flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 ${viewMode === 'list' ? 'bg-brand text-white' : 'hover:bg-brand/10 hover:text-brand-text text-ink-2'}`}
                 title={t('files.list_view')}
                 aria-label={t('files.list_view')}
               >
@@ -1881,7 +1759,7 @@ export function FileManager({
       {selecting && selectedFiles.length > 0 && (
         <div className="sticky bottom-3 z-20 mx-3 sm:mx-auto sm:w-fit max-w-full rounded-card border border-line-subtle/60 bg-surface shadow-enhanced-lg px-3 py-2">
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <span className="inline-flex items-center gap-1.5 h-10 px-2 text-sm font-medium text-ink-2" aria-live="polite">
+            <span className="inline-flex items-center gap-1.5 h-touch px-2 text-sm font-medium text-ink-2" aria-live="polite">
               <i className="ri-checkbox-multiple-line text-brand-text" aria-hidden="true"></i>
               {t('files.selected', { count: selectedFiles.length })}
               {countOffPageSelection(selectedFiles, files) > 0 && (
@@ -1896,7 +1774,7 @@ export function FileManager({
             <button
               type="button"
               onClick={() => setSelectedFiles([])}
-              className="w-10 h-10 flex items-center justify-center rounded-control text-ink-3 hover:text-brand-text hover:bg-brand/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              className="w-touch h-touch flex items-center justify-center rounded-control text-ink-3 hover:text-brand-text hover:bg-brand/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               title={t('cancel')}
               aria-label={t('cancel')}
             >
@@ -1906,7 +1784,7 @@ export function FileManager({
             <button
               type="button"
               onClick={handleBatchDownload}
-              className="h-10 px-3 inline-flex items-center gap-1.5 text-sm border border-line-subtle/60 text-ink-2 rounded-control transition-colors duration-base hover:border-brand hover:text-brand-text hover:bg-brand/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              className="h-touch px-3 inline-flex items-center gap-1.5 text-sm border border-line-subtle/60 text-ink-2 rounded-control transition-colors duration-base hover:border-brand hover:text-brand-text hover:bg-brand/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               title={t('files.download')}
               aria-label={t('files.download')}
             >
@@ -1916,7 +1794,7 @@ export function FileManager({
             <button
               type="button"
               onClick={handleBatchMove}
-              className="h-10 px-3 inline-flex items-center gap-1.5 text-sm border border-line-subtle/60 text-ink-2 rounded-control transition-colors duration-base hover:border-brand hover:text-brand-text hover:bg-brand/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              className="h-touch px-3 inline-flex items-center gap-1.5 text-sm border border-line-subtle/60 text-ink-2 rounded-control transition-colors duration-base hover:border-brand hover:text-brand-text hover:bg-brand/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               title={t('files.move')}
               aria-label={t('files.move')}
             >
@@ -1926,7 +1804,7 @@ export function FileManager({
             <button
               type="button"
               onClick={handleBatchDelete}
-              className="h-10 px-3 inline-flex items-center gap-1.5 text-sm font-medium bg-danger text-white border border-danger rounded-control shadow-enhanced transition-colors duration-base hover:bg-danger-hover active:bg-danger-active focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              className="h-touch px-3 inline-flex items-center gap-1.5 text-sm font-medium bg-danger text-white border border-danger rounded-control shadow-enhanced transition-colors duration-base hover:bg-danger-hover active:bg-danger-active focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               title={t('files.delete')}
               aria-label={t('files.delete')}
             >
@@ -1937,7 +1815,7 @@ export function FileManager({
             <button
               type="button"
               onClick={handleConfirmSelection}
-              className="h-10 px-4 inline-flex items-center gap-1.5 text-sm font-medium bg-brand text-white border border-brand rounded-control shadow-enhanced transition-colors duration-base hover:bg-brand-hover active:bg-brand-active focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              className="h-touch px-4 inline-flex items-center gap-1.5 text-sm font-medium bg-brand text-white border border-brand rounded-control shadow-enhanced transition-colors duration-base hover:bg-brand-hover active:bg-brand-active focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               title={t('files.confirm_selection')}
               aria-label={t('files.confirm_selection')}
             >
@@ -1962,14 +1840,14 @@ export function FileManager({
             <input
               ref={folderNameInputRef}
               type="text"
-              className="w-full h-10 px-3 border border-line-subtle rounded-control control-surface text-ink placeholder:text-control-placeholder focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              className="w-full h-touch px-3 border border-line-subtle rounded-control control-surface text-ink placeholder:text-control-placeholder focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
               placeholder={t('files.folder_name')}
               aria-label={t('files.folder_name')}
               autoFocus
             />
             <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
-              <Button onClick={() => setShowNewFolderDialog(false)} title={t('cancel')} secondary className="min-w-[88px]" />
-              <Button onClick={handleCreateFolder} title={typeof t('create_action.title') === 'string' ? t('create_action.title') : '创建'} className="min-w-[88px]" />
+              <Button onClick={() => setShowNewFolderDialog(false)} title={t('cancel')} secondary className="min-w-[88px] min-h-touch" />
+              <Button onClick={handleCreateFolder} title={typeof t('create_action.title') === 'string' ? t('create_action.title') : '创建'} className="min-w-[88px] min-h-touch" />
             </div>
           </div>
         </AppModal>
@@ -1987,8 +1865,8 @@ export function FileManager({
             <h3 className="text-base font-semibold text-danger-text mb-4">{t('alert')}</h3>
             <p className="mb-6 text-ink-2 break-words">{t('files.load_error', { error: visibleError })}</p>
             <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
-              <Button onClick={closeErrorDialog} title={t('close')} secondary className="min-w-[88px]" />
-              <Button onClick={retryAfterError} title={t('retry', { defaultValue: '重试' })} className="min-w-[88px]" />
+              <Button onClick={closeErrorDialog} title={t('close')} secondary className="min-w-[88px] min-h-touch" />
+              <Button onClick={retryAfterError} title={t('retry', { defaultValue: '重试' })} className="min-w-[88px] min-h-touch" />
             </div>
           </div>
         </AppModal>
@@ -2022,7 +1900,7 @@ export function FileManager({
               </ul>
             )}
             <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
-              <Button onClick={() => setRefDialogOpen(false)} title={t('close')} secondary className="min-w-[88px]" />
+              <Button onClick={() => setRefDialogOpen(false)} title={t('close')} secondary className="min-w-[88px] min-h-touch" />
             </div>
           </div>
         </AppModal>
@@ -2068,7 +1946,7 @@ export function FileManager({
                         disabled={isDisabled}
                         title={isDisabled ? t('files.move_folder_disabled_self') : folderPath}
                         onClick={() => setMoveTargetPath(folderPath)}
-                        className={`w-full min-h-10 px-3 py-2 text-left text-sm rounded-control break-all transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
+                        className={`w-full min-h-touch px-3 py-2 text-left text-sm rounded-control break-all transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
                           isSelected
                             ? 'bg-brand/10 text-brand-text font-medium'
                             : 'text-ink hover:bg-surface-secondary'
@@ -2094,7 +1972,7 @@ export function FileManager({
                 <div className="text-sm text-ink-2 mt-3 mb-2">{t('files.move_or_type')}</div>
                 <input
                   type="text"
-                  className="w-full h-10 px-3 border border-line-subtle rounded-control control-surface text-ink placeholder:text-control-placeholder focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                  className="w-full h-touch px-3 border border-line-subtle rounded-control control-surface text-ink placeholder:text-control-placeholder focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
                   placeholder={t('files.target_folder')}
                   aria-label={t('files.target_folder')}
                   value={moveTargetPath}
@@ -2112,12 +1990,12 @@ export function FileManager({
                   );
                 })()}
                 <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
-                  <Button onClick={() => setShowMoveDialog(false)} title={t('cancel')} secondary className="min-w-[88px]" />
+                  <Button onClick={() => setShowMoveDialog(false)} title={t('cancel')} secondary className="min-w-[88px] min-h-touch" />
                   <Button
                     onClick={runMovePrecheck}
                     title={movePrechecking ? t('files.moving') : t('files.move_precheck_button')}
                     disabled={movePrechecking}
-                    className="min-w-[88px]"
+                    className="min-w-[88px] min-h-touch"
                   />
                 </div>
               </>
@@ -2179,13 +2057,13 @@ export function FileManager({
                     title={t('files.move_back')}
                     secondary
                     disabled={moving}
-                    className="min-w-[88px]"
+                    className="min-w-[88px] min-h-touch"
                   />
                   <Button
                     onClick={executeBatchMove}
                     title={moving ? t('files.moving') : t('files.move_confirm_execute')}
                     disabled={moving || movePrecheck.executable.length === 0}
-                    className="min-w-[88px]"
+                    className="min-w-[88px] min-h-touch"
                   />
                 </div>
               </>
@@ -2206,7 +2084,7 @@ export function FileManager({
             <h3 className="text-base font-semibold text-ink mb-4">{t('files.rename_prompt') || '请输入新文件名'}</h3>
             <input
               type="text"
-              className="w-full h-10 px-3 border border-line-subtle rounded-control control-surface text-ink placeholder:text-control-placeholder focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              className="w-full h-touch px-3 border border-line-subtle rounded-control control-surface text-ink placeholder:text-control-placeholder focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
               value={renameValue}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRenameValue(e.target.value)}
               aria-label={t('files.rename_prompt')}
@@ -2222,8 +2100,8 @@ export function FileManager({
               );
             })()}
             <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
-              <Button onClick={() => setShowRenameDialog(false)} title={t('cancel')} secondary className="min-w-[88px]" />
-              <Button onClick={confirmRename} title={t('confirm')} className="min-w-[88px]" />
+              <Button onClick={() => setShowRenameDialog(false)} title={t('cancel')} secondary className="min-w-[88px] min-h-touch" />
+              <Button onClick={confirmRename} title={t('confirm')} className="min-w-[88px] min-h-touch" />
             </div>
           </div>
         </AppModal>
@@ -2252,7 +2130,7 @@ export function FileManager({
               </div>
             )}
             <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
-              <Button onClick={() => setSyncDetailOpen(false)} title={t('close')} secondary className="min-w-[88px]" />
+              <Button onClick={() => setSyncDetailOpen(false)} title={t('close')} secondary className="min-w-[88px] min-h-touch" />
             </div>
           </div>
         </AppModal>

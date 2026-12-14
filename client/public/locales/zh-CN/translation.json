@@ -109,7 +109,8 @@
     },
     "confirm": "确定要删除吗？",
     "success": "删除成功",
-    "title": "删除"
+    "title": "删除",
+    "error": "删除失败"
   },
   "description": "描述",
   "draft": "草稿",
@@ -137,7 +138,22 @@
     "article_list_loading": "文章列表加载中",
     "draft_only_visible": "(仅自己可见)",
     "unlisted_link_access": "(有链接才能访问)",
-    "network": "网络错误，请重试"
+    "network": "网络错误，请重试",
+    "label": "错误",
+    "load_feeds_failed": "文章列表加载失败",
+    "page_load_failed": "页面加载失败",
+    "page_load_failed_hint": "可能是网络波动或版本更新，请重试。",
+    "search_failed": "搜索失败",
+    "app_crashed": "页面出错了",
+    "app_crashed_hint": "刷新后通常可以恢复；若反复出现，请稍后再试。",
+    "animation_failed": "动画加载失败",
+    "animation_fallback": "动画组件遇到了问题，已切换到静态模式。页面功能不受影响。",
+    "retry_loading": "重试加载",
+    "view_details": "查看错误详情",
+    "info": "错误信息:",
+    "stack": "错误堆栈:",
+    "component_stack": "组件堆栈:",
+    "chart_render_failed": "图表渲染失败，请刷新页面重试"
   },
   "feed": "动态",
   "feed_card": {
@@ -293,7 +309,17 @@
     "delete_skipped_batch": "跳过 {{count}} 个（旧数据或路径无效）",
     "delete_failed_batch": "删除失败 {{count}} 个",
     "delete_none": "未删除任何文件，可能为旧数据或路径无效",
-    "d1_usage": "D1 已用：{{used}}"
+    "d1_usage": "D1 已用：{{used}}",
+    "enter_select_mode": "选择模式（批量操作）",
+    "exit_select_mode": "退出选择模式",
+    "preview_too_large": "文件较大（{{size}}），在线预览可能卡顿，请下载后查看",
+    "preview_truncated_entries": "压缩包条目较多，仅显示前 {{shown}} 个（共 {{total}} 个）",
+    "preview_truncated_rows": "表格较大，仅显示前 {{shown}} 行（共 {{total}} 行），完整内容请下载查看",
+    "preview_truncated_text": "文件较大，仅显示前 {{shown}} 字符（共 {{total}} 字符），完整内容请下载查看",
+    "selected_off_page": "（含其他页 {{count}} 个）",
+    "upload_partial_failed": "上传完成：成功 {{success}} 个，失败 {{failed}} 个（{{names}}）",
+    "drop_hint": "支持多文件同时上传，自动生成缩略图",
+    "syncing_files": "正在同步文件..."
   },
   "footer": {
     "rss": "RSS 订阅链接",
@@ -526,7 +552,17 @@
     "wordpress": {
       "desc": "上传 WordPress 导出的 XML 文件",
       "title": "从 WordPress 导入"
-    }
+    },
+    "current_empty": "（未设置）",
+    "current_off": "已关闭",
+    "current_on": "已开启",
+    "current_value": "当前值",
+    "import_confirm_count": "共 {{count}} 篇内容，导入后将创建为文章（重复标题可能被跳过）",
+    "import_confirm_file": "文件",
+    "import_confirm_title": "确认导入 WordPress 文章？",
+    "import_not_wxr": "该文件不像 WordPress 导出文件（WXR），已禁止导入，请重新选择",
+    "importing": "导入中…",
+    "load_failed": "配置加载失败，已禁止编辑以免覆盖现有配置"
   },
   "sitename": "站点名称",
   "site": {
@@ -624,7 +660,23 @@
     "unauthorized": {
       "title": "写作权限受限",
       "description": "写作功能仅限管理员使用。请使用管理员账户登录后再试。"
-    }
+    },
+    "editor_fallback": "编辑器加载失败，已切换到纯文本编辑（内容不受影响）",
+    "summary_placeholder": "文章摘要（留空则自动截取正文）",
+    "toolbar_group": {
+      "callout": "提示",
+      "code": "代码",
+      "edit": "编辑",
+      "format": "格式",
+      "heading": "标题",
+      "insert": "插入",
+      "list": "列表",
+      "mark": "标记",
+      "quick": "快速插入",
+      "structure": "结构",
+      "style": "样式"
+    },
+    "toolbar_more": "更多工具"
   },
   "year$year": "{{year}} 年",
   "templates": {
@@ -820,7 +872,9 @@
     "loadError": "音频加载失败",
     "playError": "播放失败",
     "volume": "音量",
-    "defaultTitle": "背景音乐"
+    "defaultTitle": "背景音乐",
+    "progress": "播放进度",
+    "click_to_play": "点击任意位置开始播放"
   },
   "feedDetail": {
     "publishDate": "发布日期",
@@ -836,7 +890,10 @@
     "qq": "分享到 QQ",
     "telegram": "分享到 Telegram",
     "wechat": "生成微信分享二维码",
-    "copyLink": "复制链接"
+    "copyLink": "复制链接",
+    "system": "系统分享",
+    "copied": "已复制",
+    "copyFailed": "复制失败，请手动复制地址栏链接"
   },
   "settingsTabs": {
     "basic": "基础设置",
@@ -927,7 +984,9 @@
     "title": "目录",
     "empty": {
       "description": "文章内容加载后将显示目录"
-    }
+    },
+    "close": "关闭目录",
+    "show": "显示目录"
   },
   "hashtags": "标签",
   "hashtag": {
@@ -947,7 +1006,10 @@
     },
     "title": "朋友",
     "total$count_one": "{{count}} 位朋友",
-    "total$count_other": "{{count}} 位朋友"
+    "total$count_other": "{{count}} 位朋友",
+    "apply_login_required": "申请友链需要先登录，填写后点提交将打开登录",
+    "empty": "暂无友链",
+    "invalid_url": "链接与头像必须是 http/https 开头的完整网址"
   },
   "markdown": {
     "heading": "标题",
@@ -972,7 +1034,12 @@
     "insert": "插入",
     "advanced": "高级",
     "tools": "工具",
-    "insert_file": "插入文件"
+    "insert_file": "插入文件",
+    "no_language": "未指定语言",
+    "inserted_text": "插入文本",
+    "variable": "变量",
+    "code_block_placeholder": "[代码块]",
+    "table_placeholder": "[表格]"
   },
   "toolbar": {
     "undo": {
@@ -1229,7 +1296,15 @@
     "loading": "正在加载...",
     "processing": "正在处理...",
     "uploading": "正在上传 {{filename}}",
-    "operation_failed": "操作失败"
+    "operation_failed": "操作失败",
+    "type_success": "成功通知",
+    "type_error": "错误通知",
+    "type_warning": "警告通知",
+    "type_info": "信息通知",
+    "type_loading": "加载通知",
+    "type_progress": "进度通知",
+    "close": "关闭通知",
+    "close_hint": "按 ESC 键或点击关闭"
   },
   "config": {
     "load_failed": "站点配置加载失败，当前使用本地/默认配置。",
@@ -1241,7 +1316,9 @@
   "deleting": "删除中...",
   "saving": "保存中...",
   "oauth": {
-    "processing": "正在处理登录..."
+    "processing": "正在处理登录...",
+    "back_home": "返回首页",
+    "failed": "登录失败，链接可能已过期，请重新登录。"
   },
   "delete_error": "不能删除系统目录",
   "states": {
@@ -1252,5 +1329,28 @@
     "previous": "上一页",
     "next": "下一页",
     "page": "第 {{page}} 页"
+  },
+  "image": {
+    "view": "查看大图"
+  },
+  "no_more_data": "没有更多了",
+  "profile": {
+    "load_failed": "用户信息加载失败，写作/文件/设置页可能无法打开。",
+    "relogin": "重新登录",
+    "session_expired": "登录已过期，请重新登录。"
+  },
+  "retry": "重试",
+  "back_to_top": "返回顶部",
+  "search": {
+    "no_results": "暂无搜索结果"
+  },
+  "today": "今日",
+  "a11y": {
+    "animated_eye": "动画眼睛",
+    "robot_avatar": "机器人头像",
+    "animated_robot": "动画机器人头像",
+    "typing": "正在输入: {{text}}",
+    "article_list": "文章列表主内容",
+    "sidebar": "侧边栏"
   }
 }

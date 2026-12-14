@@ -79,10 +79,10 @@ export function AnnouncementCard({ className = '', maxAnnouncements = 3 }: Annou
   const formatDate = (dateString: string) => {
     try {
       const date = new Date(dateString);
-      return date.toLocaleDateString('zh-CN', {
+      return date.toLocaleDateString(i18n.language, {
         month: 'numeric',
         day: 'numeric'
-      }).replace('/', '月') + '日';
+      });
     } catch {
       return formatRelativeTime(dateString);
     }

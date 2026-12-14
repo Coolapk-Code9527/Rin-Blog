@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FileItem } from '../../types/api';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -13,7 +13,6 @@ import { sanitizePreviewHtml } from '../../utils/sanitizeHtml';
 import { PREVIEW_LIMITS, isPreviewTooLarge, truncatePreviewText, capSheetData } from '../../utils/filePreviewLimits';
 import {
   MODAL_Z_INDEX,
-  MODAL_CONTAINER_CLASSES,
   useModalKeyboard,
   useModalBodyLock
 } from '../../utils/modal-config';
@@ -315,7 +314,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
         <div className="font-medium">{t('files.load_error', { error: 'File not found or index error' })}</div>
         <button
           type="button"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control bg-brand px-4 text-sm font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-control bg-brand px-4 text-sm font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           onClick={onClose}
           aria-label={t('close')}
           title={t('close')}
@@ -388,7 +387,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
 
   // 按钮层级：下载=主操作(brand 填充)，打开/复制/关闭=次操作(control 描边)；
   // 本组件无删除入口（props 只有 files/current/onClose），不虚构删除按钮。
-  const btnBase = 'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
+  const btnBase = 'inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
   const btnPrimary = `${btnBase} bg-brand text-white shadow-enhanced hover:bg-brand-hover active:bg-brand-active`;
   const btnSecondary = `${btnBase} border border-line-subtle bg-control text-ink hover:bg-control-hover`;
   const btnNav = 'absolute top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-line-subtle bg-surface/95 text-xl text-ink shadow-enhanced-lg transition-colors hover:bg-control-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand';
@@ -453,7 +452,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
                       key={f.key}
                       type="button"
                       role="menuitem"
-                      className="flex min-h-[44px] w-full items-center rounded-control px-3 text-left text-sm transition-colors hover:bg-control-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      className="flex min-h-touch w-full items-center rounded-control px-3 text-left text-sm transition-colors hover:bg-control-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                       onClick={() => handleCopy(f.key)}
                     >
                       {f.label}

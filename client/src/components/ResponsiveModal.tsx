@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import i18n from 'i18next';
 import { AppModal } from './modal';
 import {
   macOSModalStyles,
@@ -184,8 +185,8 @@ export function ResponsiveModal({
               <button
                 onClick={onClose}
                 disabled={disabled}
-                className="ml-auto p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
-                aria-label="关闭"
+                className="ml-auto min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-label={i18n.t('close')}
               >
                 <i className="ri-close-line text-xl text-gray-500 dark:text-gray-400"></i>
               </button>

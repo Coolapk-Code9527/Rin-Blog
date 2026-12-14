@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import i18n from 'i18next';
 import { MODAL_Z_INDEX, MODAL_ANIMATIONS } from '../../utils/modal-config';
 import { useGlassEffect, GLASS_LAYERS } from '../../hooks/useGlassEffect';
 
@@ -215,12 +216,12 @@ function ToastItemComponent({ toast, onRemove }: { toast: ToastItem; onRemove: (
   // 获取ARIA标签
   const getAriaLabel = () => {
     const typeLabels = {
-      success: '成功通知',
-      error: '错误通知',
-      warning: '警告通知',
-      info: '信息通知',
-      loading: '加载通知',
-      progress: '进度通知'
+      success: i18n.t('notification.type_success'),
+      error: i18n.t('notification.type_error'),
+      warning: i18n.t('notification.type_warning'),
+      info: i18n.t('notification.type_info'),
+      loading: i18n.t('notification.type_loading'),
+      progress: i18n.t('notification.type_progress')
     };
     return `${typeLabels[toast.type || 'info']}: ${toast.message}`;
   };
@@ -276,7 +277,7 @@ function ToastItemComponent({ toast, onRemove }: { toast: ToastItem; onRemove: (
         <div className="flex items-center gap-1 flex-shrink-0">
           {toast.action && (
             <button
-              className="text-xs px-2 py-1 rounded whitespace-nowrap bg-white/20 hover:bg-white/30 dark:bg-black/20 dark:hover:bg-black/30 transition-colors duration-150"
+              className="text-xs px-3 min-h-[44px] rounded whitespace-nowrap bg-white/20 hover:bg-white/30 dark:bg-black/20 dark:hover:bg-black/30 transition-colors duration-150"
               onClick={toast.action.onClick}
             >
               {toast.action.label}
@@ -285,10 +286,10 @@ function ToastItemComponent({ toast, onRemove }: { toast: ToastItem; onRemove: (
 
           {(toast.persistent || toast.action) && (
             <button
-              className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 p-1 rounded-full transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2"
+              className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2"
               onClick={() => onRemove(toast.id)}
-              aria-label="关闭通知"
-              title="按 ESC 键或点击关闭"
+              aria-label={i18n.t('notification.close')}
+              title={i18n.t('notification.close_hint')}
             >
               <i className="ri-close-line text-sm"></i>
             </button>

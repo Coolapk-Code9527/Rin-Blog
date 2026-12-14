@@ -22,7 +22,7 @@ import '../utils/thumb.css';
 import { useToast } from '../hooks/useToast';
 import { PageContainer } from "../components/container";
 import { Waiting } from "../components/loading";
-import { macOSModalStyles, MODAL_CONTAINER_CLASSES, useModalKeyboard, useModalBodyLock } from "../utils/modal-config";
+import { macOSModalStyles, MODAL_CONTAINER_CLASSES, MODAL_Z_INDEX, useModalKeyboard, useModalBodyLock } from "../utils/modal-config";
 import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
 import { ProfileContext } from "../state/profile";
 import UnauthorizedAccess from "../components/UnauthorizedAccess";
@@ -30,7 +30,6 @@ import { AnnouncementManager } from "../components/sidebar/AnnouncementManager";
 import { ExtendedConfigContext } from "../context/ConfigContext";
 import { configUpdateManager } from "../utils/ConfigUpdateManager";
 import { parseWordPressImportPreview, type WordPressImportPreview } from "../utils/settingsImport";
-import type { ViewMode } from "../components/view_toggle";
 
 
 
@@ -66,7 +65,7 @@ export function Settings() {
 
     const [clientConfig, setClientConfig] = useState<ConfigWrapper>(defaultClientConfigWrapper);
     const [serverConfig, setServerConfig] = useState<ConfigWrapper>(defaultServerConfigWrapper);
-    const { showAlert, showConfirm } = useGlobalDialog();
+    const { showConfirm } = useGlobalDialog();
     const { showToast } = useToast();
 
     // 标签页状态管理
@@ -399,11 +398,11 @@ export function Settings() {
         return (
             <div className="flex flex-col justify-center items-center">
                 <PageContainer>
-                    <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl">
+                    <div className="mb-4 p-4 bg-danger/10 border border-danger/20 rounded-xl">
                         <div className="flex items-center justify-between gap-3 flex-wrap">
                             <div className="flex items-center min-w-0">
-                                <i className="ri-error-warning-line text-red-500 mr-2 flex-shrink-0"></i>
-                                <span className="text-red-700 dark:text-red-300 break-words">
+                                <i className="ri-error-warning-line text-danger-text mr-2 flex-shrink-0"></i>
+                                <span className="text-danger-text break-words">
                                     {t('settings.load_failed', { defaultValue: '配置加载失败，已禁止编辑以免覆盖现有配置' })}
                                     {configError ? `: ${errorToMessage(configError) || t('error.network', { defaultValue: '网络错误，请重试' })}` : ''}
                                 </span>
@@ -411,7 +410,7 @@ export function Settings() {
                             <Button
                                 variant="danger"
                                 onClick={() => { invalidateClientCache(); invalidateServerCache(); }}
-                                className="!h-auto !px-3 !py-1 !text-sm !bg-red-100 dark:!bg-red-800 !text-red-700 dark:!text-red-300 !rounded-lg hover:!bg-red-200 dark:hover:!bg-red-700 !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0 flex-shrink-0"
+                                className="!h-auto !min-h-touch !px-4 !py-2 !text-sm !bg-danger/10 !text-danger-text !rounded-lg hover:!bg-danger/20 !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0 flex-shrink-0"
                             >
                                 {t('retry', { defaultValue: '重试' })}
                             </Button>
@@ -452,7 +451,7 @@ export function Settings() {
                                         variant="ghost"
                                         selected={activeTab === tab.id}
                                         onClick={() => setActiveTab(tab.id)}
-                                        className={`!h-auto !px-4 !py-2.5 !rounded-lg !gap-2 hover:!translate-y-0 ${
+                                        className={`!h-auto !min-h-touch !px-4 !py-2.5 !rounded-lg !gap-2 hover:!translate-y-0 ${
                                             activeTab === tab.id
                                                 ? '!bg-white dark:!bg-neutral-700 hover:!bg-white dark:hover:!bg-neutral-700 active:!bg-white dark:active:!bg-neutral-700 !text-brand-text !border-transparent !shadow-sm !ring-transparent focus-visible:!ring-brand/50'
                                                 : '!text-neutral-600 dark:!text-neutral-400 hover:!text-neutral-800 dark:hover:!text-neutral-200 hover:!bg-white/50 dark:hover:!bg-neutral-700/50 active:!bg-transparent'
@@ -508,7 +507,7 @@ export function Settings() {
                                 )}
                             </>
                         ) : (
-                            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+                            <p className="text-sm text-danger-text" role="alert">
                                 {t('settings.import_not_wxr', { defaultValue: '该文件不像 WordPress 导出文件（WXR），已禁止导入，请重新选择' })}
                             </p>
                         )}
@@ -517,8 +516,9 @@ export function Settings() {
                                 onClick={confirmImport}
                                 title={importing ? t('settings.importing', { defaultValue: '导入中…' }) : t('confirm')}
                                 disabled={importing || !pendingImport.preview.looksLikeWxr || pendingImport.preview.itemCount === 0}
+                                className="min-h-touch"
                             />
-                            <Button secondary onClick={() => setPendingImport(null)} title={t('cancel')} disabled={importing} />
+                            <Button secondary onClick={() => setPendingImport(null)} title={t('cancel')} disabled={importing} className="min-h-touch" />
                         </div>
                     </div>
                 )}
@@ -544,7 +544,7 @@ export function Settings() {
                     },
                     overlay: {
                         backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                        zIndex: 1000
+                        zIndex: MODAL_Z_INDEX.MODAL
                     }
                 }}
             >
@@ -568,7 +568,7 @@ export function Settings() {
                         </ul>
                     </div>
                     <div className="w-full flex flex-col items-center mt-4">
-                        <Button title={t('close')} onClick={() => setIsOpen(false)} />
+                        <Button title={t('close')} onClick={() => setIsOpen(false)} className="min-h-touch" />
                     </div>
                 </div>
             </Modal>
@@ -732,7 +732,7 @@ function ItemInput({ title, configKeyTitle, description, type, configKey }: { ti
                         </h3>
                         <div className="flex items-center space-x-2 ml-3">
                             {loading && <InlineSpinner size="small" />}
-                            <Button title={t('update.title')} onClick={() => {
+                            <Button title={t('update.title')} className="min-h-touch" onClick={() => {
                                 setIsOpen(true);
                             }} />
                         </div>
@@ -762,11 +762,11 @@ function ItemInput({ title, configKeyTitle, description, type, configKey }: { ti
                         setValue(e.target.value);
                     }} className="rounded-xl p-2 bg-secondary min-h-32 w-full t-primary" />
                     <div className="w-full flex flex-row items-center justify-center space-x-2 mt-4">
-                        <Button onClick={() => {
+                        <Button className="min-h-touch" onClick={() => {
                             setIsOpen(false);
                             updateConfig(type, configKey, value);
                         }} title={t('confirm')} />
-                        <Button secondary onClick={() => {
+                        <Button secondary className="min-h-touch" onClick={() => {
                             setIsOpen(false);
                         }} title={t('cancel')} />
                     </div>
@@ -807,7 +807,7 @@ function ItemButton({
                             {title}
                         </h3>
                         <div className="flex items-center ml-3">
-                            <Button title={buttonTitle} onClick={() => {
+                            <Button title={buttonTitle} className="min-h-touch" onClick={() => {
                                 showConfirm(alertTitle, alertDescription, onConfirm);
                             }} />
                         </div>
@@ -871,6 +871,7 @@ function ItemWithUpload({
                                     inputRef.current?.click();
                                 }}
                                 title={t("upload.title")}
+                                className="min-h-touch"
                             />
                         </div>
                     </div>
@@ -993,7 +994,7 @@ function ItemViewModeConfig({ title, description }: { title: string, description
                                 disabled={loading}
                                 ariaLabel={option.description}
                                 className={`
-                                    flex-1 !h-auto !px-3 !py-2.5 !rounded-lg !text-sm !gap-2 hover:!translate-y-0
+                                    flex-1 !h-auto !min-h-touch !px-3 !py-2.5 !rounded-lg !text-sm !gap-2 hover:!translate-y-0
                                     ${currentMode === option.key
                                         ? '!bg-theme/10 hover:!bg-theme/10 active:!bg-theme/10 !text-brand-text !border-theme/30 !shadow-sm !ring-transparent focus-visible:!ring-brand/50'
                                         : '!bg-neutral-50 dark:!bg-neutral-800 !text-neutral-600 dark:!text-neutral-400 !border-line-subtle hover:!bg-neutral-100 dark:hover:!bg-neutral-700 hover:!text-neutral-600 dark:hover:!text-neutral-400 !shadow-none hover:!shadow-none'

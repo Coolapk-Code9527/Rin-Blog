@@ -112,7 +112,7 @@ export function PersonalInfoSection() {
             href={link}
             target={platform === 'email' || platform === 'wechat' || platform === 'qq' ? '_self' : '_blank'}
             rel={platform === 'email' || platform === 'wechat' || platform === 'qq' ? undefined : 'noopener noreferrer'}
-            className="group flex items-center justify-center w-10 h-10 rounded-full bg-blue-500 hover:bg-blue-600 text-white transition-all duration-300 shadow-sm hover:shadow-md hover:scale-110 active:scale-95"
+            className="group flex items-center justify-center w-11 h-11 rounded-full bg-blue-600 hover:bg-blue-700 text-white transition-all duration-300 shadow-sm hover:shadow-md hover:scale-110 active:scale-95"
             title={`${platform}: ${value}`}
             aria-label={`${platform}: ${value}`}
           >

@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useState, memo } from 'react';
+import i18n from 'i18next';
 import { SidebarContainer } from '../sidebar/SidebarContainer';
 import { ClientConfigContext } from '../../state/config';
 import { getSidebarConfig } from '../../utils/sidebarConfig';
@@ -154,7 +155,7 @@ function ArticleListLayoutComponent({
         <main
           className={`min-w-0 ${transitionClass}`}
           role="main"
-          aria-label="文章列表主内容"
+          aria-label={i18n.t('a11y.article_list')}
         >
           {children}
         </main>
@@ -162,9 +163,9 @@ function ArticleListLayoutComponent({
         {/* 侧边栏区域 - 与内容自然对齐 */}
         {shouldReserveSidebarSpace && (
           <aside
-            className={`hidden lg:block sticky top-[5.5rem] self-start flex flex-col z-20 max-h-[calc(100dvh-6.5rem)] overflow-y-auto overscroll-contain pr-1 pb-2 ${transitionClass}`}
+            className={`hidden lg:block sticky top-[5.5rem] self-start flex flex-col z-sticky max-h-[calc(100dvh-6.5rem)] overflow-y-auto overscroll-contain pr-1 pb-2 ${transitionClass}`}
             role="complementary"
-            aria-label="侧边栏"
+            aria-label={i18n.t('a11y.sidebar')}
             style={{
               animation: enableTransitions ? 'slideInRight 0.3s ease-out' : undefined
             }}

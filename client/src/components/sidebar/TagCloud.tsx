@@ -17,12 +17,12 @@ export function TagCloud({ className = '', maxTags = 10 }: TagCloudProps) {
 
   // 计算标签字体大小（基于文章数量，但范围更小）- 移动端优化
   const getTagSize = (feedCount: number, maxCount: number) => {
-    if (maxCount === 0) return 'text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 sm:py-1.5';
+    if (maxCount === 0) return 'text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 sm:py-1.5 [@media(pointer:coarse)]:min-h-[40px]';
 
     const ratio = feedCount / maxCount;
-    if (ratio >= 0.8) return 'text-xs sm:text-sm font-semibold px-2 sm:px-3 py-1 sm:py-2';
-    if (ratio >= 0.6) return 'text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 sm:py-1.5';
-    return 'text-xs sm:text-sm font-medium px-2 sm:px-2.5 py-1 sm:py-1.5';
+    if (ratio >= 0.8) return 'text-xs sm:text-sm font-semibold px-2 sm:px-3 py-1 sm:py-2 [@media(pointer:coarse)]:min-h-[40px]';
+    if (ratio >= 0.6) return 'text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 sm:py-1.5 [@media(pointer:coarse)]:min-h-[40px]';
+    return 'text-xs sm:text-sm font-medium px-2 sm:px-2.5 py-1 sm:py-1.5 [@media(pointer:coarse)]:min-h-[40px]';
   };
 
   // 生成标签颜色（更鲜艳的颜色）

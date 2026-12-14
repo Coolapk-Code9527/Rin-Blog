@@ -47,6 +47,9 @@ type Feed = {
     avatar: string | null;
     id: number;
     username: string;
+    // 作者本人权限/注册时间（服务端详情接口下发；旧缓存可能缺失）
+    permission?: number | null;
+    createdAt?: string | Date | null;
   };
   pv: number;
   uv: number;
@@ -136,6 +139,38 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
         });
       })
   }
+  // 分享：复制反馈 + 系统分享可用性（挂载后判定，避免 SSR/首帧不一致）
+  const [linkCopied, setLinkCopied] = React.useState(false);
+  const [canSystemShare, setCanSystemShare] = React.useState(false);
+  const copiedTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  React.useEffect(() => {
+    setCanSystemShare(typeof navigator !== 'undefined' && !!navigator.share);
+    return () => clearTimeout(copiedTimer.current);
+  }, []);
+  const openShareWindow = (shareUrl: string) => {
+    window.open(shareUrl, '_blank', 'noopener,noreferrer');
+  };
+  const copyArticleLink = async () => {
+    const url = window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // 非安全上下文/剪贴板被拒时降级到 execCommand
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (!ok) { showAlert(t('share.copyFailed')); return; }
+    }
+    setLinkCopied(true);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setLinkCopied(false), 2000);
+  };
+
   // 处理头图提取和内容就绪状态
   React.useEffect(() => {
     if (feed) {
@@ -347,131 +382,128 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                 )}
 
                 {/* 文章统计信息（关于页不显示） */}
-                {!isAbout && (<div className={`grid gap-2 sm:gap-4 py-3 sm:py-4 px-3 sm:px-6 bg-gradient-to-r from-blue-50/50 to-purple-50/50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-xl border border-blue-200/60 dark:border-blue-700/60 ${counterEnabled ? 'grid-cols-4' : 'grid-cols-2'}`}>
-                  <div className="text-center">
+                {!isAbout && (<div className={`grid gap-2 sm:gap-4 py-3 sm:py-4 px-3 sm:px-6 bg-surface-secondary/60 rounded-card border border-line-subtle/60 tabular-nums ${counterEnabled ? 'grid-cols-4' : 'grid-cols-2'}`}>
+                  <div className="text-center min-w-0">
                     <div className="flex items-center justify-center gap-0.5 sm:gap-1 mb-0.5 sm:mb-1">
-                      <i className="ri-calendar-line text-blue-600 dark:text-blue-400 text-[10px] sm:text-sm"></i>
-                      <div className="text-xs sm:text-base font-bold text-blue-600 dark:text-blue-400">{new Date(feed.createdAt).toLocaleDateString()}</div>
+                      <i className="ri-calendar-line text-brand-text text-caption sm:text-sm" aria-hidden="true"></i>
+                      <div className="text-xs sm:text-base font-bold text-ink truncate">{new Date(feed.createdAt).toLocaleDateString()}</div>
                     </div>
-                    <div className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">{t('feedDetail.publishDate')}</div>
+                    <div className="text-caption sm:text-xs text-ink-3">{t('feedDetail.publishDate')}</div>
                   </div>
-                  <div className="text-center">
+                  <div className="text-center min-w-0">
                     <div className="flex items-center justify-center gap-0.5 sm:gap-1 mb-0.5 sm:mb-1">
-                      <i className="ri-history-line text-green-600 dark:text-green-400 text-[10px] sm:text-sm"></i>
-                      <div className="text-xs sm:text-base font-bold text-green-600 dark:text-green-400">{new Date(feed.updatedAt).toLocaleDateString()}</div>
+                      <i className="ri-history-line text-info-text text-caption sm:text-sm" aria-hidden="true"></i>
+                      <div className="text-xs sm:text-base font-bold text-ink truncate">{new Date(feed.updatedAt).toLocaleDateString()}</div>
                     </div>
-                    <div className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">{t('feedDetail.updateDate')}</div>
+                    <div className="text-caption sm:text-xs text-ink-3">{t('feedDetail.updateDate')}</div>
                   </div>
                   {counterEnabled && (
                     <>
-                      <div className="text-center">
+                      <div className="text-center min-w-0">
                         <div className="flex items-center justify-center gap-0.5 sm:gap-1 mb-0.5 sm:mb-1">
-                          <i className="ri-eye-line text-purple-600 dark:text-purple-400 text-[10px] sm:text-sm"></i>
-                          <div className="text-xs sm:text-base font-bold text-purple-600 dark:text-purple-400">{feed.pv}</div>
+                          <i className="ri-eye-line text-success-text text-caption sm:text-sm" aria-hidden="true"></i>
+                          <div className="text-xs sm:text-base font-bold text-ink truncate">{feed.pv.toLocaleString()}</div>
                         </div>
-                        <div className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">{t('feedDetail.pageViews')}</div>
+                        <div className="text-caption sm:text-xs text-ink-3">{t('feedDetail.pageViews')}</div>
                       </div>
-                      <div className="text-center">
+                      <div className="text-center min-w-0">
                         <div className="flex items-center justify-center gap-0.5 sm:gap-1 mb-0.5 sm:mb-1">
-                          <i className="ri-user-3-line text-pink-600 dark:text-pink-400 text-[10px] sm:text-sm"></i>
-                          <div className="text-xs sm:text-base font-bold text-pink-600 dark:text-pink-400">{feed.uv}</div>
+                          <i className="ri-user-3-line text-warning-text text-caption sm:text-sm" aria-hidden="true"></i>
+                          <div className="text-xs sm:text-base font-bold text-ink truncate">{feed.uv.toLocaleString()}</div>
                         </div>
-                        <div className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">{t('feedDetail.uniqueVisitors')}</div>
+                        <div className="text-caption sm:text-xs text-ink-3">{t('feedDetail.uniqueVisitors')}</div>
                       </div>
                     </>
                   )}
                 </div>)}
 
-                {/* 作者信息卡片 */}
-                <div className="flex flex-col sm:flex-row items-center gap-4 py-6 px-6 bg-gradient-to-r from-gray-50/80 to-blue-50/80 dark:from-gray-800/80 dark:to-blue-900/30 rounded-xl border border-line-subtle/60">
+                {/* 作者信息卡片：徽标/加入年份取作者本人数据，不再借访客权限与文章年份 */}
+                <div className="flex flex-col sm:flex-row items-center gap-4 py-5 px-4 sm:px-6 bg-surface-secondary/60 rounded-card border border-line-subtle/60">
                   <div className="relative flex-shrink-0">
                     <AvatarWithFallback
                       src={feed.user.avatar}
                       name={feed.user.username}
-                      className="w-20 h-20 rounded-full border-3 border-white dark:border-gray-800 shadow-lg hover:shadow-xl transition-all duration-300"
+                      className="w-20 h-20 rounded-full border-2 border-surface shadow-enhanced transition-shadow duration-base hover:shadow-enhanced-lg"
                     />
-                    {profile?.permission && (
-                      <div className="absolute -top-1 -right-1 bg-theme text-white rounded-full w-7 h-7 flex items-center justify-center shadow-lg">
+                    {feed.user.permission === 1 && (
+                      <div className="absolute -top-1 -right-1 bg-brand text-white rounded-full w-7 h-7 flex items-center justify-center shadow-enhanced" aria-hidden="true">
                         <i className="ri-verified-badge-fill text-sm"></i>
                       </div>
                     )}
                   </div>
-                  <div className="flex-1 text-center sm:text-left">
-                    <h3 className="text-lg font-bold text-gray-800 dark:text-gray-200 mb-1">
+                  <div className="flex-1 min-w-0 text-center sm:text-left">
+                    <h3 className="text-lg font-bold text-ink mb-1 truncate">
                       {feed.user.username}
                     </h3>
-                    <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
-                      {config?.get<string>('author.bio') || '热爱分享技术与生活的博主。'}
-                    </p>
-                    <div className="flex items-center justify-center sm:justify-start gap-3">
-                      <span className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
-                        <i className="ri-calendar-line text-[10px] sm:text-xs"></i>
-                        {t('feedDetail.joinedIn')} {new Date(feed.createdAt).getFullYear()}
-                      </span>
-                      <span className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
-                        <i className="ri-article-line text-[10px] sm:text-xs"></i>
+                    {config?.get<string>('author.bio') && (
+                      <p className="text-sm text-ink-2 mb-3 line-clamp-3 break-words">
+                        {config.get<string>('author.bio')}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
+                      {feed.user.createdAt && !Number.isNaN(new Date(feed.user.createdAt).getTime()) && (
+                        <span className="text-caption sm:text-xs text-ink-3 flex items-center gap-1 tabular-nums">
+                          <i className="ri-calendar-line" aria-hidden="true"></i>
+                          {t('feedDetail.joinedIn')} {new Date(feed.user.createdAt).getFullYear()}
+                        </span>
+                      )}
+                      <span className="text-caption sm:text-xs text-ink-3 flex items-center gap-1">
+                        <i className="ri-article-line" aria-hidden="true"></i>
                         {t('feedDetail.articleAuthor')}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* 社交分享区域（关于页不显示） */}
-                {!isAbout && (<div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-4 px-4 sm:px-6 bg-gray-50/50 dark:bg-gray-800/30 rounded-xl border border-line-subtle/60">
+                {/* 社交分享区域（关于页不显示）：统一 Button variant，不再 !important 硬编码品牌色；
+                    微信原走第三方二维码服务外泄文章 URL，已移除，系统分享/复制链接覆盖该场景 */}
+                {!isAbout && (<div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-4 px-4 sm:px-6 bg-surface-secondary/60 rounded-card border border-line-subtle/60">
                   <div className="flex items-center gap-3">
-                    <i className="ri-share-line text-brand-text text-lg"></i>
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('share.title')}</span>
+                    <i className="ri-share-line text-brand-text text-lg" aria-hidden="true"></i>
+                    <span className="text-sm font-medium text-ink-2">{t('share.title')}</span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {canSystemShare && (
+                      <Button variant="primary"
+                        onClick={() => {
+                          navigator.share({ title: feed.title ?? undefined, text: `${feed.title} - ${siteName}`, url: window.location.href })
+                            .catch(() => { /* 用户取消系统分享不报错 */ });
+                        }} ariaLabel={t('share.system')}>
+                        <i className="ri-share-forward-line" aria-hidden="true"></i>
+                        <span>{t('share.system')}</span>
+                      </Button>
+                    )}
                     <Button variant="info"
                       onClick={() => {
                         const url = window.location.href;
                         const text = `${feed.title} - ${siteName}`;
-                        if (navigator.share) {
-                          navigator.share({ title: feed.title, text, url });
-                        } else {
-                          window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank');
-                        }
-                      }} ariaLabel={t('share.twitter')} className="!h-auto !gap-1.5 !px-3 !py-1.5 !text-xs !rounded-lg !bg-blue-500 hover:!bg-blue-600 !text-white !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0">
+                        openShareWindow(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`);
+                      }} ariaLabel={t('share.twitter')}>
                       <i className="ri-twitter-x-line" aria-hidden="true"></i>
-                      <span className="hidden sm:inline">Twitter</span>
+                      <span>Twitter</span>
                     </Button>
                     <Button variant="info"
                       onClick={() => {
                         const url = window.location.href;
                         const text = `${feed.title} - ${siteName}`;
-                        window.open(`https://connect.qq.com/widget/shareqq/index.html?url=${encodeURIComponent(url)}&title=${encodeURIComponent(text)}`, '_blank');
-                      }} ariaLabel={t('share.qq')} className="!h-auto !gap-1.5 !px-3 !py-1.5 !text-xs !rounded-lg !bg-blue-600 hover:!bg-blue-700 !text-white !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0">
+                        openShareWindow(`https://connect.qq.com/widget/shareqq/index.html?url=${encodeURIComponent(url)}&title=${encodeURIComponent(text)}`);
+                      }} ariaLabel={t('share.qq')}>
                       <i className="ri-qq-line" aria-hidden="true"></i>
-                      <span className="hidden sm:inline">QQ</span>
+                      <span>QQ</span>
                     </Button>
                     <Button variant="info"
                       onClick={() => {
                         const url = window.location.href;
                         const text = `${feed.title} - ${siteName}`;
-                        window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, '_blank');
-                      }} ariaLabel={t('share.telegram')} className="!h-auto !gap-1.5 !px-3 !py-1.5 !text-xs !rounded-lg !bg-blue-400 hover:!bg-blue-500 !text-white !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0">
+                        openShareWindow(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
+                      }} ariaLabel={t('share.telegram')}>
                       <i className="ri-telegram-line" aria-hidden="true"></i>
-                      <span className="hidden sm:inline">Telegram</span>
-                    </Button>
-                    <Button variant="success"
-                      onClick={() => {
-                        const url = window.location.href;
-                        const text = `${feed.title} - ${siteName}`;
-                        // 微信分享需要生成二维码或使用微信 JS-SDK
-                        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(url)}`;
-                        window.open(qrUrl, '_blank');
-                      }} ariaLabel={t('share.wechat')} className="!h-auto !gap-1.5 !px-3 !py-1.5 !text-xs !rounded-lg !bg-green-500 hover:!bg-green-600 !text-white !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0">
-                      <i className="ri-wechat-line" aria-hidden="true"></i>
-                      <span className="hidden sm:inline">{t('share.wechat', { defaultValue: '微信' }).includes('微信') ? '微信' : 'WeChat'}</span>
+                      <span>Telegram</span>
                     </Button>
                     <Button variant="secondary"
-                      onClick={() => {
-                        navigator.clipboard.writeText(window.location.href);
-                        // 这里可以添加一个提示
-                      }} ariaLabel={t('share.copyLink')} className="!h-auto !gap-1.5 !px-3 !py-1.5 !text-xs !rounded-lg !bg-gray-200 dark:!bg-gray-700 !text-gray-700 dark:!text-gray-300 hover:!bg-gray-300 dark:hover:!bg-gray-600 !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0">
-                      <i className="ri-link" aria-hidden="true"></i>
-                      <span className="hidden sm:inline">{t('share.copyLink')}</span>
+                      onClick={copyArticleLink} ariaLabel={t('share.copyLink')}>
+                      <i className={linkCopied ? "ri-check-line text-success-text" : "ri-link"} aria-hidden="true"></i>
+                      <span aria-live="polite">{linkCopied ? t('share.copied') : t('share.copyLink')}</span>
                     </Button>
                   </div>
                 </div>)}
@@ -529,8 +561,7 @@ function CommentInput({
   const { t } = useTranslation();
   const [content, setContent] = React.useState("");
   const [nickname, setNickname] = React.useState("");
-  const [email, setEmail] = React.useState("");
-  const [emailError, setEmailError] = React.useState("");
+  const nicknameId = `comment-nickname-${id}-${parentId ?? 'root'}`;
   const [isAnonymous, setIsAnonymous] = React.useState(false);
   const [error, setError] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
@@ -544,13 +575,7 @@ function CommentInput({
   // 使用智能毛玻璃效果
   const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
   
-  // 邮箱格式验证函数
-  function validateEmail(email: string): boolean {
-    if (!email) return true; // 邮箱为空是允许的，因为是选填
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailPattern.test(email);
-  }
-  
+
   function errorHumanize(error: string) {
     if (error === "Unauthorized") return t("login.required");
     else if (error === "Content is required") return t("comment.empty_content");
@@ -577,14 +602,6 @@ function CommentInput({
       return;
     }
 
-    // 验证邮箱格式
-    if (email && !validateEmail(email)) {
-      setEmailError(t("comment.invalid_email"));
-      return;
-    } else {
-      setEmailError("");
-    }
-
     setSubmitting(true);
     setError("");
 
@@ -599,12 +616,10 @@ function CommentInput({
       onSuccess: () => {
         setSubmitting(false);
         setContent("");
-        if (isAnonymous) {
-          setNickname("");
-          setEmail("");
-        }
+        if (isAnonymous) setNickname("");
         setError("");
         showAlert(t("comment.success"), () => {
+          onCancel?.();
           onRefresh();
         });
       },
@@ -616,12 +631,12 @@ function CommentInput({
   }
   
   return (
-    <div className={`w-full ${compact ? 'bg-gray-50/50 dark:bg-gray-800/50 rounded-lg border border-gray-200/50 dark:border-gray-700/50' : `${glassClass} rounded-2xl shadow-enhanced hover:shadow-enhanced-lg border border-line-subtle/60`} transition-all duration-300 overflow-hidden`}>
+    <div className={`w-full ${compact ? 'bg-surface-secondary/60 rounded-lg border border-line-subtle/60' : `${glassClass} rounded-2xl shadow-enhanced hover:shadow-enhanced-lg border border-line-subtle/60`} transition-all duration-300 overflow-hidden`}>
       {!compact && (
         <div className="px-5 py-3.5 border-b border-line-subtle/60 flex justify-between items-center">
         <h3 className="text-base font-medium flex items-center gap-2">
           <i className={`${parentId ? "ri-reply-line" : "ri-chat-new-line"} text-brand-text`}></i>
-          {parentId ? `回复 ${replyTo}` : (isAnonymous ? t("comment.anonymous.title") : t("comment.title"))}
+          {parentId ? t("comment.reply_to", { name: replyTo ?? '' }) : (isAnonymous ? t("comment.anonymous.title") : t("comment.title"))}
         </h3>
         
         <div className="flex items-center gap-3">
@@ -629,16 +644,17 @@ function CommentInput({
             <Button
               variant="ghost"
               onClick={onCancel}
-              className={`!h-auto !gap-1 !px-3 !py-1.5 !text-xs !text-gray-600 dark:!text-gray-400 ${glassClass} hover:!bg-red-100 hover:!text-red-600 dark:hover:!bg-red-900/20 dark:hover:!text-red-400 !rounded-lg hover:!translate-y-0`}
+              className="hover:!translate-y-0"
             >
               <i className="ri-close-line" aria-hidden="true"></i>
-              取消回复
+              {t("cancel")}
             </Button>
           )}
-          <span className="text-xs text-gray-500 dark:text-gray-400 mr-2">{t("comment.anonymous.switch")}</span>
+          <span className="text-xs text-ink-3 mr-2">{t("comment.anonymous.switch")}</span>
           <label className="relative inline-flex items-center cursor-pointer">
             <input
               type="checkbox"
+              aria-label={t("comment.anonymous.switch")}
               className="sr-only peer"
               checked={isAnonymous}
               onChange={() => {
@@ -646,7 +662,7 @@ function CommentInput({
                 setError("");
               }}
             />
-            <div className="w-9 h-5 bg-gray-200 dark:bg-gray-700 rounded-full peer peer-focus:ring-2 peer-focus:ring-theme-light peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 dark:after:border-gray-600 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-theme"></div>
+            <div className="w-9 h-5 bg-line-subtle rounded-full peer peer-focus:ring-2 peer-focus:ring-brand/50 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-line after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></div>
           </label>
         </div>
       </div>
@@ -654,11 +670,12 @@ function CommentInput({
 
       {/* 紧凑模式的匿名切换 */}
       {compact && (
-        <div className="px-3 py-2 border-b border-gray-200/50 dark:border-gray-700/50 flex justify-between items-center">
-          <span className="text-xs text-gray-500 dark:text-gray-400">{t("comment.anonymous.switch")}</span>
+        <div className="px-3 py-2 border-b border-line-subtle/60 flex justify-between items-center">
+          <span className="text-xs text-ink-3">{t("comment.anonymous.switch")}</span>
           <label className="relative inline-flex items-center cursor-pointer">
             <input
               type="checkbox"
+              aria-label={t("comment.anonymous.switch")}
               className="sr-only peer"
               checked={isAnonymous}
               onChange={() => {
@@ -666,24 +683,26 @@ function CommentInput({
                 setError("");
               }}
             />
-            <div className="w-8 h-4 bg-gray-200 dark:bg-gray-700 rounded-full peer peer-focus:ring-1 peer-focus:ring-theme-light peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:start-[1px] after:bg-white after:border-gray-300 dark:after:border-gray-600 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-theme"></div>
+            <div className="w-8 h-4 bg-line-subtle rounded-full peer peer-focus:ring-1 peer-focus:ring-brand/50 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:start-[1px] after:bg-white after:border-line after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-brand"></div>
           </label>
         </div>
       )}
 
       {isAnonymous && (
-        <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700 flex flex-wrap gap-3">
+        <div className="px-4 py-3 border-b border-line-subtle/60 flex flex-wrap gap-3">
           <div className="w-full sm:w-[48%]">
-            <label htmlFor="nickname" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">昵称 *</label>
+            <label htmlFor={nicknameId} className="block text-xs font-medium text-ink-3 mb-1">{t("comment.anonymous.nickname")} *</label>
           <div className="relative">
             <div className="absolute inset-y-0 start-0 flex items-center ps-3 pointer-events-none">
-              <i className="ri-user-smile-line text-gray-400"></i>
+              <i className="ri-user-smile-line text-ink-3" aria-hidden="true"></i>
             </div>
             <input
-                id="nickname"
+                id={nicknameId}
               type="text"
-                className={`${glassClass} border border-gray-200 dark:border-gray-600 text-gray-900 dark:text-gray-100 text-sm rounded-lg block w-full ps-10 p-2.5 focus:ring-theme focus:border-theme focus:outline-none`}
+                className={`${glassClass} border border-line text-ink text-sm rounded-lg block w-full ps-10 p-2.5 focus:ring-brand focus:border-brand focus:outline-none`}
               placeholder={t("comment.anonymous.nickname_placeholder")}
+              maxLength={50}
+              autoComplete="off"
               value={nickname}
               onChange={(e) => {
                 setNickname(e.target.value);
@@ -699,8 +718,9 @@ function CommentInput({
       {(profile || isAnonymous) ? (
         <div className="px-4 py-4">
           <textarea
+            aria-label={t("comment.placeholder.title")}
             placeholder={t("comment.placeholder.title")}
-            className={`w-full min-h-24 p-3 ${glassClass} border border-gray-200 dark:border-gray-600 rounded-lg focus:ring-theme focus:border-theme focus:outline-none resize-y text-xs sm:text-sm text-gray-900 dark:text-gray-100`}
+            className={`w-full min-h-24 p-3 ${glassClass} border border-line rounded-lg focus:ring-brand focus:border-brand focus:outline-none resize-y text-xs sm:text-sm text-ink`}
             value={content}
             maxLength={500}
             onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -711,14 +731,14 @@ function CommentInput({
           
           <div className="flex justify-between items-center mt-3">
             {error && (
-              <div className="text-red-500 text-xs bg-red-50 dark:bg-red-900/20 px-3 py-1.5 rounded-full flex items-center">
+              <div role="alert" className="text-error-text text-xs bg-error/10 px-3 py-1.5 rounded-full flex items-center">
                 <i className="ri-error-warning-line mr-1"></i>
                 {error}
               </div>
             )}
 
             {/* 字数统计 */}
-            <div className="text-xs text-gray-500 dark:text-gray-400">
+            <div className={`text-xs tabular-nums ${content.length >= 480 ? 'text-warning-text font-medium' : 'text-ink-3'}`} aria-live="polite">
               {content.length}/500
             </div>
 
@@ -732,8 +752,8 @@ function CommentInput({
       ) : (
         <div className="flex flex-col items-center justify-center py-10 px-4">
           <div className="mb-4 text-center">
-            <i className="ri-user-follow-line text-5xl text-gray-200 dark:text-gray-700 mb-3 block"></i>
-            <p className="text-gray-500 dark:text-gray-400 text-sm">{t("login.required")}</p>
+            <i className="ri-user-follow-line text-5xl text-line mb-3 block" aria-hidden="true"></i>
+            <p className="text-ink-3 text-sm">{t("login.required")}</p>
           </div>
           <Button
             title={t("login.title")}
@@ -792,10 +812,7 @@ function Comments({ id }: { id: string }) {
   // 页码变化处理函数
   const handlePageChange = (page: number) => {
     setCurrentPage(page);
-    window.scrollTo({
-      top: document.getElementById('comments-section')?.offsetTop || 0,
-      behavior: 'smooth'
-    });
+    document.getElementById('comments-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   
   return (
@@ -809,16 +826,16 @@ function Comments({ id }: { id: string }) {
             <div className={`w-full ${glassClass} rounded-2xl p-8 flex justify-center shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60`}>
               <div className="flex items-center space-x-3">
                 <MacOSSpinner size="small" />
-                <p className="text-gray-500 dark:text-gray-300 text-sm">{t("loading")}</p>
+                <p className="text-ink-3 text-sm">{t("loading")}</p>
               </div>
             </div>
           ) : error ? (
             <div className={`w-full rounded-2xl ${glassClass} p-6 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60`}>
               <div className="flex flex-col items-center">
-                <div className="w-12 h-12 bg-red-50 dark:bg-red-900/20 rounded-full flex items-center justify-center mb-3">
-                  <i className="ri-error-warning-line text-xl text-red-500 dark:text-red-400"></i>
+                <div className="w-12 h-12 bg-error/10 rounded-full flex items-center justify-center mb-3">
+                  <i className="ri-error-warning-line text-xl text-error-text"></i>
                 </div>
-                <h3 className="text-base font-medium text-gray-800 dark:text-gray-200 mb-2 break-words max-w-full">{errorToMessage(error)}</h3>
+                <h3 className="text-base font-medium text-ink mb-2 break-words max-w-full">{errorToMessage(error)}</h3>
                 <Button
                   variant="primary"
                   onClick={loadComments}
@@ -833,17 +850,17 @@ function Comments({ id }: { id: string }) {
             <>
               {comments.length > 0 ? (
                 <div className="w-full space-y-4">
-                  <div className="w-full bg-white/80 dark:bg-gray-800/80 rounded-2xl shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 overflow-hidden border border-line-subtle/60">
+                  <div className={`w-full ${glassClass} rounded-2xl shadow-enhanced transition-shadow duration-base overflow-hidden border border-line-subtle/60`}>
                     <div className="px-6 py-4 border-b border-line-subtle/60">
                       <div className="flex justify-between items-center">
-                        <h3 className="text-lg font-semibold flex items-center gap-2 text-gray-900 dark:text-gray-100">
-                          <i className="ri-chat-3-line text-blue-600 dark:text-blue-400"></i>
+                        <h3 className="text-lg font-semibold flex items-center gap-2 text-ink">
+                          <i className="ri-chat-3-line text-brand-text" aria-hidden="true"></i>
                           {t('comment.list.title', { count: totalComments })}
                         </h3>
                         <Button
                           variant="ghost"
                           onClick={loadComments}
-                          className="!h-auto !px-3 !py-1.5 !text-sm !text-gray-600 dark:!text-gray-400 hover:!text-blue-600 dark:hover:!text-blue-400 hover:!bg-blue-50 dark:hover:!bg-blue-900/20 !rounded-lg hover:!translate-y-0"
+                          className="hover:!translate-y-0"
                         >
                           <i className="ri-refresh-line" aria-hidden="true"></i>
                           {t("reload")}
@@ -878,12 +895,12 @@ function Comments({ id }: { id: string }) {
                   )}
                 </div>
               ) : (
-                <div className="w-full bg-white/80 dark:bg-gray-800/80 rounded-2xl p-8 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60">
+                <div className={`w-full ${glassClass} rounded-2xl p-8 shadow-enhanced transition-shadow duration-base border border-line-subtle/60`}>
                   <div className="flex flex-col items-center">
-                    <div className="w-12 h-12 bg-gray-50 dark:bg-gray-700 rounded-full flex items-center justify-center mb-3">
-                      <i className="ri-chat-1-line text-xl text-gray-400 dark:text-gray-500"></i>
+                    <div className="w-12 h-12 bg-surface-secondary rounded-full flex items-center justify-center mb-3">
+                      <i className="ri-chat-1-line text-xl text-ink-3"></i>
                     </div>
-                    <h3 className="text-base font-medium text-gray-800 dark:text-gray-200 mb-2">{t("comment.empty_list")}</h3>
+                    <h3 className="text-base font-medium text-ink mb-2">{t("comment.empty_list")}</h3>
                   </div>
                 </div>
               )}
@@ -920,7 +937,7 @@ function CommentItem({
   const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
 
   // 健壮的折叠策略 - 统一逻辑
-  const INITIAL_REPLIES_COUNT = 1; // 所有层级统一显示1条回复
+  const INITIAL_REPLIES_COUNT = 3; // 所有层级统一先显示3条回复
   const repliesArray = Array.isArray(comment.replies) ? comment.replies : [];
   const hasMoreReplies = repliesArray.length > INITIAL_REPLIES_COUNT;
 
@@ -948,21 +965,6 @@ function CommentItem({
   }, []);
 
 
-  
-  // 解析昵称和邮箱
-  function parseNicknameAndEmail(nicknameField?: string) {
-    if (!nicknameField) return { nickname: '', email: '' };
-    
-    const parts = nicknameField.split('|');
-    if (parts.length >= 2) {
-      return {
-        nickname: parts[0],
-        email: parts[1]
-      };
-    }
-    
-    return { nickname: nicknameField, email: '' };
-  }
   
   function deleteComment() {
     // 防止重复提交
@@ -992,29 +994,11 @@ function CommentItem({
   // 判断是否是匿名评论 - 修复逻辑：没有user但有nickname的是匿名评论
   const isAnonymous = !comment.user && !!comment.nickname;
 
-  // 解析昵称和邮箱
-  const { nickname: displayName, email: displayEmail } = parseNicknameAndEmail(comment.nickname);
+  // 匿名昵称（服务端已剥离历史 nickname|email 中的邮箱段）
+  const displayName = (comment.nickname || '').split('|')[0];
 
-  // 为匿名用户生成多种颜色头像
-  const getAnonymousAvatarColor = (name: string) => {
-    const colors = [
-      'from-blue-400 via-purple-500 to-pink-500',
-      'from-green-400 via-blue-500 to-purple-500',
-      'from-yellow-400 via-orange-500 to-red-500',
-      'from-pink-400 via-red-500 to-yellow-500',
-      'from-indigo-400 via-purple-500 to-pink-500',
-      'from-teal-400 via-cyan-500 to-blue-500',
-      'from-orange-400 via-pink-500 to-purple-500',
-      'from-emerald-400 via-teal-500 to-cyan-500'
-    ];
-
-    // 基于用户名生成稳定的颜色索引
-    let hash = 0;
-    for (let i = 0; i < name.length; i++) {
-      hash = ((hash << 5) - hash + name.charCodeAt(i)) & 0xffffffff;
-    }
-    return colors[Math.abs(hash) % colors.length];
-  };
+  // 匿名头像统一品牌渐变（token），不再用彩虹色表
+  const anonymousAvatarClass = 'from-brand to-info';
 
   // 新的层级设计策略 - 限制3层嵌套，使用@提及系统
   const maxNestingDepth = 3; // 最多3层嵌套
@@ -1031,7 +1015,7 @@ function CommentItem({
   const getCommentStyles = () => {
     if (depth === 0) {
       return {
-        container: `${glassClass} rounded-xl border border-line-subtle/60 shadow-enhanced hover:shadow-enhanced-lg hover:border-theme/30 transition-all duration-300`,
+        container: `${glassClass} rounded-xl border border-line-subtle/60 shadow-enhanced hover:shadow-enhanced-lg hover:border-brand/30 transition-all duration-300`,
         indent: '',
         padding: 'p-4 sm:p-6'
       };
@@ -1045,17 +1029,17 @@ function CommentItem({
     // 响应式层级样式配置 - 移动端友好
     const styleConfigs = [
       {
-        border: 'border-l-2 sm:border-l-4 border-blue-400 dark:border-blue-500',
+        border: 'border-l-2 sm:border-l-4 border-brand/60',
         bg: `${glassClass}`,
         accent: 'blue'
       }, // 第1层
       {
-        border: 'border-l-2 sm:border-l-4 border-green-400 dark:border-green-500',
+        border: 'border-l-2 sm:border-l-4 border-success/60',
         bg: `${glassClass}`,
         accent: 'green'
       }, // 第2层
       {
-        border: 'border-l-2 sm:border-l-4 border-purple-400 dark:border-purple-500',
+        border: 'border-l-2 sm:border-l-4 border-info/60',
         bg: `${glassClass}`,
         accent: 'purple'
       } // 第3层及以上
@@ -1065,7 +1049,7 @@ function CommentItem({
 
     // 为深层回复添加微妙的视觉区分
     const containerClass = isDeepReply
-      ? `${glassClass} rounded-lg border-l-2 border-line bg-gray-50/30 dark:bg-gray-800/30`
+      ? `${glassClass} rounded-lg border-l-2 border-line-subtle bg-surface-secondary/40`
       : `${config.bg} rounded-lg ${config.border}`;
 
     return {
@@ -1081,8 +1065,8 @@ function CommentItem({
   return (
     <div
       className={`group relative transition-all duration-200 ease-out ${styles.container} ${styles.indent} ${
-        isHovered ? 'shadow-md border-blue-200 dark:border-blue-700' : 'shadow-sm hover:shadow-md'
-      } mb-${depth === 0 ? '6' : depth === 1 ? '4' : '3'}`}
+        isHovered ? 'shadow-enhanced-lg border-brand/40' : 'shadow-enhanced hover:shadow-enhanced-lg'
+      } ${depth === 0 ? 'mb-6' : depth === 1 ? 'mb-4' : 'mb-3'}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -1097,16 +1081,16 @@ function CommentItem({
                   <AvatarWithFallback
                     src={comment.user.avatar}
                     name={comment.user.username}
-                    className={`${depth === 0 ? 'w-8 h-8 sm:w-10 sm:h-10' : depth === 1 ? 'w-7 h-7 sm:w-9 sm:h-9' : 'w-6 h-6 sm:w-8 sm:h-8'} rounded-full ring-1 sm:ring-2 ring-gray-100 dark:ring-gray-700 transition-all duration-300 hover:scale-110 hover:ring-blue-300 dark:hover:ring-blue-600`}
+                    className={`${depth === 0 ? 'w-8 h-8 sm:w-10 sm:h-10' : depth === 1 ? 'w-7 h-7 sm:w-9 sm:h-9' : 'w-6 h-6 sm:w-8 sm:h-8'} rounded-full ring-1 sm:ring-2 ring-line-subtle transition-all duration-300 hover:scale-110 hover:ring-brand/50`}
                   />
-                  {comment.user.permission && (
-                    <div className={`absolute -top-1 -right-1 bg-blue-500 text-white rounded-full ${depth === 0 ? 'w-4 h-4' : 'w-3 h-3'} flex items-center justify-center`}>
+                  {comment.user.permission === 1 && (
+                    <div className={`absolute -top-1 -right-1 bg-brand text-white rounded-full ${depth === 0 ? 'w-4 h-4' : 'w-3 h-3'} flex items-center justify-center`}>
                       <i className={`ri-verified-badge-fill ${depth === 0 ? 'text-[10px]' : 'text-[8px]'}`}></i>
                     </div>
                   )}
                 </div>
               ) : (
-                <div className={`${depth === 0 ? 'w-8 h-8 sm:w-10 sm:h-10' : depth === 1 ? 'w-7 h-7 sm:w-9 sm:h-9' : 'w-6 h-6 sm:w-8 sm:h-8'} rounded-full bg-gradient-to-br ${getAnonymousAvatarColor(displayName)} flex items-center justify-center shadow-lg ring-2 ring-white dark:ring-gray-800 transition-all duration-300 hover:scale-110`}>
+                <div className={`${depth === 0 ? 'w-8 h-8 sm:w-10 sm:h-10' : depth === 1 ? 'w-7 h-7 sm:w-9 sm:h-9' : 'w-6 h-6 sm:w-8 sm:h-8'} rounded-full bg-gradient-to-br ${anonymousAvatarClass} flex items-center justify-center shadow-lg ring-2 ring-surface transition-all duration-300 hover:scale-110`}>
                   <i className={`ri-user-line text-white ${depth === 0 ? 'text-sm sm:text-lg' : depth === 1 ? 'text-xs sm:text-base' : 'text-xs sm:text-sm'} drop-shadow-sm`}></i>
                 </div>
               )}
@@ -1115,20 +1099,20 @@ function CommentItem({
             {/* 用户信息 */}
             <div className="flex-1 min-w-0 overflow-hidden">
               <div className="flex items-center space-x-1 sm:space-x-2 mb-1 flex-wrap">
-                <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">
+                <h4 className="text-sm font-semibold text-ink truncate">
                   {!isAnonymous && comment.user ? comment.user.username : displayName}
                 </h4>
 
                 {/* 深层回复的@提及信息 */}
                 {isDeepReply && comment.parentId && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 flex-shrink-0">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-surface-secondary text-ink-2 flex-shrink-0">
                     <i className="ri-at-line mr-1"></i>
                     <span>{t('comment.reply_to_deep')}</span>
                   </span>
                 )}
 
                 {isAnonymous && (
-                  <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300 flex-shrink-0">
+                  <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-full text-xs font-medium bg-brand/10 text-brand-text flex-shrink-0">
                     <i className="ri-user-line mr-0.5 sm:mr-1"></i>
                     <span>{t("comment.anonymous.tag")}</span>
                   </span>
@@ -1136,30 +1120,21 @@ function CommentItem({
               </div>
 
               {/* 回复路径和时间 - 移动端优化 */}
-              <div className="flex items-center space-x-1 sm:space-x-3 text-xs text-gray-500 dark:text-gray-400 overflow-hidden">
+              <div className="flex items-center space-x-1 sm:space-x-3 text-xs text-ink-3 overflow-hidden">
                 {depth > 0 && (
                   <div className="flex items-center space-x-1 flex-shrink-0">
                     <div className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                      depth === 1 ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300' :
-                      depth === 2 ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300' :
-                      'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300'
+                      depth === 1 ? 'bg-brand/10 text-brand-text' :
+                      depth === 2 ? 'bg-success/10 text-success-text' :
+                      'bg-info/10 text-info-text'
                     }`}>
                       <i className="ri-reply-line mr-0.5 sm:mr-1"></i>
                       L{depth}
                     </div>
                   </div>
                 )}
-                {displayEmail && (
-                  <>
-                    {depth > 0 && <span className="text-gray-300 dark:text-gray-600 hidden sm:inline">•</span>}
-                    <div className="flex items-center min-w-0 hidden sm:flex">
-                      <i className="ri-mail-line mr-1"></i>
-                      <span className="truncate max-w-20 sm:max-w-32">{displayEmail}</span>
-                    </div>
-                  </>
-                )}
-                <time className="flex items-center min-w-0 truncate text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors duration-200">
-                  {(depth > 0 || displayEmail) && <span className="text-gray-300 dark:text-gray-600 mr-1 sm:mr-2 hidden sm:inline">•</span>}
+                <time dateTime={new Date(comment.createdAt).toISOString()} title={new Date(comment.createdAt).toLocaleString()} className="flex items-center min-w-0 truncate text-ink-3">
+                  {depth > 0 && <span className="text-line mr-1 sm:mr-2 hidden sm:inline">•</span>}
                   <i className="ri-time-line mr-0.5 sm:mr-1 flex-shrink-0 opacity-70"></i>
                   <span className="truncate font-medium">
                     {formatDistance(new Date(comment.createdAt), new Date(), {
@@ -1176,7 +1151,7 @@ function CommentItem({
 
           {/* 操作按钮 - 移动端友好优化 */}
           <div className={`flex items-center space-x-0.5 sm:space-x-1 transition-all duration-300 flex-shrink-0 ${
-            isHovered ? 'opacity-100 scale-100' : 'opacity-70 sm:opacity-0 scale-95 sm:scale-100 group-hover:opacity-100 group-hover:scale-100'
+            isHovered ? 'opacity-100' : 'opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100'
           }`}>
             {/* 回复按钮 - 限制3层嵌套 */}
             {canReply && (
@@ -1186,11 +1161,7 @@ function CommentItem({
                 onClick={() => setShowReplyForm(!showReplyForm)}
                 variant="ghost"
                 selected={showReplyForm}
-                className={`!w-auto !h-auto !p-1.5 sm:!p-2 !rounded-lg !text-xs sm:!text-sm hover:scale-110 active:scale-95 ${
-                  showReplyForm
-                    ? '!bg-blue-100 !text-blue-600 dark:!bg-blue-900/30 dark:!text-blue-400 !border-transparent !shadow-md !ring-transparent focus-visible:!ring-brand/50'
-                    : '!text-gray-500 dark:!text-gray-400 hover:!bg-blue-50 dark:hover:!bg-blue-900/20 hover:!text-blue-600 dark:hover:!text-blue-400 hover:!shadow-sm'
-                }`}
+                className={showReplyForm ? '!bg-brand/10 !text-brand-text' : ''}
               />
             )}
 
@@ -1201,25 +1172,25 @@ function CommentItem({
                 icon="ri-delete-bin-line"
                 title={t("delete.title")}
                 onClick={deleteComment}
-                variant="ghost"
-                className="!w-auto !h-auto !p-1.5 sm:!p-2 !rounded-lg !text-xs sm:!text-sm !text-gray-500 dark:!text-gray-400 hover:!bg-red-50 dark:hover:!bg-red-900/20 hover:!text-red-600 dark:hover:!text-red-400 hover:scale-110 active:scale-95 hover:!shadow-sm"
+                variant="danger"
+                className="!bg-transparent !border-transparent !shadow-none !text-ink-3 hover:!bg-error/10 hover:!text-error-text"
               />
             )}
           </div>
         </div>
 
         {/* 评论内容 - 修复链接溢出问题 */}
-        <div className="prose prose-sm sm:prose-base dark:prose-invert max-w-none text-gray-700 dark:text-gray-300 leading-relaxed sm:leading-loose [&_a]:break-all [&_a]:max-w-full">
+        <div className="prose prose-sm sm:prose-base dark:prose-invert max-w-none text-ink-2 leading-relaxed sm:leading-loose [&_a]:break-all [&_a]:max-w-full">
           <Markdown content={comment.content} toc={false} />
         </div>
       </div>
 
       {/* 简洁的回复表单 - 重新设计 */}
       {showReplyForm && (
-        <div className="mt-4 animate-in slide-in-from-top-2 duration-300">
+        <div className="mt-4 px-4 sm:px-6 pb-4 animate-in slide-in-from-top-2 duration-300">
           {/* 简洁的回复提示 */}
           <div className="flex items-center justify-between mb-3 px-1">
-            <div className="flex items-center text-xs text-gray-500 dark:text-gray-400">
+            <div className="flex items-center text-xs text-ink-3">
               <i className="ri-corner-down-right-line mr-1"></i>
               <span>{t('comment.reply_to_prefix')} @{isAnonymous ? displayName : comment.user?.username}</span>
             </div>
@@ -1228,7 +1199,7 @@ function CommentItem({
               title={t('comment.close_reply')}
               onClick={() => setShowReplyForm(false)}
               variant="ghost"
-              className="!w-auto !h-auto !rounded !text-xs !text-gray-400 hover:!text-gray-600 dark:hover:!text-gray-300 hover:!bg-transparent active:!bg-transparent"
+              size="small"
             />
           </div>
 
@@ -1246,20 +1217,20 @@ function CommentItem({
 
       {/* 回复列表 */}
       {repliesArray.length > 0 && (
-        <div className="mt-4 border-t border-gray-100 dark:border-gray-700 pt-4">
+        <div className="mt-4 mx-4 sm:mx-6 border-t border-line-subtle/60 pt-4 pb-4">
           {/* macOS风格回复统计信息 */}
-          <div className="flex items-center justify-between text-sm mb-3 py-3 px-4 bg-gray-50/80 dark:bg-gray-700/40 rounded-xl border border-gray-100/50 dark:border-gray-600/30 backdrop-blur-sm">
+          <div className="flex items-center justify-between text-sm mb-3 py-3 px-4 bg-surface-secondary/60 rounded-xl border border-line-subtle/60 backdrop-blur-sm">
             <div className="flex items-center space-x-2">
               <i className={`ri-chat-3-line ${
-                depth === 0 ? 'text-blue-500' :
-                depth === 1 ? 'text-green-500' :
-                'text-purple-500'
+                depth === 0 ? 'text-brand-text' :
+                depth === 1 ? 'text-success-text' :
+                'text-info-text'
               }`}></i>
-              <span className="font-medium text-gray-900 dark:text-gray-100">
+              <span className="font-medium text-ink">
                 {t('comment.replies_count', { count: repliesArray.length })}
               </span>
               {repliesArray.length > 5 && (
-                <span className="px-2 py-0.5 bg-orange-100 dark:bg-orange-900/50 text-orange-600 dark:text-orange-400 rounded-full text-xs">
+                <span className="px-2 py-0.5 bg-warning/10 text-warning-text rounded-full text-xs">
                   {t('comment.popular')}
                 </span>
               )}
@@ -1271,7 +1242,7 @@ function CommentItem({
                 variant="secondary"
                 selected={showAllReplies}
                 onClick={handleToggleReplies}
-                className="!h-auto !gap-1 !px-3 !py-1 !text-xs !bg-blue-100 hover:!bg-blue-200 dark:!bg-blue-900/30 dark:hover:!bg-blue-900/50 !text-blue-600 dark:!text-blue-400 !rounded-lg !border-transparent !shadow-none hover:!shadow-none !ring-transparent focus-visible:!ring-brand/50 hover:!translate-y-0 hover:scale-105 active:scale-95"
+                className="hover:!translate-y-0"
               >
                 <span>{showAllReplies ? t('comment.collapse_replies') : t('comment.expand_replies', { count: Math.max(0, repliesArray.length - INITIAL_REPLIES_COUNT) })}</span>
                 <i className={`ri-arrow-${showAllReplies ? 'up' : 'down'}-s-line transition-transform duration-300 ${showAllReplies ? 'rotate-180' : 'rotate-0'}`} aria-hidden="true"></i>
@@ -1280,20 +1251,20 @@ function CommentItem({
           </div>
 
           {/* 回复列表 */}
-          <div className={`space-y-${depth === 0 ? '4' : '3'}`}>
+          <div className={depth === 0 ? 'space-y-4' : 'space-y-3'}>
             {displayedReplies?.map((reply, index) => (
               <div key={reply.id} className="relative">
                 {/* 简化的连接线系统 - 避免视觉干扰 */}
                 {index < displayedReplies.length - 1 && effectiveDepth > 0 && (
                   <div className={`absolute left-2 sm:left-3 top-8 sm:top-10 w-px h-full opacity-20 ${
-                    effectiveDepth === 1 ? 'bg-blue-300 dark:bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
+                    effectiveDepth === 1 ? 'bg-brand/40' : 'bg-line'
                   }`}></div>
                 )}
 
                 {/* 简化的连接点 - 仅在有层级时显示 */}
                 {effectiveDepth > 0 && (
                   <div className={`absolute left-1.5 sm:left-2.5 top-4 sm:top-5 w-1 h-1 rounded-full ${
-                    effectiveDepth === 1 ? 'bg-blue-400 dark:bg-blue-500' : 'bg-gray-400 dark:bg-gray-500'
+                    effectiveDepth === 1 ? 'bg-brand/60' : 'bg-ink-3/60'
                   }`}></div>
                 )}
 

@@ -57,6 +57,8 @@ import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import "yet-another-react-lightbox/styles.css";
 import { useColorMode } from "../utils/darkModeUtils";
 import { useTranslation } from "react-i18next";
+import i18n from "i18next";
+import { MODAL_Z_INDEX } from "../utils/modal-config";
 import { MacOSSpinner } from './loading';
 import { ClientConfigContext } from "../state/config";
 import '../styles/lightbox-fix.css';
@@ -163,7 +165,7 @@ const OptimizedImage = React.memo(({
           }}
         >
           <i className="ri-image-line text-2xl text-white/90 mb-2"></i>
-          <p className="text-sm text-white/80 text-center">{alt || '图片加载失败'}</p>
+          <p className="text-sm text-white/80 text-center">{alt || i18n.t('image_load_error')}</p>
         </div>
       )}
       
@@ -327,7 +329,7 @@ export function Markdown({ content, onReady, toc = true }: { content: string; on
           // 清理所有已渲染的mermaid元素
           document.querySelectorAll('.mermaid').forEach(el => {
             if (el.innerHTML.includes('translate(undefined, NaN)')) {
-              el.innerHTML = '<div class="text-center text-gray-500 p-4">图表渲染失败，请刷新页面重试</div>';
+              el.innerHTML = `<div class="text-center text-ink-3 p-4">${t('error.chart_render_failed')}</div>`;
             }
           });
         } catch (cleanupError) {
@@ -492,10 +494,10 @@ export function Markdown({ content, onReady, toc = true }: { content: string; on
                   </span>
                   <span className="text-xs text-gray-300 font-mono tracking-widest uppercase">{language || 'CODE'}</span>
                   {!language && (
-                    <span className="ml-2 text-xs text-yellow-400 font-mono">未指定语言</span>
+                    <span className="ml-2 text-xs text-yellow-300 font-mono">{t('markdown.no_language')}</span>
                   )}
                   <button
-                    className="code-block-action ml-auto w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hover:bg-gray-100/50 dark:hover:bg-gray-700/30 rounded-md transition-all duration-200 ease-out"
+                    className="code-block-action ml-auto w-11 h-11 flex items-center justify-center text-gray-300 hover:text-white dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100/50 dark:hover:bg-gray-700/30 rounded-md transition-all duration-200 ease-out"
                     onClick={() => {
                       navigator.clipboard.writeText(String(children));
                       setCopied(true);
@@ -568,7 +570,7 @@ export function Markdown({ content, onReady, toc = true }: { content: string; on
                   <div className="flex justify-center border-t py-1"
                     style={{ background: colorMode === 'dark' ? TOKENS.codeBgDark : TOKENS.codeBgLight, borderTop: `1px solid ${colorMode === 'dark' ? TOKENS.lineSubtleDark : TOKENS.lineSubtle}` }}>
                     <button
-                      className="w-6 h-6 flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hover:bg-gray-100/50 dark:hover:bg-gray-700/30 rounded-md transition-all duration-200 ease-out"
+                      className="w-11 h-11 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100/50 dark:hover:bg-gray-700/30 rounded-md transition-all duration-200 ease-out"
                       onClick={() => setCollapsed(v => !v)}
                       aria-label={collapsed ? t('code.expand', { defaultValue: '展开全部' }) : t('code.collapse', { defaultValue: '收起' })}
                       title={collapsed ? t('code.expand', { defaultValue: '展开全部' }) : t('code.collapse', { defaultValue: '收起' })}
@@ -964,12 +966,12 @@ export function Markdown({ content, onReady, toc = true }: { content: string; on
         },
         ins({ children, ...props }) {
           return (
-            <ins aria-label="插入文本" {...props}>{children}</ins>
+            <ins aria-label={t('markdown.inserted_text')} {...props}>{children}</ins>
           );
         },
         var({ children, ...props }) {
           return (
-            <var aria-label="变量" {...props}>{children}</var>
+            <var aria-label={t('markdown.variable')} {...props}>{children}</var>
           );
         },
         abbr({ children, title, ...props }) {
@@ -1050,7 +1052,7 @@ export function Markdown({ content, onReady, toc = true }: { content: string; on
         button({children, ...props}) {
           return (
             <button
-              className="inline-flex items-center px-3 py-1.5 rounded-md bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium shadow transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed mr-2"
+              className="inline-flex items-center px-3 min-h-[44px] rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed mr-2"
               {...props}
             >
               {children}
@@ -1124,7 +1126,7 @@ export function Markdown({ content, onReady, toc = true }: { content: string; on
             buttonNext: imageUrls.length <= 1 ? () => null : undefined,
           }}
           className="rin-lightbox-fix"
-          styles={{ container: { zIndex: 10700, pointerEvents: 'auto' } }}
+          styles={{ container: { zIndex: MODAL_Z_INDEX.LIGHTBOX, pointerEvents: 'auto' } }}
         />
       </div>
     </>

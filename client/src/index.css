@@ -11,6 +11,8 @@
 
 /* 优化的字体方案 */
 :root {
+  /* 原生控件/滚动条随主题：浅色默认，深色在下方 [data-color-mode=dark] 切换 */
+  color-scheme: light;
   /* 无衬线字体优先级 */
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Arial, sans-serif;
 
@@ -175,6 +177,7 @@
 
 /* 深色模式颜色 - 遵循苹果深色模式指南 */
 [data-color-mode="dark"] {
+  color-scheme: dark;
   /* 背景色系 - 深色模式 */
   --bg-primary: #0D1117;
   --bg-secondary: #161B22;
@@ -496,19 +499,6 @@ html[data-color-mode="dark"][style*="--background-active: 1"] .tag-enhanced {
   background: rgba(13, 17, 23, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.15);
 }
-
-/* 文章列表布局动画 */
-@keyframes slideInRight {
-  0% {
-    opacity: 0;
-    transform: translateX(20px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
 @keyframes slideOutRight {
   0% {
     opacity: 1;
@@ -582,7 +572,7 @@ html[data-color-mode="dark"][style*="--background-active: 1"] .tag-enhanced {
   background: rgba(0, 0, 0, 0.5); /* 50%透明度，符合文档规范 */
   backdrop-filter: blur(1px); /* 1px模糊，性能优化 */
   -webkit-backdrop-filter: blur(1px);
-  z-index: 10450; /* 使用MOBILE_MENU层级 */
+  z-index: var(--z-mobile-menu);
   /* 增强移动端滚动锁定 */
   touch-action: none;
   -webkit-touch-callout: none;
@@ -866,6 +856,10 @@ html[data-color-mode="dark"][style*="--background-active: 1"] .glass-clear {
     --z-mobile-menu-panel: 1201;
     --z-drawer: 1300;
     --z-modal: 1400;
+    --z-dialog: 1420;
+    --z-nested-dialog: 1440;
+    --z-preview: 1460;
+    --z-lightbox: 1480;
     --z-toast: 1500;
     --z-loading: 1600;
     --z-critical: 1700;
@@ -1131,11 +1125,7 @@ textarea:focus {
   background: #ff6f6f;
 }
 
-@media (max-width: 640px) {
-  .toc-content h1, .markdown-body h1, .wmde-markdown h1 {
-    font-size: 1.3rem;
-  }
-  .toc-content h2, .markdown-body h2, .wmde-markdown h2 {
+@media (max-width: 640px) {  .toc-content h2, .markdown-body h2, .wmde-markdown h2 {
     font-size: 1.1rem;
     padding-left: 0.8em;
   }
@@ -1307,40 +1297,11 @@ ul {
     box-shadow: 0 0 500px rgba(241, 241, 241, 0);
   }
 }
-
-/* 添加搜索框展开动画 */
-@keyframes expandWidth {
-  0% {
-    width: 32px;
-    opacity: 0.5;
-  }
-  100% {
-    width: 100%;
-    opacity: 1;
-  }
-}
-
 .animate-expandWidth {
   animation: expandWidth 0.25s cubic-bezier(0.38, 0.1, 0.36, 0.9) forwards;
   transform-origin: right;
   will-change: transform, opacity, width;
 }
-
-/* 搜索下拉菜单动画 */
-@keyframes slideDown {
-  0% {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.98);
-  }
-  70% {
-    transform: translateY(2px) scale(1.01);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 .animate-slideDown {
   animation: slideDown 0.2s cubic-bezier(0.38, 0.1, 0.36, 0.9) forwards;
   will-change: transform, opacity;
@@ -1349,33 +1310,7 @@ ul {
 /* 搜索框样式优化 */
 .search-container {
   position: relative;
-}
-
-.search-container input {
-  transition: all 0.25s ease;
-  background-color: rgb(var(--control-rgb) / 0.92);
-  background-image: linear-gradient(to bottom,
-    rgb(var(--control-rgb) / 0.95),
-    rgb(var(--control-rgb) / 0.85)
-  );
-}
-
-[data-color-mode="dark"] .search-container input {
-  background-color: rgb(var(--control-rgb) / 0.92);
-  background-image: linear-gradient(to bottom,
-    rgb(var(--control-rgb) / 0.95),
-    rgb(var(--control-rgb) / 0.85)
-  );
-}
-
-.search-container input:focus {
-  box-shadow: 0 0 0 3px rgba(var(--theme-rgb), 0.2),
-              0 4px 12px rgba(0, 0, 0, 0.08);
-  border-color: rgba(var(--theme-rgb), 0.5);
-  background-image: none;
-}
-
-/* 搜索按钮焦点状态样式 */
+}/* 搜索按钮焦点状态样式 */
 .search-container button:focus {
   outline: none;
 }
@@ -1877,7 +1812,7 @@ button[role="option"] > * {
   /* 不强制覆盖transform，让动画自然进行 */
   margin: 0 !important;
   /* 保留必要的样式 */
-  z-index: 10300; /* 使用统一的MODAL层级 */
+  z-index: var(--z-modal);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   pointer-events: auto;
   flex-shrink: 0;
@@ -2205,7 +2140,7 @@ a.toc-link {
 
 /* 模板面板样式调整 */
 .template-panel {
-  z-index: 10300; /* 使用统一的MODAL层级 */
+  z-index: var(--z-modal);
   transition: opacity 0.2s, transform 0.2s;
 }
 
@@ -2524,77 +2459,7 @@ i[class^="ri-"]::before, i[class*=" ri-"]::before {
 /* 导航栏相关动画和样式 - 使用modal-animations.css中的fadeIn定义 */
 
 /* 导航项选中效果 - 桌面端的下划线 */
-@media (min-width: 1024px) {
-  a[aria-current="page"]::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    width: 60%;
-    height: 2px;
-    background: linear-gradient(to right, 
-      rgba(var(--theme-rgb, 99, 102, 241), 0.2), 
-      rgba(var(--theme-rgb, 99, 102, 241), 1), 
-      rgba(var(--theme-rgb, 99, 102, 241), 0.2)
-    );
-    border-radius: 2px;
-    transform: translateX(-50%);
-    animation: borderPulse 2s infinite;
-  }
-}
-
-@keyframes borderPulse {
-  0% {
-    opacity: 0.7;
-    transform: translateX(-50%) scaleX(0.9);
-  }
-  50% {
-    opacity: 1;
-    transform: translateX(-50%) scaleX(1.0);
-  }
-  100% {
-    opacity: 0.7;
-    transform: translateX(-50%) scaleX(0.9);
-  }
-}
-
-/* 侧边栏导航项选中效果 */
-div[aria-modal="true"] a[aria-current="page"] {
-  background-color: rgba(var(--theme-rgb, 99, 102, 241), 0.08);
-  position: relative;
-}
-
-div[aria-modal="true"] a[aria-current="page"]::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background-color: rgba(var(--theme-rgb, 99, 102, 241), 1);
-  border-radius: 0 4px 4px 0;
-}
-
-/* 用户菜单和语言菜单动画 */
-@keyframes scaleIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-[role="menu"], 
-[role="listbox"] {
-  animation: scaleIn 0.2s ease-out forwards;
-  transform-origin: top right;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
-}
-
-/* 按钮交互效果 */
+@media (min-width: 1024px) {}/* 按钮交互效果 */
 button:focus-visible {
   outline: 2px solid rgba(var(--theme-rgb, 99, 102, 241), 0.5);
   outline-offset: 2px;
@@ -2614,35 +2479,7 @@ button:focus img.rounded-full {
 /* 导航条吸顶效果 */
 .fixed.z-\[10000\] {
   transition: background-color 0.3s ease, backdrop-filter 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
-}
-
-/* 导航项共享样式 */
-.NavItem-common {
-  position: relative;
-  overflow: hidden;
-}
-
-.NavItem-common::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: currentColor;
-  border-radius: inherit;
-  opacity: 0;
-  transform: scale(0.8);
-  transition: transform 0.2s ease, opacity 0.2s ease;
-  z-index: -1;
-}
-
-.NavItem-common:hover::before {
-  opacity: 0.05;
-  transform: scale(1);
-}
-
-/* 移动端抽屉菜单动画 */
+}/* 移动端抽屉菜单动画 */
 @media (max-width: 1023px) {
   .fixed[aria-modal="true"] {
     animation: slideInRight 0.3s cubic-bezier(0.38, 0.1, 0.36, 0.9) forwards;
@@ -2652,7 +2489,7 @@ button:focus img.rounded-full {
 @keyframes slideInRight {
   from {
     transform: translateX(100%);
-    opacity: 0.5;
+    opacity: 0;
   }
   to {
     transform: translateX(0);
@@ -2709,7 +2546,7 @@ button img.rounded-full:hover {
   top: 100%;
   left: 0;
   right: 0;
-  z-index: 10400; /* 使用DIALOG层级，确保在模态框内正确显示 */
+  z-index: var(--z-dialog);
   max-height: 300px; /* 限制最大高度 */
 }
 
@@ -3097,29 +2934,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   position: relative;
   padding-left: 1.25rem;
   margin-bottom: 0.5rem;
-}
-.toc-content ul > li::before, .markdown-body ul > li::before, .wmde-markdown ul > li::before {
-  /* 一级圆点 */
-  background: linear-gradient(135deg, var(--brand) 60%, #a78bfa 100%);
-  box-shadow: 0 1px 4px 0 rgba(var(--theme-rgb),0.12);
-  animation: listDotIn 0.4s cubic-bezier(0.38, 0.1, 0.36, 0.9);
-}
-.toc-content ul ul > li::before, .markdown-body ul ul > li::before, .wmde-markdown ul ul > li::before {
-  /* 二级圆点 */
-  background: linear-gradient(135deg, #22c55e 60%, #f472b6 100%);
-}
-.toc-content ul ul ul > li::before, .markdown-body ul ul ul > li::before, .wmde-markdown ul ul ul > li::before {
-  /* 三级圆点 */
-  background: linear-gradient(135deg, #f472b6 60%, #fde047 100%);
-}
-.toc-content ul ul ul ul > li::before, .markdown-body ul ul ul ul > li::before, .wmde-markdown ul ul ul ul > li::before {
-  /* 四级圆点 */
-  background: linear-gradient(135deg, #a78bfa 60%, #34C759 100%);
-}
-[data-color-mode="dark"] .toc-content ul > li::before, [data-color-mode="dark"] .markdown-body ul > li::before, [data-color-mode="dark"] .wmde-markdown ul > li::before {
-  background: linear-gradient(135deg, #60a5fa 60%, #c4b5fd 100%);
-}
-[data-color-mode="dark"] .toc-content ul ul > li::before, [data-color-mode="dark"] .markdown-body ul ul > li::before, [data-color-mode="dark"] .wmde-markdown ul ul > li::before {
+}[data-color-mode="dark"] .toc-content ul ul > li::before, [data-color-mode="dark"] .markdown-body ul ul > li::before, [data-color-mode="dark"] .wmde-markdown ul ul > li::before {
   background: linear-gradient(135deg, #4ade80 60%, #f472b6 100%);
 }
 [data-color-mode="dark"] .toc-content ul ul ul > li::before, [data-color-mode="dark"] .markdown-body ul ul ul > li::before, [data-color-mode="dark"] .wmde-markdown ul ul ul > li::before {
@@ -3138,30 +2953,11 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   position: relative;
   counter-increment: custom-ol;
   padding-left: 1.5em;
-}
-.toc-content ol > li::before, .markdown-body ol > li::before, .wmde-markdown ol > li::before {
-  content: counter(custom-ol) '.';
-  position: absolute;
-  left: 0.1em;
-  top: 0.1em;
-  min-width: 1.2em;
-  color: var(--brand);
-  font-weight: 700;
-  font-size: 1em;
-  text-align: right;
-  background: none;
-  box-shadow: none;
-  z-index: 1;
-  transition: color 0.3s;
-}
-.toc-content ol > li:hover::before, .markdown-body ol > li:hover::before, .wmde-markdown ol > li:hover::before {
-  color: #2563eb;
-}
-[data-color-mode="dark"] .toc-content ol > li::before, [data-color-mode="dark"] .markdown-body ol > li::before, [data-color-mode="dark"] .wmde-markdown ol > li::before {
+}[data-color-mode="dark"] .toc-content ol > li::before, [data-color-mode="dark"] .markdown-body ol > li::before, [data-color-mode="dark"] .wmde-markdown ol > li::before {
   color: #60a5fa;
 }
 [data-color-mode="dark"] .toc-content ol > li:hover::before, [data-color-mode="dark"] .markdown-body ol > li:hover::before, [data-color-mode="dark"] .wmde-markdown ol > li:hover::before {
-  color: var(--brand);
+  color: rgb(var(--brand-text-rgb));
 }
 
 /* 引用块彩色竖线与渐变 */
@@ -3194,12 +2990,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   margin-left: 2.5rem;
   padding-left: 1.2rem;
   box-shadow: 0 2px 8px 0 rgba(251,191,36,0.08);
-}
-[data-color-mode="dark"] .toc-content blockquote, [data-color-mode="dark"] .markdown-body blockquote, [data-color-mode="dark"] .wmde-markdown blockquote {
-  background: linear-gradient(90deg, #1e293b 80%, transparent 100%);
-  color: #e0e6f0;
-}
-[data-color-mode="dark"] .toc-content blockquote blockquote, [data-color-mode="dark"] .markdown-body blockquote blockquote, [data-color-mode="dark"] .wmde-markdown blockquote blockquote {
+}[data-color-mode="dark"] .toc-content blockquote blockquote, [data-color-mode="dark"] .markdown-body blockquote blockquote, [data-color-mode="dark"] .wmde-markdown blockquote blockquote {
   background: linear-gradient(90deg, #312e81 80%, transparent 100%);
   color: #c4b5fd;
 }
@@ -3217,24 +3008,12 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   font-weight: 600;
   box-shadow: 0 1px 4px 0 rgba(var(--theme-rgb),0.06);
   transition: box-shadow 0.2s;
-}
-.toc-content code:hover, .markdown-body code:hover, .wmde-markdown code:hover {
-  box-shadow: 0 2px 8px 0 rgba(var(--theme-rgb),0.12);
-}
-/* 粗体颜色走 --text-1-rgb token（深色自动切换），修复深色黑字压黑底：
+}/* 粗体颜色走 --text-1-rgb token（深色自动切换），修复深色黑字压黑底：
    此前此处无条件 #1a1a1a，覆盖了前段 dark:text-white */
 .toc-content strong, .markdown-body strong, .wmde-markdown strong {
   color: rgb(var(--text-1-rgb));
   font-weight: 700;
 }
-.toc-content mark, .markdown-body mark, .wmde-markdown mark {
-  background: linear-gradient(90deg, #FFF3CD 80%, #FFE066 100%);
-  color: #92400e;
-  border-radius: 2px;
-  padding: 0.1em 0.4em;
-  box-shadow: 0 1px 4px 0 rgba(251,191,36,0.08);
-}
-
 /* 链接优化 */
 .toc-content a, .markdown-body a, .wmde-markdown a {
   color: rgb(var(--brand-text-rgb));
@@ -3251,6 +3030,10 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   color: #64748b;
   border-bottom: 1.5px solid #64748b44;
 }
+[data-color-mode="dark"] .toc-content a:visited, [data-color-mode="dark"] .markdown-body a:visited, [data-color-mode="dark"] .wmde-markdown a:visited {
+  color: #94a3b8;
+  border-bottom-color: #94a3b844;
+}
 .toc-content a:focus, .markdown-body a:focus, .wmde-markdown a:focus {
   outline: 2px solid rgb(var(--brand-text-rgb) / 0.53);
   outline-offset: 2px;
@@ -3266,11 +3049,6 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   margin: 2rem auto;
   display: block;
 }
-.toc-content img:hover, .markdown-body img:hover, .wmde-markdown img:hover {
-  box-shadow: 0 12px 48px 0 rgba(var(--theme-rgb),0.18);
-  transform: scale(1.025);
-}
-
 /* 分隔线优化 */
 .toc-content hr, .markdown-body hr, .wmde-markdown hr {
   height: 2px;
@@ -3296,22 +3074,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   .toc-content ol, .markdown-body ol, .wmde-markdown ol {
     margin-bottom: 1rem;
     padding-left: 1rem;
-  }
-  .toc-content img, .markdown-body img, .wmde-markdown img {
-    margin: 1rem auto;
-  }
-}
-
-/* 统一交互动画和过渡 */
-.toc-content a, .markdown-body a, .wmde-markdown a,
-.toc-content img, .markdown-body img, .wmde-markdown img,
-.toc-content code, .markdown-body code, .wmde-markdown code,
-.toc-content ul > li, .markdown-body ul > li, .wmde-markdown ul > li,
-.toc-content ol > li, .markdown-body ol > li, .wmde-markdown ol > li,
-.toc-content blockquote, .markdown-body blockquote, .wmde-markdown blockquote {
-  transition: all 0.2s cubic-bezier(0.38, 0.1, 0.36, 0.9);
-}
-
+  }}
 .toc-content a:focus-visible, .markdown-body a:focus-visible, .wmde-markdown a:focus-visible {
   outline: 2px solid rgb(var(--brand-text-rgb) / 0.53);
   outline-offset: 2px;
@@ -3379,7 +3142,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 .toc-content var, .markdown-body var, .wmde-markdown var {
   font-family: var(--font-mono);
   font-style: italic;
-  color: var(--brand);
+  color: rgb(var(--brand-text-rgb));
   background: none;
 }
 
@@ -3460,7 +3223,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 /* small 小号文本 */
 .toc-content small, .markdown-body small, .wmde-markdown small {
   font-size: 0.875em;
-  color: #888;
+  color: #6b7280;
 }
 [data-color-mode="dark"] .toc-content small, [data-color-mode="dark"] .markdown-body small, [data-color-mode="dark"] .wmde-markdown small {
   color: #aaa;
@@ -3472,20 +3235,18 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   text-decoration: line-through wavy #b91c1c;
   opacity: 0.85;
 }
+[data-color-mode="dark"] .toc-content del, [data-color-mode="dark"] .markdown-body del, [data-color-mode="dark"] .wmde-markdown del {
+  color: #fca5a5;
+  text-decoration-color: #fca5a5;
+  opacity: 1;
+}
 
 /* u 下划线优化 */
 .toc-content u, .markdown-body u, .wmde-markdown u {
-  text-decoration: underline 1.5px solid var(--brand);
+  text-decoration: underline 1.5px solid rgb(var(--brand-text-rgb));
   text-underline-offset: 2px;
-  color: var(--brand);
+  color: rgb(var(--brand-text-rgb));
 }
-
-/* 兼容深色模式下的高亮、插入、删除等 */
-[data-color-mode="dark"] .toc-content mark, [data-color-mode="dark"] .markdown-body mark, [data-color-mode="dark"] .wmde-markdown mark {
-  background: linear-gradient(90deg, #665c00 80%, #bba800 100%);
-  color: #fffbe6;
-}
-
 /* 定义列表现代化样式 */
 .toc-content dl, .markdown-body dl, .wmde-markdown dl {
   margin: 1.5em 0;
@@ -3518,19 +3279,19 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 .toc-content sup.footnote-ref, .markdown-body sup.footnote-ref, .wmde-markdown sup.footnote-ref {
   font-size: 0.75em;
   vertical-align: super;
-  color: var(--brand);
+  color: rgb(var(--brand-text-rgb));
   cursor: pointer;
-  text-decoration: underline dotted var(--brand) 1.5px;
+  text-decoration: underline dotted rgb(var(--brand-text-rgb)) 1.5px;
   transition: color 0.2s;
 }
 .toc-content sup.footnote-ref:hover, .markdown-body sup.footnote-ref:hover, .wmde-markdown sup.footnote-ref:hover {
-  color: #FF9F0A;
+  color: rgb(var(--warning-text-rgb));
 }
 
 /* ins/var hover动画 */
 .toc-content ins:hover, .markdown-body ins:hover, .wmde-markdown ins:hover {
   background: #e6fff3;
-  color: #34C759;
+  color: #145224;
 }
 .toc-content var:hover, .markdown-body var:hover, .wmde-markdown var:hover {
   background: #e6f0ff;
@@ -3552,15 +3313,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 .toc-content var, .markdown-body var, .wmde-markdown var,
 .toc-content abbr, .markdown-body abbr, .wmde-markdown abbr {
   transition: all 0.2s cubic-bezier(0.38, 0.1, 0.36, 0.9);
-}
-
-/* 列表符号动画和辅助色彩 */
-.toc-content ul > li::before, .markdown-body ul > li::before, .wmde-markdown ul > li::before {
-  animation: listDotIn 0.4s cubic-bezier(0.38, 0.1, 0.36, 0.9);
-  background: linear-gradient(135deg, var(--brand) 60%, #a78bfa 100%);
-  box-shadow: 0 1px 4px 0 rgba(var(--theme-rgb),0.12);
-}
-@keyframes listDotIn {
+}@keyframes listDotIn {
   0% { transform: scale(0.5); opacity: 0; }
   100% { transform: scale(1); opacity: 1; }
 }
@@ -3590,6 +3343,13 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 .toc-content code:hover, .markdown-body code:hover, .wmde-markdown code:hover {
   box-shadow: 0 2px 12px 0 rgba(var(--theme-rgb),0.18);
   background: #e0e7ef;
+}
+[data-color-mode="dark"] .toc-content code, [data-color-mode="dark"] .markdown-body code, [data-color-mode="dark"] .wmde-markdown code {
+  background: #21262d;
+  color: #f9a8d4;
+}
+[data-color-mode="dark"] .toc-content code:hover, [data-color-mode="dark"] .markdown-body code:hover, [data-color-mode="dark"] .wmde-markdown code:hover {
+  background: #2d333b;
 }
 .toc-content mark, .markdown-body mark, .wmde-markdown mark {
   animation: markHighlight 1.2s cubic-bezier(0.38, 0.1, 0.36, 0.9);
@@ -4303,7 +4063,7 @@ main h1, [role="complementary"] h3, aside h3 {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%) !important;
-  z-index: 10300;
+  z-index: var(--z-modal);
   /* 桌面端默认尺寸 */
   width: 80vw;
   max-width: 1000px;

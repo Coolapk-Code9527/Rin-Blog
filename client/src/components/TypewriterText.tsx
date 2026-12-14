@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import i18n from 'i18next';
 
 /**
  * 打字机文本组件属性接口
@@ -297,7 +298,7 @@ export const TypewriterText = ({
       className={`${getColorClasses()} ${className}`}
       role="text"
       aria-live="polite"
-      aria-label={`正在输入: ${displayText}`}
+      aria-label={i18n.t('a11y.typing', { text: displayText })}
     >
       {displayText}
       {showCursor && (

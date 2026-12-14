@@ -47,17 +47,8 @@
   animation: modalExit var(--modal-animation-fast) var(--modal-easing-sharp) forwards;
 }
 
-/* 下拉菜单动画 - 从上方滑入 */
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
+/* 下拉菜单动画 slideDown 的 keyframes 与 .animate-slideDown 在 index.css
+   （搜索下拉版，含 70% 回弹）统一定义，此处不再重复，避免两套同名定义。 */
 
 @keyframes slideUp {
   from {
@@ -70,39 +61,15 @@
   }
 }
 
-.animate-slideDown {
-  animation: slideDown var(--modal-animation-fast) var(--modal-easing-ease-out) forwards;
-}
-
 .animate-slideUp {
   animation: slideUp var(--modal-animation-fast) var(--modal-easing-sharp) forwards;
 }
 
-/* 侧边栏动画 - 从右侧滑入 */
-@keyframes slideInRight {
-  from {
-    opacity: 0;
-    transform: translateX(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes slideOutRight {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(20px);
-  }
-}
-
+/* 侧边栏动画 slideInRight/slideOutRight 的 keyframes 在 index.css 统一定义
+   （slideInRight 为 translateX(100%) 抽屉版，原 header.tsx 运行时注入版），
+   此处只保留工具类。 */
 .animate-slideInRight {
-  animation: slideInRight var(--modal-animation-normal) var(--modal-easing-ease-out) forwards;
+  animation: slideInRight 0.3s ease-out forwards;
 }
 
 .animate-slideOutRight {
@@ -129,7 +96,8 @@
 }
 
 .animate-fadeIn {
-  animation: fadeIn var(--modal-animation-normal) var(--modal-easing-ease-out) forwards;
+  /* 与原 header.tsx 运行时注入的有效值一致（0.3s ease-out） */
+  animation: fadeIn 0.3s ease-out forwards;
 }
 
 .animate-fadeOut {

@@ -1,5 +1,3 @@
-import React from 'react';
-
 interface FileTypeSvgIconProps {
   type: string;
   className?: string;

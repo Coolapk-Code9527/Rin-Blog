@@ -109,7 +109,8 @@
     },
     "confirm": "Are you sure you want to delete?",
     "success": "Deleted successfully",
-    "title": "Delete"
+    "title": "Delete",
+    "error": "Failed to delete"
   },
   "description": "Description",
   "draft": "Draft",
@@ -137,7 +138,22 @@
     "article_list_loading": "Article list loading",
     "draft_only_visible": "(Only visible to you)",
     "unlisted_link_access": "(Accessible only with link)",
-    "network": "Network error, please retry"
+    "network": "Network error, please retry",
+    "label": "Error",
+    "load_feeds_failed": "Failed to load the article list",
+    "page_load_failed": "Failed to load the page",
+    "page_load_failed_hint": "This may be a network hiccup or a new version. Please try again.",
+    "search_failed": "Search failed",
+    "app_crashed": "Something went wrong",
+    "app_crashed_hint": "Refreshing usually fixes it. If it keeps happening, please try again later.",
+    "animation_failed": "Animation failed to load",
+    "animation_fallback": "The animation hit a problem and switched to static mode. Page features are unaffected.",
+    "retry_loading": "Retry loading",
+    "view_details": "View error details",
+    "info": "Error message:",
+    "stack": "Error stack:",
+    "component_stack": "Component stack:",
+    "chart_render_failed": "Chart failed to render, please refresh and try again"
   },
   "feed_card": {
     "published$time": "Published at {{time}}",
@@ -292,7 +308,17 @@
     "type_text": "Text",
     "type_document": "Documents/Other",
     "r2sync_result": "R2 sync result",
-    "filtered_count": "Filtered results: {{count}}"
+    "filtered_count": "Filtered results: {{count}}",
+    "enter_select_mode": "Select mode (bulk actions)",
+    "exit_select_mode": "Exit select mode",
+    "preview_too_large": "This file is large ({{size}}); online preview may lag, please download it instead",
+    "preview_truncated_entries": "Many entries in this archive; showing the first {{shown}} of {{total}}",
+    "preview_truncated_rows": "Large table; showing the first {{shown}} of {{total}} rows. Download for the full content",
+    "preview_truncated_text": "Large file; showing the first {{shown}} of {{total}} characters. Download for the full content",
+    "selected_off_page": "(including {{count}} on other pages)",
+    "upload_partial_failed": "Upload finished: {{success}} succeeded, {{failed}} failed ({{names}})",
+    "drop_hint": "Multiple files supported; thumbnails are generated automatically",
+    "syncing_files": "Syncing files..."
   },
   "footer": {
     "rss": "RSS Subscription Link",
@@ -323,7 +349,10 @@
     },
     "title": "Friends",
     "total$count_one": "{{count}} friend",
-    "total$count_other": "{{count}} friends"
+    "total$count_other": "{{count}} friends",
+    "apply_login_required": "Applying requires login; fill this in and submitting will open the login dialog",
+    "empty": "No friend links yet",
+    "invalid_url": "Link and avatar must be full URLs starting with http/https"
   },
   "github_login": "Github Login",
   "hashtags": "Hashtags",
@@ -344,7 +373,9 @@
     "title": "Table of Contents",
     "empty": {
       "description": "Table of contents will appear after article content loads"
-    }
+    },
+    "close": "Close table of contents",
+    "show": "Show table of contents"
   },
   "languages": "Languages",
   "languageNames": {
@@ -555,7 +586,17 @@
     "wordpress": {
       "desc": "Upload the XML file exported from WordPress",
       "title": "Import from WordPress"
-    }
+    },
+    "current_empty": "(not set)",
+    "current_off": "Off",
+    "current_on": "On",
+    "current_value": "Current value",
+    "import_confirm_count": "{{count}} items in total; they will be created as articles (duplicate titles may be skipped)",
+    "import_confirm_file": "File",
+    "import_confirm_title": "Import WordPress articles?",
+    "import_not_wxr": "This file does not look like a WordPress export (WXR); import blocked, please choose another file",
+    "importing": "Importing...",
+    "load_failed": "Failed to load settings; editing is disabled to avoid overwriting existing settings"
   },
   "sitename": "Site Name",
   "site": {
@@ -587,9 +628,9 @@
     "image_only": "Only images can be uploaded",
     "title": "Upload",
     "uploading": "Uploading...",
-    "all_file_types_supported": "[TODO: 支持所有文件类型]",
-    "drop_files_here": "[TODO: 拖放文件到这里]",
-    "max_size": "[TODO: 最大 {{size}}MB]"
+    "all_file_types_supported": "All file types supported",
+    "drop_files_here": "Drop files here",
+    "max_size": "Max {{size}}MB"
   },
   "uploading": "Uploading...",
   "url": "Site URL",
@@ -652,9 +693,25 @@
       "publish_button": "Publish Article"
     },
     "unauthorized": {
-      "description": "[TODO: 写作功能仅限管理员使用。请使用管理员账户登录后再试。]",
-      "title": "[TODO: 写作权限受限]"
-    }
+      "description": "Writing is for admins only. Please log in with an admin account and try again.",
+      "title": "Writing restricted"
+    },
+    "editor_fallback": "Editor failed to load; switched to plain-text editing (your content is safe)",
+    "summary_placeholder": "Article summary (leave empty to auto-extract from the body)",
+    "toolbar_group": {
+      "callout": "Callout",
+      "code": "Code",
+      "edit": "Edit",
+      "format": "Format",
+      "heading": "Heading",
+      "insert": "Insert",
+      "list": "List",
+      "mark": "Mark",
+      "quick": "Quick insert",
+      "structure": "Structure",
+      "style": "Style"
+    },
+    "toolbar_more": "More tools"
   },
   "year$year": "{{year}}",
   "templates": {
@@ -826,7 +883,12 @@
     "insert": "Insert",
     "advanced": "Advanced",
     "tools": "Tools",
-    "insert_file": "[TODO: 插入文件]"
+    "insert_file": "Insert file",
+    "no_language": "No language specified",
+    "inserted_text": "Inserted text",
+    "variable": "Variable",
+    "code_block_placeholder": "[code block]",
+    "table_placeholder": "[table]"
   },
   "input_required": "All fields are required",
   "input_too_long": "Field length exceeds limit",
@@ -1062,7 +1124,9 @@
     "loadError": "Failed to load audio",
     "playError": "Failed to play",
     "volume": "Volume",
-    "defaultTitle": "Background Music"
+    "defaultTitle": "Background Music",
+    "progress": "Playback progress",
+    "click_to_play": "Click anywhere to start playing"
   },
   "feedDetail": {
     "publishDate": "Publish Date",
@@ -1078,7 +1142,10 @@
     "qq": "Share to QQ",
     "telegram": "Share to Telegram",
     "wechat": "Generate WeChat QR Code",
-    "copyLink": "Copy Link"
+    "copyLink": "Copy Link",
+    "system": "Share",
+    "copied": "Copied",
+    "copyFailed": "Copy failed, please copy the address bar link manually"
   },
   "settingsTabs": {
     "basic": "Basic Settings",
@@ -1173,7 +1240,15 @@
     "loading": "Loading...",
     "processing": "Processing...",
     "uploading": "Uploading {{filename}}",
-    "operation_failed": "Operation failed"
+    "operation_failed": "Operation failed",
+    "type_success": "Success notification",
+    "type_error": "Error notification",
+    "type_warning": "Warning notification",
+    "type_info": "Info notification",
+    "type_loading": "Loading notification",
+    "type_progress": "Progress notification",
+    "close": "Close notification",
+    "close_hint": "Press ESC or click to close"
   },
   "new_article": "New Article",
   "all_articles": "All Articles",
@@ -1197,39 +1272,39 @@
     "apply": {
       "desc": "Application Description",
       "disable": "Application Disabled",
-      "email": "[TODO: 邮箱地址（非必填）]",
-      "name": "[TODO: 网站名称]",
-      "place": "[TODO: 站点分组（非必填）]",
-      "success": "[TODO: 申请成功，请等待站长审核]",
-      "title": "[TODO: 申请友链]",
-      "url": "[TODO: 网站地址]"
+      "email": "Email address (optional)",
+      "name": "Website name",
+      "place": "Site group (optional)",
+      "success": "Application submitted, please wait for the site owner to review",
+      "title": "Apply for a friend link",
+      "url": "Website URL"
     },
-    "edit": "[TODO: 编辑友链]",
-    "empty": "[TODO: 还没有添加任何友链]",
-    "icon": "[TODO: 头像]",
-    "import": "[TODO: 批量导入]",
-    "link_count": "[TODO: 链接数量]",
-    "linked": "[TODO: 已添加]",
-    "name": "[TODO: 名称]",
-    "order": "[TODO: 排序]",
-    "place": "[TODO: 分组]",
-    "search": "[TODO: 搜索]",
-    "success": "[TODO: 添加成功]",
-    "title": "[TODO: 友链]",
-    "url": "[TODO: 网址]"
+    "edit": "Edit friend link",
+    "empty": "No friend links added yet",
+    "icon": "Avatar",
+    "import": "Bulk import",
+    "link_count": "Link count",
+    "linked": "Added",
+    "name": "Name",
+    "order": "Order",
+    "place": "Group",
+    "search": "Search",
+    "success": "Added successfully",
+    "title": "Friend links",
+    "url": "URL"
   },
   "input": {
-    "required": "[TODO: 此项必填]"
+    "required": "This field is required"
   },
-  "last_updated": "[TODO: 最近更新]",
-  "loading": "[TODO: 加载中]",
-  "more_options": "[TODO: 更多选项]",
-  "publishing": "[TODO: 发布中...]",
-  "scroll_sync": "[TODO: 滚动同步]",
+  "last_updated": "Last updated",
+  "loading": "Loading",
+  "more_options": "More options",
+  "publishing": "Publishing...",
+  "scroll_sync": "Scroll sync",
   "unauthorized": {
-    "description": "[TODO: 此页面仅限管理员访问。如果您是管理员，请先登录。]",
-    "help": "[TODO: 如需获得管理员权限，请联系网站管理员。]",
-    "title": "[TODO: 访问受限]"
+    "description": "This page is for admins only. If you are the admin, please log in first.",
+    "help": "To get admin access, please contact the site administrator.",
+    "title": "Access restricted"
   },
   "config": {
     "load_failed": "Site config failed to load; using local/default config.",
@@ -1241,7 +1316,9 @@
   "deleting": "Deleting...",
   "saving": "Saving...",
   "oauth": {
-    "processing": "Processing login..."
+    "processing": "Processing login...",
+    "back_home": "Back to home",
+    "failed": "Login failed. The link may have expired; please log in again."
   },
   "delete_error": "Cannot delete system folder",
   "states": {
@@ -1252,5 +1329,28 @@
     "previous": "Previous page",
     "next": "Next page",
     "page": "Page {{page}}"
+  },
+  "image": {
+    "view": "View larger image"
+  },
+  "no_more_data": "No more",
+  "profile": {
+    "load_failed": "Failed to load your profile; writing, files and settings pages may not open.",
+    "relogin": "Log in again",
+    "session_expired": "Your session has expired; please log in again."
+  },
+  "retry": "Retry",
+  "back_to_top": "Back to top",
+  "search": {
+    "no_results": "No search results"
+  },
+  "today": "Today",
+  "a11y": {
+    "animated_eye": "Animated eye",
+    "robot_avatar": "Robot avatar",
+    "animated_robot": "Animated robot avatar",
+    "typing": "Typing: {{text}}",
+    "article_list": "Article list",
+    "sidebar": "Sidebar"
   }
 }

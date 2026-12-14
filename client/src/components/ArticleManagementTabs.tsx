@@ -193,7 +193,7 @@ export function ArticleManagementTabs({
                   hover:text-brand-text dark:hover:text-brand-text
                   hover:border-theme/50 dark:hover:border-theme/50
                   shadow-sm hover:shadow-md
-                  min-h-[36px] sm:min-h-[44px] w-auto shrink-0 sm:w-full
+                  min-h-touch w-auto shrink-0 sm:w-full
                   focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900
                 `}
               >
@@ -218,7 +218,7 @@ export function ArticleManagementTabs({
               className={`
                 !gap-1 !px-3 !py-2 sm:!px-2 sm:!py-2.5 !h-auto !rounded-lg !text-sm
                 hover:!translate-y-0 hover:scale-[0.98] active:scale-[0.96]
-                min-h-[36px] sm:min-h-[44px] w-auto shrink-0 sm:w-full
+                min-h-touch w-auto shrink-0 sm:w-full
                 ${tab.active
                   ? '!bg-transparent hover:!bg-transparent active:!bg-transparent !text-brand-text !shadow-md !border-2 !border-theme/60 dark:!border-theme/50 !ring-transparent focus-visible:!ring-brand/50'
                   : '!bg-transparent !text-neutral-600 dark:!text-neutral-300 !border !border-neutral-300/70 dark:!border-neutral-600/70 hover:!bg-neutral-50/80 dark:hover:!bg-neutral-700/80 hover:!text-brand-text dark:hover:!text-brand-text hover:!border-theme/50 dark:hover:!border-theme/50 !shadow-sm hover:!shadow-md active:!bg-transparent'
@@ -244,22 +244,3 @@ export function ArticleManagementTabs({
   );
 }
 
-/**
- * 响应式文字显示Hook
- * 根据屏幕尺寸决定显示完整文字还是简短文字
- */
-export function useResponsiveText() {
-  const [showFullText, setShowFullText] = React.useState(true);
-
-  React.useEffect(() => {
-    const checkScreenSize = () => {
-      setShowFullText(window.innerWidth >= 1024); // lg断点
-    };
-
-    checkScreenSize();
-    window.addEventListener('resize', checkScreenSize);
-    return () => window.removeEventListener('resize', checkScreenSize);
-  }, []);
-
-  return showFullText;
-}

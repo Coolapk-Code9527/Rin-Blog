@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <!-- 初始 favicon 用本站彩色占位图，避免浏览器默认请求 /favicon.ico
          闪现原作者图标；配置加载后 App 的 Helmet 会换成站点设置图标。 -->
     <link rel="icon" type="image/png" href="/favicon.png" />
@@ -20,8 +21,8 @@
       })();
     </script>
     <style>
-      html { background: #ffffff; }
-      html[data-color-mode="dark"] { background: #0d1117; }
+      html { background: #ffffff; color-scheme: light; }
+      html[data-color-mode="dark"] { background: #0d1117; color-scheme: dark; }
       body { margin: 0; background: inherit; }
       /* 内联骨架：React 挂载后 createRoot 会整体替换 #root 内容，无需手动移除 */
       .boot-skeleton { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem; box-sizing: border-box; }

@@ -159,7 +159,7 @@ export function ProfileCard({ className = '' }: ProfileCardProps) {
                       href={link}
                       target={platform === 'email' || platform === 'qq' || platform === 'wechat' ? '_self' : '_blank'}
                       rel={platform === 'email' || platform === 'qq' || platform === 'wechat' ? undefined : 'noopener noreferrer'}
-                      className={`group flex items-center justify-center ${config.iconSize} rounded-full bg-blue-500 hover:bg-blue-600 text-white transition-all duration-300 shadow-sm hover:shadow-md hover:scale-110 active:scale-95`}
+                      className={`group flex items-center justify-center ${config.iconSize} rounded-full bg-blue-600 hover:bg-blue-700 text-white transition-all duration-300 shadow-sm hover:shadow-md hover:scale-110 active:scale-95`}
                       title={t(`profile.social.${platform}`, { defaultValue: platform })}
                       aria-label={t(`profile.social.${platform}`, { defaultValue: platform })}
                     >
@@ -187,7 +187,7 @@ export function ProfileCard({ className = '' }: ProfileCardProps) {
               <button
                 onClick={togglePlay}
                 disabled={loading}
-                className="flex items-center justify-center w-10 h-10 rounded-full bg-blue-500 hover:bg-blue-600 text-white transition-all duration-300 disabled:opacity-50 flex-shrink-0 shadow-sm hover:shadow-md hover:scale-110 active:scale-95"
+                className="flex items-center justify-center w-11 h-11 rounded-full bg-blue-600 hover:bg-blue-700 text-white transition-all duration-300 disabled:opacity-50 flex-shrink-0 shadow-sm hover:shadow-md hover:scale-110 active:scale-95"
                 aria-label={isPlaying ? t('musicPlayer.pause') : t('musicPlayer.play')}
               >
                 {loading ? (
@@ -202,11 +202,11 @@ export function ProfileCard({ className = '' }: ProfileCardProps) {
               {/* 音乐信息 */}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-neutral-800 dark:text-neutral-200 truncate">
-                  {musicConfig.title || '背景音乐'}
+                  {musicConfig.title || t('musicPlayer.title')}
                 </div>
                 {waitingForInteraction ? (
                   <div className="text-xs text-blue-500 dark:text-blue-400 truncate animate-pulse">
-                    点击任意位置开始播放
+                    {t('musicPlayer.click_to_play')}
                   </div>
                 ) : musicConfig.artist ? (
                   <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate">

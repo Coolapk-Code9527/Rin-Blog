@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AppModal } from "./modal";
 import { IconButton } from "./button";
 import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
+import { MODAL_Z_INDEX } from "../utils/modal-config";
 
 // 文章目录移动端入口（从 page/feed 抽出，避免 App 为它静态拉入整页重依赖）
 export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
@@ -44,7 +45,7 @@ export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
           },
           overlay: {
             backgroundColor: "rgba(0, 0, 0, 0.5)",
-            zIndex: 1000,
+            zIndex: MODAL_Z_INDEX.MODAL,
           },
         }}
         onRequestClose={() => setIsOpened(false)}

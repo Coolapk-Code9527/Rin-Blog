@@ -8,7 +8,7 @@ import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
  *   warning / info（语义填充，白字 AA）/ ghost（无底色）
  * - selected: 选中态（切换类按钮）。传入即渲染 aria-pressed，
  *   视觉为品牌填充 + 内描边，未选中保持 variant 原样。
- * - 圆角 rounded-control(8px)，焦点环 ring-brand，触控高度 >=40px。
+ * - 圆角 rounded-control(8px)，焦点环 ring-brand，触控高度 >=44px（--touch-min）。
  * 旧 API（title + secondary 布尔）保持兼容；新代码可用 children + variant。
  */
 export type ButtonVariant =
@@ -79,7 +79,7 @@ export function Button({
             disabled={disabled}
             aria-pressed={selected}
             aria-label={ariaLabel}
-            className={`${selected ? SELECTED_CLASS : variantClass(resolved, glassClass)} ${BASE_CLASS} px-4 h-10 text-sm ${className}`}
+            className={`${selected ? SELECTED_CLASS : variantClass(resolved, glassClass)} ${BASE_CLASS} px-4 min-h-touch text-sm ${className}`}
         >
             {children ?? title}
         </button>
@@ -118,7 +118,7 @@ export function ButtonWithLoading({
             disabled={loading || disabled}
             aria-pressed={selected}
             aria-busy={loading || undefined}
-            className={`${selected ? SELECTED_CLASS : variantClass(resolved, glassClass)} ${BASE_CLASS} px-4 h-10 text-sm disabled:opacity-60 ${className}`}
+            className={`${selected ? SELECTED_CLASS : variantClass(resolved, glassClass)} ${BASE_CLASS} px-4 min-h-touch text-sm disabled:opacity-60 ${className}`}
         >
             {loading && <InlineSpinner size="small" className={filled ? "text-white" : "text-current"} />}
             <span>{children ?? title}</span>
@@ -163,7 +163,7 @@ export function IconButton({
             title={title}
             aria-label={title}
             aria-pressed={selected}
-            className={`${sizeClasses[size]} ${selected ? SELECTED_CLASS : variantClass(variant, glassClass)} ${BASE_CLASS} hover:translate-y-0 ${className}`}
+            className={`${sizeClasses[size]} ${selected ? SELECTED_CLASS : variantClass(variant, glassClass)} ${BASE_CLASS} hover:translate-y-0 [@media(pointer:coarse)]:min-w-touch [@media(pointer:coarse)]:min-h-touch ${className}`}
         >
             <i className={icon} aria-hidden="true"></i>
         </button>
@@ -207,7 +207,7 @@ export function ToolbarButton({
             aria-label={title}
             aria-pressed={selected}
             disabled={disabled}
-            className={`${showText ? 'h-8 px-3' : 'w-8 h-8'} ${selected ? SELECTED_CLASS : variantCls} ${BASE_CLASS} ${className}`}
+            className={`${showText ? 'h-8 px-3' : 'w-8 h-8'} ${selected ? SELECTED_CLASS : variantCls} ${BASE_CLASS} [@media(pointer:coarse)]:min-w-touch [@media(pointer:coarse)]:min-h-touch ${className}`}
         >
             <i className={`${icon} text-base ${showText ? 'mr-1' : ''}`} aria-hidden="true"></i>
             {showText && text && <span className="text-sm hidden sm:inline">{text}</span>}

@@ -149,6 +149,9 @@ export type Feed = {
     avatar: string | null;
     id: number;
     username: string;
+    // 作者卡真数据（详情接口下发，列表接口不带）
+    permission?: number | null;
+    createdAt?: string | Date | null;
   };
   pv: number;
   uv: number;

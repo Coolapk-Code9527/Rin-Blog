@@ -1,4 +1,4 @@
-import React, { useContext, useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileManager } from '../components/file_manager/FileManager';
 // @ts-ignore - 忽略类型错误

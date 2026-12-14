@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
+import i18n from 'i18next';
 import { AnimatedEye, EyePair } from './AnimatedEye';
 import { useMouseTracker } from '../hooks/useMouseTracker';
 
@@ -198,7 +199,7 @@ export const AnimatedRobot = ({
         className={`relative inline-block ${className}`}
         style={{ width: responsiveSize, height: responsiveSize }}
         role="img"
-        aria-label="机器人头像"
+        aria-label={i18n.t('a11y.robot_avatar')}
       >
         <div
           className={`w-full h-full rounded-3xl ${colors.head} ${colors.border} ${colors.shadow} border-2 flex items-center justify-center page-slide-in`}
@@ -235,7 +236,7 @@ export const AnimatedRobot = ({
       className={`relative inline-block ${className}`}
       style={{ width: responsiveSize, height: responsiveSize }}
       role="img"
-      aria-label="动画机器人头像"
+      aria-label={i18n.t('a11y.animated_robot')}
     >
       {/* 机器人头部 - 透明背景，只显示眼睛 */}
       <div

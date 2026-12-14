@@ -113,7 +113,7 @@ export function MusicPlayer({ className = '' }: MusicPlayerProps) {
           <button
             onClick={togglePlay}
             disabled={loading}
-            className="flex items-center justify-center w-10 h-10 rounded-full bg-theme text-white hover:bg-theme-dark transition-colors duration-200 disabled:opacity-50"
+            className="flex items-center justify-center w-11 h-11 rounded-full bg-theme text-white hover:bg-theme-dark transition-colors duration-200 disabled:opacity-50"
             aria-label={isPlaying ? t('musicPlayer.pause') : t('musicPlayer.play')}
           >
             {loading ? (
