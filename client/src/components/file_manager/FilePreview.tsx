@@ -367,7 +367,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
 
   // 按钮层级：下载=主操作(brand 填充)，打开/复制/关闭=次操作(control 描边)；
   // 本组件无删除入口（props 只有 files/current/onClose），不虚构删除按钮。
-  const btnBase = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-control px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
+  const btnBase = 'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
   const btnPrimary = `${btnBase} bg-brand text-white shadow-enhanced hover:bg-brand-hover active:bg-brand-active`;
   const btnSecondary = `${btnBase} border border-line-subtle bg-control text-ink hover:bg-control-hover`;
   const btnNav = 'absolute top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-line-subtle bg-surface/95 text-xl text-ink shadow-enhanced-lg transition-colors hover:bg-control-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand';
@@ -395,14 +395,14 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-brand/10 text-xl text-brand-text" aria-hidden="true">
               <i className={fileIcon}></i>
             </span>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h2 className="truncate text-sm font-semibold text-ink sm:text-base" title={file.name}>{file.name}</h2>
               <p className="truncate text-xs text-ink-3">
                 {formatFileSize(file.size)} · {typeLabel} · {index + 1}/{files.length}
               </p>
             </div>
           </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
             <button type="button" className={btnPrimary} onClick={handleDownload} aria-label={t('files.download')} title={t('files.download')}>
               <i className="ri-download-2-line" aria-hidden="true"></i>
               <span className="hidden min-[420px]:inline">{t('files.download')}</span>
@@ -411,7 +411,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
               <i className="ri-external-link-line" aria-hidden="true"></i>
               <span className="hidden lg:inline">{t('files.open_new_window')}</span>
             </button>
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 type="button"
                 className={btnSecondary}
