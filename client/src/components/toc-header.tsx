@@ -26,12 +26,9 @@ export function TOCHeader({ TOC }: { TOC: (props?: { onNavigate?: () => void }) 
         isOpen={isOpened}
         style={{
           content: {
-            top: "50%",
-            left: "50%",
-            right: "auto",
-            bottom: "auto",
-            marginRight: "-50%",
-            transform: "translate(-50%, -50%)",
+            // 全局 .ReactModal__Overlay 已 flex 居中、.ReactModal__Content
+            // 已 position:static；再加 top/left 50% + translate(-50%,-50%)
+            // 会双重偏移半个容器（弹窗右下角落在屏幕中心）。只保留尺寸。
             padding: "0",
             border: "none",
             borderRadius: "16px",
