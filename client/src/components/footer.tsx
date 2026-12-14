@@ -71,10 +71,10 @@ function Footer() {
                 <link rel="alternate" type="application/atom+xml" title={siteName} href="/sub/atom.xml" />
                 <link rel="alternate" type="application/json" title={siteName} href="/sub/rss.json" />
             </Helmet>
-            {/* 窄屏底部留白：悬浮音乐按钮距底 80~120px、返回顶部 20~60px，
-                只在右侧占位；页脚内容居中，pb-20(80)+mb-6(24)=104px 足够
-                滚到底时不被遮挡。此前 pb-32+mb-8=160px 造成底部一大段空白。 */}
-            <div className="flex flex-col mb-6 pb-20 sm:pb-0 px-4 space-y-2 sm:space-y-3 justify-center items-center t-primary ani-show">
+            {/* 底部间距：主人已确认悬浮回到顶部/音乐按钮遮一点无妨，
+                不再为它们预留大段空白；只留正常页脚间距 pb-6+mb-4，
+                滚到底紧凑自然（此前窄屏 pb-20+mb-6=104px 预留已去掉）。 */}
+            <div className="flex flex-col mb-4 pb-6 px-4 space-y-2 sm:space-y-3 justify-center items-center t-primary ani-show">
                 {footerHtml && <div dangerouslySetInnerHTML={{ __html: footerHtml }} />}
 
                 {/* 个人信息展示区域 */}

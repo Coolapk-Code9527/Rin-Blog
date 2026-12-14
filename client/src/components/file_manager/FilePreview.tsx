@@ -54,6 +54,21 @@ function safeHTML(html: string): string {
   return doc.body.innerHTML;
 }
 
+
+// 顶部信息栏文件大小格式化（纯呈现，无副作用）
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '-';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let size = bytes / 1024;
+  let unit = units[0];
+  for (let i = 1; i < units.length && size >= 1024; i++) {
+    size /= 1024;
+    unit = units[i];
+  }
+  return `${size >= 100 ? size.toFixed(0) : size.toFixed(1)} ${unit}`;
+}
+
 export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   const { t } = useTranslation();
   const [index, setIndex] = useState(current);
@@ -272,13 +287,25 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
 
   // hooks 全部声明完毕后才允许早退
   if (!file) return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black/40 glass-background-desktop animate-fadeIn" style={{ zIndex: MODAL_Z_INDEX.PREVIEW }} onClick={onClose}>
-      <div className="relative max-w-full max-h-full flex flex-col items-center justify-center select-none" onClick={e => e.stopPropagation()}>
-        <div className="flex flex-col items-center justify-center w-[min(90vw,600px)] h-[min(60vh,400px)] text-white/80 bg-error/80 glass-layer-1 rounded-2xl border border-error/40 p-6">
-          <i className="ri-file-3-line text-6xl mb-4 text-white"></i>
-          <div className="mb-4 text-center font-medium">{t('files.load_error', { error: 'File not found or index error' })}</div>
-          <button className="px-4 py-2 rounded-xl bg-white/20 hover:bg-white/30 transition-colors text-white font-medium" onClick={onClose} title={t('close')}>{t('close')}</button>
-        </div>
+    <div className="fixed inset-0 flex items-center justify-center bg-black/60 animate-fadeIn p-3 sm:p-6" style={{ zIndex: MODAL_Z_INDEX.PREVIEW }} onClick={onClose}>
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={t('files.load_error', { error: 'File not found or index error' })}
+        className="flex w-full max-w-lg flex-col items-center justify-center gap-4 rounded-modal border border-line-subtle bg-surface p-6 text-center text-ink shadow-enhanced-2xl"
+        onClick={e => e.stopPropagation()}
+      >
+        <i className="ri-file-3-line text-6xl text-error-text" aria-hidden="true"></i>
+        <div className="font-medium">{t('files.load_error', { error: 'File not found or index error' })}</div>
+        <button
+          type="button"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control bg-brand px-4 text-sm font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          onClick={onClose}
+          aria-label={t('close')}
+          title={t('close')}
+        >
+          {t('close')}
+        </button>
       </div>
     </div>
   );
@@ -314,261 +341,330 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
     setCopyMenuOpen(false);
   };
 
+  // ---- 统一预览布局（仅呈现层，功能逻辑不变）----
+  // 同一文件只渲染一种主预览：此前 html 同时命中代码/HTML/文本、md/json
+  // 同时命中代码/文本、csv 同时命中表格/文本，会多框叠加溢出。
+  // 优先级 HTML 富文本 > 代码高亮 > 纯文本；加载中/失败时回落文本框显示状态。
+  const showHTML = isHTML && !!textContent && !textError;
+  const showCode = !isHTML && isCode && !!textContent && !textError;
+  const showText = isText && !isExcel && !showHTML && !showCode;
+  const showFallback = !isImage && !isVideo && !isAudio && !isPDF && !showText
+    && !isExcel && !isDocx && !isPPT && !isEPUB && !isZip && !showCode && !showHTML;
+
+  const ext = fname.includes('.') ? fname.split('.').pop()!.toUpperCase() : '';
+  const typeLabel = ext || mime || '-';
+  const fileIcon = isImage ? 'ri-image-2-line'
+    : isVideo ? 'ri-video-line'
+    : isAudio ? 'ri-music-2-line'
+    : isPDF ? 'ri-file-pdf-2-line'
+    : isExcel ? 'ri-file-excel-2-line'
+    : isDocx ? 'ri-file-word-2-line'
+    : isPPT ? 'ri-file-ppt-2-line'
+    : isZip ? 'ri-archive-line'
+    : isHTML || isCode ? 'ri-code-s-slash-line'
+    : isText ? 'ri-file-text-line'
+    : 'ri-file-3-line';
+
+  // 按钮层级：下载=主操作(brand 填充)，打开/复制/关闭=次操作(control 描边)；
+  // 本组件无删除入口（props 只有 files/current/onClose），不虚构删除按钮。
+  const btnBase = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-control px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
+  const btnPrimary = `${btnBase} bg-brand text-white shadow-enhanced hover:bg-brand-hover active:bg-brand-active`;
+  const btnSecondary = `${btnBase} border border-line-subtle bg-control text-ink hover:bg-control-hover`;
+  const btnNav = 'absolute top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-line-subtle bg-surface/95 text-xl text-ink shadow-enhanced-lg transition-colors hover:bg-control-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand';
+  // 各类型共用同一舞台卡片：满舞台尺寸、token 表面/边框/圆角，深色自动可读
+  const stageCard = 'h-full w-full overflow-auto rounded-card border border-line-subtle bg-surface text-ink shadow-enhanced';
+  const emptyState = `${stageCard} flex flex-col items-center justify-center gap-4 p-6 text-center`;
+
   return (
     <div
-      className="fixed inset-0 flex items-center justify-center bg-black/40 glass-background-desktop animate-fadeIn"
+      className="fixed inset-0 flex items-center justify-center bg-black/60 animate-fadeIn sm:p-4 lg:p-6"
       style={{ zIndex: MODAL_Z_INDEX.PREVIEW }}
       onClick={onClose}
     >
-      <div className="relative max-w-full max-h-full flex flex-col items-center justify-center select-none" onClick={e => e.stopPropagation()}>
-        {/* 关闭按钮 */}
-        <button className="absolute top-6 right-6 text-white text-xl bg-black/80 hover:bg-black/90 rounded-full w-10 h-10 flex items-center justify-center shadow-enhanced-2xl z-20 transition-all duration-200 border border-white/20" onClick={onClose} title={t('close')}>
-          <i className="ri-close-line"></i>
-        </button>
-        {/* 左右切换按钮 */}
-        {files.length > 1 && (
-          <>
-            <button className="absolute left-6 top-1/2 -translate-y-1/2 text-white text-2xl bg-black/80 hover:bg-black/90 rounded-full w-12 h-12 flex items-center justify-center shadow-enhanced-2xl z-20 transition-all duration-200 border border-white/20" onClick={prev} title={t('files.previous')}>
-              <i className="ri-arrow-left-s-line"></i>
+      {/* 窄屏全屏（100dvh、无外边距不挤压），宽屏居中弹窗 */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={file.name}
+        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-surface text-ink shadow-enhanced-2xl sm:h-[min(92dvh,880px)] sm:max-w-5xl sm:rounded-modal sm:border sm:border-line-subtle"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* 顶部信息栏 + 操作栏：文件名/大小/类型/序号在左，操作在右，窄屏自动换行 */}
+        <header className="relative z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-subtle bg-surface px-3 py-2.5 sm:px-4">
+          <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-brand/10 text-xl text-brand-text" aria-hidden="true">
+              <i className={fileIcon}></i>
+            </span>
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-semibold text-ink sm:text-base" title={file.name}>{file.name}</h2>
+              <p className="truncate text-xs text-ink-3">
+                {formatFileSize(file.size)} · {typeLabel} · {index + 1}/{files.length}
+              </p>
+            </div>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button type="button" className={btnPrimary} onClick={handleDownload} aria-label={t('files.download')} title={t('files.download')}>
+              <i className="ri-download-2-line" aria-hidden="true"></i>
+              <span className="hidden min-[420px]:inline">{t('files.download')}</span>
             </button>
-            <button className="absolute right-6 top-1/2 -translate-y-1/2 text-white text-2xl bg-black/80 hover:bg-black/90 rounded-full w-12 h-12 flex items-center justify-center shadow-enhanced-2xl z-20 transition-all duration-200 border border-white/20" onClick={next} title={t('files.next')}>
-              <i className="ri-arrow-right-s-line"></i>
+            <button type="button" className={btnSecondary} onClick={handleOpenNew} aria-label={t('files.open_new_window')} title={t('files.open_new_window')}>
+              <i className="ri-external-link-line" aria-hidden="true"></i>
+              <span className="hidden lg:inline">{t('files.open_new_window')}</span>
             </button>
-          </>
-        )}
-        {/* 预览区：多类型 */}
-        <div className="flex items-center justify-center w-[min(90vw,800px)] h-[min(80vh,600px)] relative group">
-          {/* 图片 */}
-          {isImage && (
+            <div className="relative">
+              <button
+                type="button"
+                className={btnSecondary}
+                onClick={() => setCopyMenuOpen(v => !v)}
+                aria-label={t('files.copy_link')}
+                aria-haspopup="menu"
+                aria-expanded={copyMenuOpen}
+                title={t('files.copy_link')}
+              >
+                <i className="ri-file-copy-line" aria-hidden="true"></i>
+                <span className="hidden min-[420px]:inline">{t('files.copy_link')}</span>
+                <i className="ri-arrow-down-s-line text-ink-3" aria-hidden="true"></i>
+              </button>
+              {copyMenuOpen && (
+                <div role="menu" aria-label={t('files.copy_link')} className="absolute right-0 top-full z-40 mt-2 min-w-[180px] rounded-card border border-line-subtle bg-surface-elevated p-1 text-ink shadow-enhanced-lg">
+                  {copyFormats.map(f => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      role="menuitem"
+                      className="flex min-h-[44px] w-full items-center rounded-control px-3 text-left text-sm transition-colors hover:bg-control-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      onClick={() => handleCopy(f.key)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {copiedFormat && (
+                <div role="status" aria-live="polite" className="absolute right-0 top-full z-40 mt-2 whitespace-nowrap rounded-control bg-success px-3 py-2 text-xs font-medium text-white shadow-enhanced animate-fadeIn">
+                  {copiedFormat === 'error' ? '复制失败' : '已复制'}
+                </div>
+              )}
+            </div>
+            <span className="mx-0.5 hidden h-6 w-px bg-line-subtle sm:block" aria-hidden="true" />
+            <button type="button" className={btnSecondary} onClick={onClose} aria-label={t('close')} title={t('close')}>
+              <i className="ri-close-line text-lg" aria-hidden="true"></i>
+            </button>
+          </div>
+        </header>
+
+        {/* 预览舞台：所有类型同一尺寸与内边距，内容在卡片内滚动/缩放 */}
+        <div className="relative min-h-0 flex-1 bg-surface-secondary p-2 sm:p-4">
+          {files.length > 1 && (
             <>
-              {loading && thumb && !error && (
+              <button type="button" className={`${btnNav} left-2 sm:left-4`} onClick={prev} aria-label={t('files.previous')} title={t('files.previous')}>
+                <i className="ri-arrow-left-s-line" aria-hidden="true"></i>
+              </button>
+              <button type="button" className={`${btnNav} right-2 sm:right-4`} onClick={next} aria-label={t('files.next')} title={t('files.next')}>
+                <i className="ri-arrow-right-s-line" aria-hidden="true"></i>
+              </button>
+            </>
+          )}
+          <div className="relative h-full w-full">
+            {/* 图片 */}
+            {isImage && (
+              <>
+                {loading && thumb && !error && (
+                  <img
+                    src={thumb}
+                    alt={t('files.thumbnail')}
+                    className="pointer-events-none absolute inset-0 h-full w-full animate-pulse rounded-card opacity-60 blur-sm"
+                    draggable={false}
+                    style={{ objectFit: 'contain' }}
+                  />
+                )}
+                {loading && !error && (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center rounded-card border border-line-subtle bg-surface/90 text-ink" role="status">
+                    <i className="ri-image-2-line mr-3 animate-pulse text-3xl text-brand-text" aria-hidden="true"></i>
+                    <span className="font-medium">{t('files.loading_original')}</span>
+                  </div>
+                )}
+                {error && (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center rounded-card border border-error/30 bg-error/10 text-error-text" role="alert">
+                    <i className="ri-error-warning-line mr-3 text-3xl" aria-hidden="true"></i>
+                    <span className="font-medium">{t('files.load_failed')}</span>
+                  </div>
+                )}
                 <img
-                  src={thumb}
-                  alt={t('files.thumbnail')}
-                  className="absolute inset-0 w-full h-full blur-sm opacity-60 animate-pulse pointer-events-none rounded-2xl"
+                  ref={imgRef}
+                  src={orig}
+                  alt={file.name}
+                  className={`h-full w-full rounded-card border border-line-subtle bg-surface shadow-enhanced transition-opacity duration-300 ${loading || error ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
+                  onLoad={() => { setLoading(false); }}
+                  onError={() => { setError(true); setLoading(false); }}
                   draggable={false}
                   style={{ objectFit: 'contain' }}
                 />
-              )}
-              {loading && !error && (
-                <div className="absolute inset-0 flex items-center justify-center text-white bg-black/60 glass-layer-1 rounded-2xl z-10">
-                  <div className="flex items-center px-6 py-4">
-                    <i className="ri-image-2-line text-3xl mr-3 animate-pulse"></i>
-                    <span className="font-medium">{t('files.loading_original')}</span>
-                  </div>
-                </div>
-              )}
-              {error && (
-                <div className="absolute inset-0 flex items-center justify-center text-white bg-error/80 glass-layer-1 rounded-2xl z-10">
-                  <div className="flex items-center px-6 py-4">
-                    <i className="ri-error-warning-line text-3xl mr-3"></i>
-                    <span className="font-medium">{t('files.load_failed')}</span>
-                  </div>
-                </div>
-              )}
-              <img
-                ref={imgRef}
-                src={orig}
-                alt={file.name}
-                className={`w-full h-full rounded-2xl shadow-enhanced-2xl border border-white/20 bg-white/95 dark:bg-gray-800/95 glass-layer-1 transition-all duration-300 ${loading || error ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
-                onLoad={() => { setLoading(false); }}
-                onError={() => { setError(true); setLoading(false); }}
-                draggable={false}
-                style={{ objectFit: 'contain' }}
-              />
-            </>
-          )}
-          {/* 视频 */}
-          {isVideo && (
-            <video
-              src={orig}
-              controls
-              autoPlay
-              className="w-full h-full rounded-2xl shadow-enhanced-2xl border border-white/20 bg-black"
-              style={{ objectFit: 'contain' }}
-            >
-              您的浏览器不支持视频播放。
-            </video>
-          )}
-          {/* 音频 */}
-          {isAudio && (
-            <div className="flex flex-col items-center justify-center bg-white/95 dark:bg-gray-800/95 glass-layer-1 rounded-2xl shadow-enhanced-2xl border border-white/20 p-8 w-[min(90vw,800px)] h-[min(80vh,600px)]">
-              <i className="ri-music-2-line text-6xl text-brand-text mb-4"></i>
-              <h3 className="text-lg font-medium mb-6 text-center truncate max-w-full">{file.name}</h3>
-              <audio
+              </>
+            )}
+            {/* 视频 */}
+            {isVideo && (
+              <video
                 src={orig}
                 controls
                 autoPlay
-                className="w-full max-w-[400px] rounded-xl"
+                aria-label={file.name}
+                className="h-full w-full rounded-card border border-line-subtle bg-black shadow-enhanced"
+                style={{ objectFit: 'contain' }}
               >
-                您的浏览器不支持音频播放。
-              </audio>
-            </div>
-          )}
-          {/* PDF */}
-          {isPDF && (
-            <iframe
-              src={orig}
-              title={file.name}
-              className="w-[min(90vw,800px)] h-[min(80vh,600px)] rounded-2xl shadow-enhanced-2xl border border-white/20 bg-white/95 dark:bg-gray-800/95 glass-layer-1"
-              style={{ minHeight: 300 }}
-            />
-          )}
-          {/* 表格 */}
-          {isExcel && sheetData && (
-            <div className="overflow-auto bg-white/95 dark:bg-gray-800/95 glass-layer-1 rounded-2xl shadow-enhanced-2xl border border-white/20 p-6 w-[min(90vw,800px)] h-[min(80vh,600px)]">
-              <table className="min-w-full text-xs">
-                <tbody>
-                  {sheetData.map((row, i) => (
-                    <tr key={i}>
-                      {row.map((cell, j) => <td key={j} className="border border-line-subtle/60 px-2 py-1">{cell as any}</td>)}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {/* docx/doc */}
-          {isDocx && (
-            docxHtml ? (
-              <div className="overflow-auto bg-white/95 dark:bg-gray-800/95 glass-layer-1 rounded-2xl shadow-enhanced-2xl border border-white/20 p-6 w-[min(90vw,800px)] h-[min(80vh,600px)] prose dark:prose-invert" dangerouslySetInnerHTML={{ __html: safeHTML(docxHtml) }} />
-            ) : (
-              <div className="flex flex-col items-center justify-center w-[min(90vw,800px)] h-[min(80vh,600px)] text-white/80 bg-white/10 glass-layer-1 rounded-2xl border border-white/20 p-6">
-                <i className="ri-file-word-2-line text-6xl mb-4 text-brand-text"></i>
-                <div className="mb-4 text-center">Word文档（doc/docx）暂仅支持docx在线预览，doc可下载或用文本方式查看</div>
-                <button className="px-4 py-2 rounded-xl bg-theme hover:bg-theme-hover transition-colors text-white font-medium shadow-enhanced flex items-center gap-2" onClick={handleDownload} title={t('files.download')}>
-                  <i className="ri-download-2-line"></i> {t('files.download')}
-                </button>
-                {isText && textContent && (
-                  <div className="mt-4 w-full overflow-auto bg-white/10 glass-layer-1 rounded-xl border border-white/20 p-4 text-xs text-white/80 flex-1">
-                    <pre>{textContent.slice(0, 2000)}{textContent.length > 2000 ? t('files.partial_display') : ''}</pre>
-                  </div>
-                )}
-              </div>
-            )
-          )}
-          {/* pptx/ppt */}
-          {isPPT && (
-            <div className="flex flex-col items-center justify-center w-[min(90vw,800px)] h-[min(80vh,600px)] text-white/80 bg-white/10 glass-layer-1 rounded-2xl border border-white/20 p-6">
-              <i className="ri-file-ppt-2-line text-6xl mb-4 text-warning"></i>
-              <div className="mb-4 text-center">PPT（ppt/pptx）暂不支持在线预览，可下载后用本地软件打开</div>
-              <button className="px-4 py-2 rounded-xl bg-theme hover:bg-theme-hover transition-colors text-white font-medium shadow-enhanced flex items-center gap-2" onClick={handleDownload} title="下载文件">
-                <i className="ri-download-2-line"></i> 下载
-              </button>
-            </div>
-          )}
-          {/* epub */}
-          {isEPUB && (
-            <div ref={epubContainerRef} className="w-[min(90vw,800px)] h-[min(80vh,600px)] bg-white/95 dark:bg-gray-800/95 glass-layer-1 rounded-2xl shadow-enhanced-2xl border border-white/20 overflow-auto" />
-          )}
-          {/* zip */}
-          {isZip && (
-            zipFiles === null ? (
-              <div className="flex flex-col items-center justify-center w-[min(90vw,800px)] h-[min(80vh,600px)] text-white/80 bg-white/10 glass-layer-1 rounded-2xl border border-white/20 p-6">
-                <i className="ri-archive-line text-6xl mb-4 text-warning animate-pulse"></i>
-                <div className="mb-2 text-center">压缩包加载中或解析失败</div>
-              </div>
-            ) : zipFiles.length === 0 ? (
-              <div className="flex flex-col items-center justify-center w-[min(90vw,800px)] h-[min(80vh,600px)] text-white/80 bg-white/10 glass-layer-1 rounded-2xl border border-white/20 p-6">
-                <i className="ri-archive-line text-6xl mb-4 text-neutral-400"></i>
-                <div className="mb-2 text-center">压缩包内无可预览文件</div>
-              </div>
-            ) : (
-              <div className="overflow-auto bg-white/95 dark:bg-gray-800/95 glass-layer-1 rounded-2xl shadow-enhanced-2xl border border-white/20 p-6 w-[min(90vw,800px)] h-[min(80vh,600px)]">
-                <div className="font-bold mb-4 text-lg">压缩包内容：</div>
-                <ul className="space-y-2">
-                  {zipFiles.map(f => (
-                    <li key={f.name} className="flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800 rounded-xl border border-line-subtle/60">
-                      <span className="truncate max-w-[60vw] font-medium">{f.name}</span>
-                      <button className="ml-3 px-3 py-1.5 rounded-xl bg-theme hover:bg-theme-hover text-white text-sm font-medium transition-colors shadow-enhanced flex items-center gap-1.5" onClick={() => {
-                        const url = URL.createObjectURL(f.blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = f.name;
-                        a.click();
-                        setTimeout(() => URL.revokeObjectURL(url), 1000);
-                      }}>
-                        <i className="ri-download-2-line"></i>下载
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )
-          )}
-          {/* 代码高亮 */}
-          {isCode && textContent && (
-            <div className="w-[min(90vw,800px)] h-[min(80vh,600px)] bg-white/95 dark:bg-gray-800/95 glass-layer-1 rounded-2xl shadow-enhanced-2xl border border-white/20 overflow-auto p-4 text-sm">
-              <SyntaxHighlighter language={file.name.split('.').pop()} style={codeTheme} showLineNumbers>
-                {textContent}
-              </SyntaxHighlighter>
-            </div>
-          )}
-          {/* HTML富文本 */}
-          {isHTML && textContent && (
-            <div className="overflow-auto bg-white/95 dark:bg-gray-800/95 glass-layer-1 rounded-2xl shadow-enhanced-2xl border border-white/20 p-6 w-[min(90vw,800px)] h-[min(80vh,600px)] prose dark:prose-invert" dangerouslySetInnerHTML={{ __html: safeHTML(textContent) }} />
-          )}
-          {/* 文本 */}
-          {isText && (
-            <div className="w-[min(90vw,800px)] h-[min(80vh,600px)] bg-white/95 dark:bg-gray-800/95 glass-layer-1 rounded-2xl shadow-enhanced-2xl border border-white/20 overflow-auto p-6 text-sm font-mono whitespace-pre-wrap">
-              {/* html 文件源码预览提示 */}
-              {file.mimeType === 'text/html' && !textLoading && !textError && (
-                <div className="mb-3 text-xs text-warning font-bold bg-warning/10 px-3 py-1 rounded-lg">HTML源码预览</div>
-              )}
-              {textLoading && <div className="text-neutral-400 animate-pulse">加载中...</div>}
-              {textError && <div className="text-error">{textContent || '加载失败'}</div>}
-              {!textLoading && !textError && <pre>{textContent}</pre>}
-            </div>
-          )}
-          {/* 其他类型 fallback */}
-          {!isImage && !isVideo && !isAudio && !isPDF && !isText && !isExcel && !isDocx && !isPPT && !isEPUB && !isZip && !isCode && !isHTML && (
-            <div className="flex flex-col items-center justify-center w-[min(90vw,800px)] h-[min(80vh,600px)] text-white/80 bg-white/10 glass-layer-1 rounded-2xl border border-white/20 p-6">
-              <i className="ri-file-3-line text-6xl mb-4 text-neutral-400"></i>
-              <div className="mb-2 text-center">暂不支持预览此类型</div>
-              <div className="mb-4 text-xs text-white/60 text-center truncate max-w-full">{file.name}</div>
-              <button className="px-4 py-2 rounded-xl bg-theme hover:bg-theme-hover transition-colors text-white font-medium shadow-enhanced flex items-center gap-2" onClick={handleDownload} title="下载文件">
-                <i className="ri-download-2-line"></i> 下载
-              </button>
-            </div>
-          )}
-        </div>
-        {/* 底部操作栏 */}
-        <div className="mt-6 flex flex-row items-center justify-center gap-4 px-6 py-3 rounded-2xl bg-black/80 shadow-enhanced border border-white/30 text-white text-sm w-full max-w-[96vw]">
-          <span className="truncate max-w-[40vw] font-medium" title={file.name}>{file.name}</span>
-          <span className="text-xs text-white/70">({index + 1}/{files.length})</span>
-          <button className="ml-2 w-10 h-10 rounded-xl bg-theme hover:bg-theme-hover transition-colors font-medium shadow-enhanced flex items-center justify-center" onClick={handleDownload} title="下载">
-            <i className="ri-download-2-line"></i>
-          </button>
-          <button className="w-10 h-10 rounded-xl bg-white/30 hover:bg-white/40 transition-colors flex items-center justify-center" onClick={handleOpenNew} title={t('files.open_new_window')}>
-            <i className="ri-external-link-line"></i>
-          </button>
-          {/* 复制链接按钮及菜单 */}
-          <div className="relative">
-            <button
-              className="px-3 py-2 rounded-xl bg-white/30 hover:bg-white/40 transition-colors flex items-center gap-1"
-              onClick={() => setCopyMenuOpen(v => !v)}
-              title={t('files.copy_link')}
-            >
-              <i className="ri-file-copy-line"></i>
-              <span>{t('files.copy_link')}</span>
-            </button>
-            {copyMenuOpen && (
-              <div className="absolute bottom-full right-0 mb-2 bg-black/90 text-white rounded-xl shadow-enhanced-2xl border border-white/30 z-30 min-w-[120px]">
-                {copyFormats.map(f => (
-                  <button
-                    key={f.key}
-                    className="w-full text-left px-4 py-2 hover:bg-white/20 transition-colors text-sm first:rounded-t-xl last:rounded-b-xl"
-                    onClick={() => handleCopy(f.key)}
-                  >
-                    {f.label}
-                  </button>
-                ))}
+                您的浏览器不支持视频播放。
+              </video>
+            )}
+            {/* 音频 */}
+            {isAudio && (
+              <div className={`${stageCard} flex flex-col items-center justify-center gap-4 p-6 text-center`}>
+                <i className="ri-music-2-line text-6xl text-brand-text" aria-hidden="true"></i>
+                <h3 className="max-w-full truncate text-base font-medium text-ink" title={file.name}>{file.name}</h3>
+                <audio src={orig} controls autoPlay aria-label={file.name} className="w-full max-w-md">
+                  您的浏览器不支持音频播放。
+                </audio>
               </div>
             )}
-            {/* 复制反馈 */}
-            {copiedFormat && (
-              <div className="absolute bottom-full right-0 mb-2 bg-success text-white rounded-xl px-3 py-1 text-xs shadow-enhanced z-40 animate-fadeIn">
-                {copiedFormat === 'error' ? '复制失败' : '已复制'}
+            {/* PDF */}
+            {isPDF && (
+              <iframe src={orig} title={file.name} className={`${stageCard} block`} />
+            )}
+            {/* 表格 */}
+            {isExcel && (
+              sheetData ? (
+                <div className={`${stageCard} p-3 sm:p-4`}>
+                  <table className="min-w-full text-xs text-ink">
+                    <tbody>
+                      {sheetData.map((row, i) => (
+                        <tr key={i} className="odd:bg-surface-secondary/60">
+                          {row.map((cell, j) => <td key={j} className="whitespace-nowrap border border-line-subtle px-2 py-1.5">{cell as any}</td>)}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className={emptyState} role="status">
+                  <i className="ri-file-excel-2-line animate-pulse text-6xl text-brand-text" aria-hidden="true"></i>
+                  <div className="text-ink-2">表格加载中或解析失败</div>
+                  <button type="button" className={btnPrimary} onClick={handleDownload} aria-label={t('files.download')} title={t('files.download')}>
+                    <i className="ri-download-2-line" aria-hidden="true"></i> {t('files.download')}
+                  </button>
+                </div>
+              )
+            )}
+            {/* docx/doc（清洗逻辑不变：safeHTML 白名单） */}
+            {isDocx && (
+              docxHtml ? (
+                <div className={`${stageCard} prose max-w-none p-4 dark:prose-invert sm:p-6`} dangerouslySetInnerHTML={{ __html: safeHTML(docxHtml) }} />
+              ) : (
+                <div className={emptyState}>
+                  <i className="ri-file-word-2-line text-6xl text-brand-text" aria-hidden="true"></i>
+                  <div className="max-w-md text-ink-2">Word文档（doc/docx）暂仅支持docx在线预览，doc可下载或用文本方式查看</div>
+                  <button type="button" className={btnPrimary} onClick={handleDownload} aria-label={t('files.download')} title={t('files.download')}>
+                    <i className="ri-download-2-line" aria-hidden="true"></i> {t('files.download')}
+                  </button>
+                  {isText && textContent && (
+                    <div className="min-h-0 w-full flex-1 overflow-auto rounded-card border border-line-subtle bg-surface-secondary p-4 text-left text-xs text-ink-2">
+                      <pre className="whitespace-pre-wrap">{textContent.slice(0, 2000)}{textContent.length > 2000 ? t('files.partial_display') : ''}</pre>
+                    </div>
+                  )}
+                </div>
+              )
+            )}
+            {/* pptx/ppt */}
+            {isPPT && (
+              <div className={emptyState}>
+                <i className="ri-file-ppt-2-line text-6xl text-warning-text" aria-hidden="true"></i>
+                <div className="max-w-md text-ink-2">PPT（ppt/pptx）暂不支持在线预览，可下载后用本地软件打开</div>
+                <button type="button" className={btnPrimary} onClick={handleDownload} aria-label={t('files.download')} title={t('files.download')}>
+                  <i className="ri-download-2-line" aria-hidden="true"></i> {t('files.download')}
+                </button>
+              </div>
+            )}
+            {/* epub */}
+            {isEPUB && (
+              <div ref={epubContainerRef} className={stageCard} aria-label={file.name} />
+            )}
+            {/* zip */}
+            {isZip && (
+              zipFiles === null ? (
+                <div className={emptyState} role="status">
+                  <i className="ri-archive-line animate-pulse text-6xl text-warning-text" aria-hidden="true"></i>
+                  <div className="text-ink-2">压缩包加载中或解析失败</div>
+                </div>
+              ) : zipFiles.length === 0 ? (
+                <div className={emptyState}>
+                  <i className="ri-archive-line text-6xl text-ink-3" aria-hidden="true"></i>
+                  <div className="text-ink-2">压缩包内无可预览文件</div>
+                </div>
+              ) : (
+                <div className={`${stageCard} p-3 sm:p-4`}>
+                  <div className="mb-3 text-base font-semibold text-ink">压缩包内容</div>
+                  <ul className="space-y-2">
+                    {zipFiles.map(f => (
+                      <li key={f.name} className="flex flex-wrap items-center gap-2 rounded-card border border-line-subtle bg-surface-secondary px-3 py-2">
+                        <span className="min-w-0 flex-1 basis-40 truncate font-medium text-ink" title={f.name}>{f.name}</span>
+                        <button
+                          type="button"
+                          className={btnSecondary}
+                          aria-label={`${t('files.download')} ${f.name}`}
+                          title={t('files.download')}
+                          onClick={() => {
+                            const url = URL.createObjectURL(f.blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = f.name;
+                            a.click();
+                            setTimeout(() => URL.revokeObjectURL(url), 1000);
+                          }}
+                        >
+                          <i className="ri-download-2-line" aria-hidden="true"></i>
+                          <span className="hidden min-[420px]:inline">{t('files.download')}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            )}
+            {/* 代码高亮 */}
+            {showCode && (
+              <div className={`${stageCard} text-sm`}>
+                <SyntaxHighlighter
+                  language={file.name.split('.').pop()}
+                  style={codeTheme}
+                  showLineNumbers
+                  customStyle={{ margin: 0, minHeight: '100%' }}
+                >
+                  {textContent}
+                </SyntaxHighlighter>
+              </div>
+            )}
+            {/* HTML富文本（清洗逻辑不变：safeHTML 白名单） */}
+            {showHTML && (
+              <div className={`${stageCard} prose max-w-none p-4 dark:prose-invert sm:p-6`} dangerouslySetInnerHTML={{ __html: safeHTML(textContent) }} />
+            )}
+            {/* 文本（含 html/代码加载中与失败状态） */}
+            {showText && (
+              <div className={`${stageCard} p-4 font-mono text-sm sm:p-6`}>
+                {file.mimeType === 'text/html' && !textLoading && !textError && (
+                  <div className="mb-3 inline-block rounded-control bg-warning/10 px-3 py-1.5 font-sans text-xs font-semibold text-warning-text">HTML源码预览</div>
+                )}
+                {textLoading && <div className="animate-pulse text-ink-3" role="status">加载中...</div>}
+                {textError && <div className="whitespace-pre-wrap text-error-text" role="alert">{textContent || '加载失败'}</div>}
+                {!textLoading && !textError && <pre className="whitespace-pre-wrap break-words">{textContent}</pre>}
+              </div>
+            )}
+            {/* 其他类型 fallback */}
+            {showFallback && (
+              <div className={emptyState}>
+                <i className="ri-file-3-line text-6xl text-ink-3" aria-hidden="true"></i>
+                <div className="text-ink-2">暂不支持预览此类型</div>
+                <div className="max-w-full truncate text-xs text-ink-3" title={file.name}>{file.name}</div>
+                <button type="button" className={btnPrimary} onClick={handleDownload} aria-label={t('files.download')} title={t('files.download')}>
+                  <i className="ri-download-2-line" aria-hidden="true"></i> {t('files.download')}
+                </button>
               </div>
             )}
           </div>
@@ -576,4 +672,4 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
       </div>
     </div>
   );
-} 
+}

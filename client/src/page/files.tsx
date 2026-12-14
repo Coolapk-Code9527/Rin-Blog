@@ -51,22 +51,15 @@ export function FilesPage() {
 
   return (
     <PageContainer>
-      {/* 页面标题区域 - 与其他页面保持一致 */}
-      <div className="flex flex-col space-y-3">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between py-2 sm:py-3 gap-3 sm:gap-3">
-          {/* 左侧：标题和容量信息 - 优化移动端布局 */}
-          <div className="flex flex-row items-center gap-2 sm:gap-3 w-full sm:w-auto flex-wrap">
-            <h1 className="text-2xl font-bold text-ink relative group flex-shrink-0">
-              {pageTitle}
-              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-brand group-hover:w-full transition-all duration-300"></span>
-            </h1>
-            <CapacityInfoInline />
-          </div>
+      {/* 页头层级：标题 > 说明（弱）> 用量（右上角次级信息，窄屏落到标题下方整行）
+          去掉装饰性渐变线与标题下划线动画，改用一条 token 分隔线收口 */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 sm:gap-4 pt-2 pb-3 mb-3 border-b border-line-subtle/60">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-ink leading-tight">{pageTitle}</h1>
+          <p className="text-sm text-ink-3 mt-1">{t('files.page_description')}</p>
         </div>
-
-        {/* 上方渐变分割线 */}
-        <div className="w-full mb-2">
-          <hr className="h-0.5 border-0 bg-gradient-to-r from-transparent via-brand/40 to-transparent" />
+        <div className="shrink-0 text-sm text-ink-3">
+          <CapacityInfoInline />
         </div>
       </div>
 
