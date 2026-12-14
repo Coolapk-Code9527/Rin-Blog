@@ -1,6 +1,6 @@
 import { t } from "i18next";
 import { useCallback, useState } from "react";
-import ReactModal from "react-modal";
+import { AppModal } from "../components/modal";
 import { Icon } from "../components/icon";
 import { Input } from "../components/input";
 import { oauth_url } from "../main";
@@ -29,7 +29,7 @@ export function useLoginModal(onClose?: () => void) {
 
     const LoginModal = useCallback(() => {
         return (
-            <ReactModal
+            <AppModal
                 isOpen={isOpened}
                 style={macOSModalStyles}
                 onRequestClose={() => setIsOpened(false)}
@@ -58,7 +58,7 @@ export function useLoginModal(onClose?: () => void) {
                         </div>
                     </div>
                 </div>
-            </ReactModal>
+            </AppModal>
         )
     }, [username, password, isOpened, onLogin])
     return { LoginModal, setIsOpened }

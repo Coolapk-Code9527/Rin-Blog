@@ -13,6 +13,7 @@ import { useViewMode } from "../components/view_toggle"
 import { useContext } from "react"
 import { ArticleListLayout } from "../components/layout"
 import { ArticleManagementTabs, type ListState, type SortType } from '../components/ArticleManagementTabs';
+import { Button } from "../components/button";
 import { ClientConfigContext } from "../state/config"
 import { getSidebarConfig } from "../utils/sidebarConfig"
 import { useSmartGrid } from "../hooks/useSmartGrid"
@@ -355,12 +356,9 @@ export function FeedsPage() {
                         <p className="text-red-600 mb-4">
                             The page encountered a problem, please refresh the page and try again.
                         </p>
-                        <button
-                            onClick={() => window.location.reload()}
-                            className="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 transition-colors"
-                        >
+                        <Button variant="danger" onClick={() => window.location.reload()} className="!rounded">
                             Refresh Page
-                        </button>
+                        </Button>
                     </div>
                 </div>
             }

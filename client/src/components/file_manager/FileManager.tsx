@@ -10,7 +10,7 @@ import { saveAs } from 'file-saver';
 import { Pagination } from '../pagination';
 import { useToast } from '../../hooks/useToast';
 import { useGlobalDialog } from '../dialog';
-import Modal from 'react-modal';
+import { AppModal } from '../modal';
 import { macOSModalStyles, MODAL_CONTAINER_CLASSES, useModalKeyboard, useModalBodyLock } from '../../utils/modal-config';
 import { useNotification } from '../../hooks/useNotification';
 import { ClientConfigContext } from '../../state/config';
@@ -1736,7 +1736,7 @@ export function FileManager({
       
       {/* 新建文件夹对话框 */}
       {showNewFolderDialog && (
-        <Modal
+        <AppModal
           isOpen={showNewFolderDialog}
           onRequestClose={() => setShowNewFolderDialog(false)}
           style={macOSModalStyles}
@@ -1756,12 +1756,12 @@ export function FileManager({
               <Button onClick={handleCreateFolder} title={typeof t('create_action.title') === 'string' ? t('create_action.title') : '创建'} />
             </div>
           </div>
-        </Modal>
+        </AppModal>
       )}
       
       {/* 错误信息对话框 */}
       {errorMessage && (
-        <Modal
+        <AppModal
           isOpen={!!errorMessage}
           onRequestClose={closeErrorDialog}
           style={macOSModalStyles}
@@ -1776,12 +1776,12 @@ export function FileManager({
               <Button onClick={() => { closeErrorDialog(); window.location.href = '/'; }} title={t('index.back')} secondary />
             </div>
           </div>
-        </Modal>
+        </AppModal>
       )}
 
       {/* 引用详情弹窗 */}
       {refDialogOpen && (
-        <Modal
+        <AppModal
           isOpen={refDialogOpen}
           onRequestClose={() => setRefDialogOpen(false)}
           style={macOSModalStyles}
@@ -1810,12 +1810,12 @@ export function FileManager({
               <Button onClick={() => setRefDialogOpen(false)} title={t('close')} />
             </div>
           </div>
-        </Modal>
+        </AppModal>
       )}
 
       {/* 移动弹窗 */}
       {showMoveDialog && (
-        <Modal
+        <AppModal
           isOpen={showMoveDialog}
           onRequestClose={() => setShowMoveDialog(false)}
           style={macOSModalStyles}
@@ -1836,12 +1836,12 @@ export function FileManager({
               <Button onClick={confirmBatchMove} title={moving ? t('files.moving') : t('files.move')} />
             </div>
           </div>
-        </Modal>
+        </AppModal>
       )}
 
       {/* 重命名弹窗 */}
       {showRenameDialog && (
-        <Modal
+        <AppModal
           isOpen={showRenameDialog}
           onRequestClose={() => setShowRenameDialog(false)}
           style={macOSModalStyles}
@@ -1861,12 +1861,12 @@ export function FileManager({
               <Button onClick={confirmRename} title={t('confirm')} />
             </div>
           </div>
-        </Modal>
+        </AppModal>
       )}
 
       {/* R2同步结果弹窗 */}
       {syncDetailOpen && (
-        <Modal
+        <AppModal
           isOpen={syncDetailOpen}
           onRequestClose={() => setSyncDetailOpen(false)}
           style={macOSModalStyles}
@@ -1890,7 +1890,7 @@ export function FileManager({
               <Button onClick={() => setSyncDetailOpen(false)} title={t('close')} />
             </div>
           </div>
-        </Modal>
+        </AppModal>
       )}
 
       {/* 图片预览弹窗 */}

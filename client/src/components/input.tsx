@@ -15,12 +15,12 @@ export function Input({ autofocus, value, setValue, className, placeholder, onSu
         }}
         className={`
             w-full py-3 px-4 rounded-xl font-medium text-sm
-            bg-w t-primary placeholder:text-neutral-400 dark:placeholder:text-neutral-500
+            bg-surface text-ink placeholder:text-ink-3
             border border-line-subtle
             focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme
-            dark:focus:ring-offset-gray-900
+            focus:ring-offset-surface
             transition-all duration-200 ease-out
-            hover:border-neutral-300 dark:hover:border-neutral-600
+            hover:border-line
             ${className || ''}
         `} />
     )

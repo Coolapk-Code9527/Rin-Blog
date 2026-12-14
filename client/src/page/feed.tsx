@@ -1,4 +1,5 @@
 import * as React from "react";
+import { errorToMessage } from '../utils/error';
 import {Helmet} from "react-helmet-async";
 import {useTranslation} from "react-i18next";
 import { InlineSpinner, MacOSSpinner } from "../components/loading";
@@ -30,20 +31,6 @@ import { useFeedCache, useCommentsCache, useDeleteFeed, usePublishComment, useDe
 import { NotFoundPage } from './not-found';
 // 移除CacheEventManager依赖，TanStack Query自动处理缓存失效
 
-// 错误对象转可渲染字符串：Error/带 message 的对象/字符串统一处理，禁止直接渲染对象
-function errorToMessage(error: unknown): string {
-  if (!error) return '';
-  if (typeof error === 'string') return error;
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
-    return (error as { message: string }).message;
-  }
-  try {
-    return JSON.stringify(error) || String(error);
-  } catch {
-    return String(error);
-  }
-}
 
 type Feed = {
   id: number;
@@ -242,17 +229,17 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                 {profile?.permission && (
                   <div className="absolute right-0 top-1 gap-2 hidden sm:flex article-action-group">
                     <div className="group relative">
-                      <button
-                        aria-label={top > 0 ? t("untop.title") : t("top.title")}
+                      <IconButton
+                        icon="ri-skip-up-line"
+                        title={top > 0 ? t("untop.title") : t("top.title")}
                         onClick={topFeed}
-                        className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center transition-all duration-200
+                        variant="ghost"
+                        selected={top > 0}
+                        className={`!w-9 !h-9 !rounded-xl !text-lg hover:scale-110 active:scale-95
                           ${top > 0
-                            ? "text-blue-500 hover:text-blue-600 hover:bg-blue-50/50 dark:hover:bg-blue-900/20"
-                            : "text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hover:bg-gray-50/50 dark:hover:bg-gray-800/30"}
-                          hover:scale-110 active:scale-95`}
-                      >
-                        <i className="ri-skip-up-line text-lg"></i>
-                      </button>
+                            ? "!bg-transparent !text-blue-500 hover:!text-blue-600 hover:!bg-blue-50/50 dark:hover:!bg-blue-900/20 !border-transparent !shadow-none !ring-transparent focus-visible:!ring-brand/50"
+                            : "!text-gray-400 hover:!text-gray-600 dark:!text-gray-500 dark:hover:!text-gray-300 hover:!bg-gray-50/50 dark:hover:!bg-gray-800/30"}`}
+                      />
                       <span className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 z-10 whitespace-nowrap">
                         {top > 0 ? t("untop.title") : t("top.title")}
                       </span>
@@ -270,13 +257,13 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                       </span>
                     </div>
                     <div className="group relative">
-                      <button
-                        aria-label={t("delete.title")}
+                      <IconButton
+                        icon="ri-delete-bin-7-line"
+                        title={t("delete.title")}
                         onClick={deleteFeed}
-                        className="w-9 h-9 rounded-xl text-lg flex items-center justify-center text-red-400 hover:text-red-500 hover:bg-red-50/50 dark:hover:bg-red-900/20 hover:scale-110 active:scale-95 transition-all duration-200"
-                      >
-                        <i className="ri-delete-bin-7-line text-lg"></i>
-                      </button>
+                        variant="ghost"
+                        className="!w-9 !h-9 !rounded-xl !text-lg !text-red-400 hover:!text-red-500 hover:!bg-red-50/50 dark:hover:!bg-red-900/20 hover:scale-110 active:scale-95"
+                      />
                       <span className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 z-10 whitespace-nowrap">
                         {t("delete.title")}
                       </span>
@@ -287,17 +274,18 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                 {profile?.permission && (
                   <div className="flex sm:hidden justify-center mt-3 gap-4 article-action-group">
                     <div className="group relative">
-                      <button
-                        aria-label={top > 0 ? t("untop.title") : t("top.title")}
+                      <IconButton
+                        icon="ri-skip-up-line"
+                        title={top > 0 ? t("untop.title") : t("top.title")}
                         onClick={topFeed}
-                        className={`w-8 h-8 rounded-lg text-base flex items-center justify-center transition-all duration-200
+                        variant="ghost"
+                        size="small"
+                        selected={top > 0}
+                        className={`!rounded-lg !text-base hover:scale-110 active:scale-95
                           ${top > 0
-                            ? "text-blue-500 hover:text-blue-600 hover:bg-blue-50/50 dark:hover:bg-blue-900/20"
-                            : "text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hover:bg-gray-50/50 dark:hover:bg-gray-800/30"}
-                          hover:scale-110 active:scale-95`}
-                      >
-                        <i className="ri-skip-up-line"></i>
-                      </button>
+                            ? "!bg-transparent !text-blue-500 hover:!text-blue-600 hover:!bg-blue-50/50 dark:hover:!bg-blue-900/20 !border-transparent !shadow-none !ring-transparent focus-visible:!ring-brand/50"
+                            : "!text-gray-400 hover:!text-gray-600 dark:!text-gray-500 dark:hover:!text-gray-300 hover:!bg-gray-50/50 dark:hover:!bg-gray-800/30"}`}
+                      />
                       <span className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 z-10 whitespace-nowrap">
                         {top > 0 ? t("untop.title") : t("top.title")}
                       </span>
@@ -315,13 +303,14 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                       </span>
                     </div>
                     <div className="group relative">
-                      <button
-                        aria-label={t("delete.title")}
+                      <IconButton
+                        icon="ri-delete-bin-7-line"
+                        title={t("delete.title")}
                         onClick={deleteFeed}
-                        className="w-8 h-8 rounded-lg text-base flex items-center justify-center text-red-400 hover:text-red-500 hover:bg-red-50/50 dark:hover:bg-red-900/20 hover:scale-110 active:scale-95 transition-all duration-200"
-                      >
-                        <i className="ri-delete-bin-7-line"></i>
-                      </button>
+                        variant="ghost"
+                        size="small"
+                        className="!rounded-lg !text-base !text-red-400 hover:!text-red-500 hover:!bg-red-50/50 dark:hover:!bg-red-900/20 hover:scale-110 active:scale-95"
+                      />
                       <span className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 z-10 whitespace-nowrap">
                         {t("delete.title")}
                       </span>
@@ -431,7 +420,7 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                     <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('share.title')}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
+                    <Button variant="info"
                       onClick={() => {
                         const url = window.location.href;
                         const text = `${feed.title} - ${siteName}`;
@@ -440,62 +429,47 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                         } else {
                           window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank');
                         }
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-500 hover:bg-blue-600 rounded-lg transition-colors duration-200"
-                      title={t('share.twitter')}
-                    >
-                      <i className="ri-twitter-x-line"></i>
+                      }} ariaLabel={t('share.twitter')} className="!h-auto !gap-1.5 !px-3 !py-1.5 !text-xs !rounded-lg !bg-blue-500 hover:!bg-blue-600 !text-white !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0">
+                      <i className="ri-twitter-x-line" aria-hidden="true"></i>
                       <span className="hidden sm:inline">Twitter</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="info"
                       onClick={() => {
                         const url = window.location.href;
                         const text = `${feed.title} - ${siteName}`;
                         window.open(`https://connect.qq.com/widget/shareqq/index.html?url=${encodeURIComponent(url)}&title=${encodeURIComponent(text)}`, '_blank');
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors duration-200"
-                      title={t('share.qq')}
-                    >
-                      <i className="ri-qq-line"></i>
+                      }} ariaLabel={t('share.qq')} className="!h-auto !gap-1.5 !px-3 !py-1.5 !text-xs !rounded-lg !bg-blue-600 hover:!bg-blue-700 !text-white !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0">
+                      <i className="ri-qq-line" aria-hidden="true"></i>
                       <span className="hidden sm:inline">QQ</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="info"
                       onClick={() => {
                         const url = window.location.href;
                         const text = `${feed.title} - ${siteName}`;
                         window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, '_blank');
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-400 hover:bg-blue-500 rounded-lg transition-colors duration-200"
-                      title={t('share.telegram')}
-                    >
-                      <i className="ri-telegram-line"></i>
+                      }} ariaLabel={t('share.telegram')} className="!h-auto !gap-1.5 !px-3 !py-1.5 !text-xs !rounded-lg !bg-blue-400 hover:!bg-blue-500 !text-white !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0">
+                      <i className="ri-telegram-line" aria-hidden="true"></i>
                       <span className="hidden sm:inline">Telegram</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="success"
                       onClick={() => {
                         const url = window.location.href;
                         const text = `${feed.title} - ${siteName}`;
                         // 微信分享需要生成二维码或使用微信 JS-SDK
                         const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(url)}`;
                         window.open(qrUrl, '_blank');
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-green-500 hover:bg-green-600 rounded-lg transition-colors duration-200"
-                      title={t('share.wechat')}
-                    >
-                      <i className="ri-wechat-line"></i>
+                      }} ariaLabel={t('share.wechat')} className="!h-auto !gap-1.5 !px-3 !py-1.5 !text-xs !rounded-lg !bg-green-500 hover:!bg-green-600 !text-white !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0">
+                      <i className="ri-wechat-line" aria-hidden="true"></i>
                       <span className="hidden sm:inline">{t('share.wechat', { defaultValue: '微信' }).includes('微信') ? '微信' : 'WeChat'}</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="secondary"
                       onClick={() => {
                         navigator.clipboard.writeText(window.location.href);
                         // 这里可以添加一个提示
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 rounded-lg transition-colors duration-200"
-                      title={t('share.copyLink')}
-                    >
-                      <i className="ri-link"></i>
+                      }} ariaLabel={t('share.copyLink')} className="!h-auto !gap-1.5 !px-3 !py-1.5 !text-xs !rounded-lg !bg-gray-200 dark:!bg-gray-700 !text-gray-700 dark:!text-gray-300 hover:!bg-gray-300 dark:hover:!bg-gray-600 !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0">
+                      <i className="ri-link" aria-hidden="true"></i>
                       <span className="hidden sm:inline">{t('share.copyLink')}</span>
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -648,13 +622,14 @@ function CommentInput({
         
         <div className="flex items-center gap-3">
           {parentId && onCancel && (
-            <button
+            <Button
+              variant="ghost"
               onClick={onCancel}
-              className={`inline-flex items-center px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 ${glassClass} hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400 rounded-lg transition-all duration-200`}
+              className={`!h-auto !gap-1 !px-3 !py-1.5 !text-xs !text-gray-600 dark:!text-gray-400 ${glassClass} hover:!bg-red-100 hover:!text-red-600 dark:hover:!bg-red-900/20 dark:hover:!text-red-400 !rounded-lg hover:!translate-y-0`}
             >
-              <i className="ri-close-line mr-1"></i>
+              <i className="ri-close-line" aria-hidden="true"></i>
               取消回复
-            </button>
+            </Button>
           )}
           <span className="text-xs text-gray-500 dark:text-gray-400 mr-2">{t("comment.anonymous.switch")}</span>
           <label className="relative inline-flex items-center cursor-pointer">
@@ -852,13 +827,14 @@ function Comments({ id }: { id: string }) {
                   <i className="ri-error-warning-line text-xl text-red-500 dark:text-red-400"></i>
                 </div>
                 <h3 className="text-base font-medium text-gray-800 dark:text-gray-200 mb-2 break-words max-w-full">{errorToMessage(error)}</h3>
-                <button
-                  className="mt-2 bg-theme text-white px-4 py-2 rounded-2xl hover:bg-theme-hover transition-colors flex items-center text-sm"
+                <Button
+                  variant="primary"
                   onClick={loadComments}
+                  className="mt-2 !gap-1 !rounded-2xl !shadow-none hover:!shadow-none hover:!translate-y-0"
                 >
-                  <i className="ri-refresh-line mr-1"></i>
+                  <i className="ri-refresh-line" aria-hidden="true"></i>
                   {t("reload")}
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
@@ -872,13 +848,14 @@ function Comments({ id }: { id: string }) {
                           <i className="ri-chat-3-line text-blue-600 dark:text-blue-400"></i>
                           {t('comment.list.title', { count: totalComments })}
                         </h3>
-                        <button
-                          className="inline-flex items-center px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-all duration-200"
+                        <Button
+                          variant="ghost"
                           onClick={loadComments}
+                          className="!h-auto !px-3 !py-1.5 !text-sm !text-gray-600 dark:!text-gray-400 hover:!text-blue-600 dark:hover:!text-blue-400 hover:!bg-blue-50 dark:hover:!bg-blue-900/20 !rounded-lg hover:!translate-y-0"
                         >
-                          <i className="ri-refresh-line mr-2"></i>
+                          <i className="ri-refresh-line" aria-hidden="true"></i>
                           {t("reload")}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   
@@ -1211,29 +1188,30 @@ function CommentItem({
           }`}>
             {/* 回复按钮 - 限制3层嵌套 */}
             {canReply && (
-              <button
-                onClick={() => setShowReplyForm(!showReplyForm)}
+              <IconButton
+                icon={`ri-reply-line transition-transform duration-300 ${showReplyForm ? 'rotate-180' : 'rotate-0'}`}
                 title={t('comment.reply_to', { name: isAnonymous ? displayName : comment.user?.username || 'Unknown' })}
-                className={`p-1.5 sm:p-2 rounded-lg text-xs sm:text-sm transition-all duration-300 transform hover:scale-110 active:scale-95 ${
+                onClick={() => setShowReplyForm(!showReplyForm)}
+                variant="ghost"
+                selected={showReplyForm}
+                className={`!w-auto !h-auto !p-1.5 sm:!p-2 !rounded-lg !text-xs sm:!text-sm hover:scale-110 active:scale-95 ${
                   showReplyForm
-                    ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 shadow-md'
-                    : 'text-gray-500 dark:text-gray-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:text-blue-600 dark:hover:text-blue-400 hover:shadow-sm'
+                    ? '!bg-blue-100 !text-blue-600 dark:!bg-blue-900/30 dark:!text-blue-400 !border-transparent !shadow-md !ring-transparent focus-visible:!ring-brand/50'
+                    : '!text-gray-500 dark:!text-gray-400 hover:!bg-blue-50 dark:hover:!bg-blue-900/20 hover:!text-blue-600 dark:hover:!text-blue-400 hover:!shadow-sm'
                 }`}
-              >
-                <i className={`ri-reply-line transition-transform duration-300 ${showReplyForm ? 'rotate-180' : 'rotate-0'}`}></i>
-              </button>
+              />
             )}
 
 
 
             {canDelete && (
-              <button
-                onClick={deleteComment}
+              <IconButton
+                icon="ri-delete-bin-line"
                 title={t("delete.title")}
-                className="p-1.5 sm:p-2 rounded-lg text-xs sm:text-sm text-gray-500 dark:text-gray-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 transition-all duration-300 transform hover:scale-110 active:scale-95 hover:shadow-sm"
-              >
-                <i className="ri-delete-bin-line"></i>
-              </button>
+                onClick={deleteComment}
+                variant="ghost"
+                className="!w-auto !h-auto !p-1.5 sm:!p-2 !rounded-lg !text-xs sm:!text-sm !text-gray-500 dark:!text-gray-400 hover:!bg-red-50 dark:hover:!bg-red-900/20 hover:!text-red-600 dark:hover:!text-red-400 hover:scale-110 active:scale-95 hover:!shadow-sm"
+              />
             )}
           </div>
         </div>
@@ -1253,13 +1231,13 @@ function CommentItem({
               <i className="ri-corner-down-right-line mr-1"></i>
               <span>{t('comment.reply_to_prefix')} @{isAnonymous ? displayName : comment.user?.username}</span>
             </div>
-            <button
-              onClick={() => setShowReplyForm(false)}
-              className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+            <IconButton
+              icon="ri-close-line"
               title={t('comment.close_reply')}
-            >
-              <i className="ri-close-line"></i>
-            </button>
+              onClick={() => setShowReplyForm(false)}
+              variant="ghost"
+              className="!w-auto !h-auto !rounded !text-xs !text-gray-400 hover:!text-gray-600 dark:hover:!text-gray-300 hover:!bg-transparent active:!bg-transparent"
+            />
           </div>
 
           {/* 直接嵌入简化的评论输入 */}
@@ -1297,14 +1275,15 @@ function CommentItem({
 
             {/* 统一的展开/折叠按钮 */}
             {hasMoreReplies && (
-              <button
+              <Button
+                variant="secondary"
+                selected={showAllReplies}
                 onClick={handleToggleReplies}
-                className="flex items-center space-x-1 px-3 py-1 text-xs bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-400 rounded-lg transition-all duration-300 font-medium hover:scale-105 active:scale-95"
-                title={showAllReplies ? t('comment.collapse_replies') : t('comment.expand_replies', { count: Math.max(0, repliesArray.length - INITIAL_REPLIES_COUNT) })}
+                className="!h-auto !gap-1 !px-3 !py-1 !text-xs !bg-blue-100 hover:!bg-blue-200 dark:!bg-blue-900/30 dark:hover:!bg-blue-900/50 !text-blue-600 dark:!text-blue-400 !rounded-lg !border-transparent !shadow-none hover:!shadow-none !ring-transparent focus-visible:!ring-brand/50 hover:!translate-y-0 hover:scale-105 active:scale-95"
               >
                 <span>{showAllReplies ? t('comment.collapse_replies') : t('comment.expand_replies', { count: Math.max(0, repliesArray.length - INITIAL_REPLIES_COUNT) })}</span>
-                <i className={`ri-arrow-${showAllReplies ? 'up' : 'down'}-s-line transition-transform duration-300 ${showAllReplies ? 'rotate-180' : 'rotate-0'}`}></i>
-              </button>
+                <i className={`ri-arrow-${showAllReplies ? 'up' : 'down'}-s-line transition-transform duration-300 ${showAllReplies ? 'rotate-180' : 'rotate-0'}`} aria-hidden="true"></i>
+              </Button>
             )}
           </div>
 

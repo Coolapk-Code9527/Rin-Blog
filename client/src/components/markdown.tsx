@@ -61,6 +61,7 @@ import { MacOSSpinner } from './loading';
 import { ClientConfigContext } from "../state/config";
 import '../styles/lightbox-fix.css';
 import { generateGradient } from '../utils/placeholderUtils';
+import { TOKENS } from '../lib/tokens';
 
 // 图片加载状态接口
 interface ImageState {
@@ -518,14 +519,14 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
           if (isCodeBlock) {
             return (
               <div className={`my-0 overflow-hidden relative`}
-                style={{ background: colorMode === 'dark' ? '#23272f' : '#f3f4f6' }}>
+                style={{ background: colorMode === 'dark' ? TOKENS.codeBgDark : TOKENS.codeBgLight }}>
                 {/* Mac风格顶部栏 */}
                 <div className="flex items-center h-8 px-4 rounded-t-xl bg-gradient-to-r"
                   style={{
                     background: colorMode === 'dark'
-                      ? 'linear-gradient(to right, #23272f, #2d3748, #23272f)'
-                      : 'linear-gradient(to right, #f3f4f6, #e5e7eb, #f3f4f6)',
-                    borderBottom: colorMode === 'dark' ? '1px solid #374151' : '1px solid #e5e7eb',
+                      ? `linear-gradient(to right, ${TOKENS.codeBgDark}, ${TOKENS.codeBgDarkAlt}, ${TOKENS.codeBgDark})`
+                      : `linear-gradient(to right, ${TOKENS.codeBgLight}, ${TOKENS.lineSubtle}, ${TOKENS.codeBgLight})`,
+                    borderBottom: `1px solid ${colorMode === 'dark' ? TOKENS.lineSubtleDark : TOKENS.lineSubtle}`,
                   }}>
                   <span className="flex space-x-2 mr-3">
                     <span className="w-3 h-3 rounded-full bg-red-500"></span>
@@ -557,7 +558,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
                   ref={codeRef}
                   className="rounded-b-xl overflow-x-auto"
                   style={{
-                    background: colorMode === 'dark' ? '#23272f' : '#f3f4f6',
+                    background: colorMode === 'dark' ? TOKENS.codeBgDark : TOKENS.codeBgLight,
                     maxHeight: shouldCollapse && collapsed ? 320 : 'none',
                     // 横向始终可滚（窄屏长行不截断）；折叠只裁纵向
                     overflowX: 'auto',
@@ -577,7 +578,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
                       display: 'inline-block',
                       minWidth: '2.5em',
                       paddingRight: '1em',
-                      color: colorMode === 'dark' ? '#8b949e' : '#6b7280',
+                      color: colorMode === 'dark' ? TOKENS.text3Dark : TOKENS.text3,
                       textAlign: 'right',
                       userSelect: 'none',
                       verticalAlign: 'top',
@@ -608,7 +609,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
                 {/* 折叠/展开按钮 */}
                 {shouldCollapse && (
                   <div className="flex justify-center border-t py-1"
-                    style={{ background: colorMode === 'dark' ? '#23272f' : '#f3f4f6', borderTop: colorMode === 'dark' ? '1px solid #374151' : '1px solid #e5e7eb' }}>
+                    style={{ background: colorMode === 'dark' ? TOKENS.codeBgDark : TOKENS.codeBgLight, borderTop: `1px solid ${colorMode === 'dark' ? TOKENS.lineSubtleDark : TOKENS.lineSubtle}` }}>
                     <button
                       className="w-6 h-6 flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hover:bg-gray-100/50 dark:hover:bg-gray-700/30 rounded-md transition-all duration-200 ease-out"
                       onClick={() => setCollapsed(v => !v)}
@@ -946,7 +947,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             if (isValidElement(child) && child.props.node.tagName === "ol") {
               return cloneElement(child, {
                 ...child.props,
-                className: "list-decimal px-10 text-sm text-[#6B7280]",
+                className: "list-decimal px-10 text-sm text-ink-3",
               // @ts-ignore - 正确处理类型转换
               } as any);
             }

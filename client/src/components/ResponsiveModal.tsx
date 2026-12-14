@@ -4,13 +4,11 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import Modal from 'react-modal';
+import { AppModal } from './modal';
 import {
   macOSModalStyles,
-  MODAL_Z_INDEX,
   useModalKeyboard,
   useModalBodyLock,
-  MODAL_ANIMATIONS,
   useResponsiveZIndex
 } from '../utils/modal-config';
 
@@ -63,10 +61,10 @@ export function ResponsiveModal({
 
   // 获取弹窗样式
   const getModalStyles = () => {
-    const baseStyles = { ...macOSModalStyles };
-
-    // 使用响应式层级
-    baseStyles.overlay.zIndex = modalZIndex;
+    const baseStyles = {
+      ...macOSModalStyles,
+      overlay: { ...macOSModalStyles.overlay, zIndex: modalZIndex },
+    };
 
     if (isMobile) {
       // 移动端样式：底部抽屉
@@ -157,7 +155,7 @@ export function ResponsiveModal({
   };
 
   return (
-    <Modal
+    <AppModal
       isOpen={isOpen}
       onRequestClose={closeOnOverlayClick ? onClose : undefined}
       style={getModalStyles()}
@@ -200,48 +198,8 @@ export function ResponsiveModal({
           {children}
         </div>
       </div>
-    </Modal>
+    </AppModal>
   );
-}
-
-// 移动端底部抽屉动画
-const mobileDrawerStyles = `
-  @keyframes slideInUp {
-    from {
-      transform: translateY(100%);
-      opacity: 0;
-    }
-    to {
-      transform: translateY(0);
-      opacity: 1;
-    }
-  }
-
-  @keyframes slideOutDown {
-    from {
-      transform: translateY(0);
-      opacity: 1;
-    }
-    to {
-      transform: translateY(100%);
-      opacity: 0;
-    }
-  }
-
-  .animate-slideInUp {
-    animation: slideInUp 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
-  }
-
-  .animate-slideOutDown {
-    animation: slideOutDown 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-  }
-`;
-
-// 将样式注入到页面中
-if (typeof document !== 'undefined') {
-  const styleElement = document.createElement('style');
-  styleElement.textContent = mobileDrawerStyles;
-  document.head.appendChild(styleElement);
 }
 
 export default ResponsiveModal;

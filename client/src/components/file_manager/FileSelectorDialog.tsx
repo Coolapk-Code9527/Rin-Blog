@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import Modal from 'react-modal';
+import { AppModal } from '../modal';
 import { useTranslation } from 'react-i18next';
 import { FileManager } from './FileManager';
 import type { FileItem } from '../../types/api';
@@ -40,7 +40,7 @@ export function FileSelectorDialog({
   useModalBodyLock(internalOpen);
 
   return (
-    <Modal
+    <AppModal
       isOpen={internalOpen}
       onRequestClose={onClose}
       shouldCloseOnOverlayClick={true}
@@ -82,6 +82,6 @@ export function FileSelectorDialog({
           </button>
         </div>
       </div>
-    </Modal>
+    </AppModal>
   );
 } 

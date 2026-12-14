@@ -1,4 +1,5 @@
 import * as Switch from '@radix-ui/react-switch';
+import { errorToMessage } from '../utils/error';
 import {ChangeEvent, useContext, useEffect, useRef, useState, useMemo} from "react";
 import {useTranslation} from "react-i18next";
 import { InlineSpinner, MacOSLoadingSpinner } from "../components/loading";
@@ -32,16 +33,6 @@ import type { ViewMode } from "../components/view_toggle";
 
 
 
-// 错误对象转可渲染字符串，禁止直接渲染 Error 对象
-function errorToMessage(error: unknown): string {
-    if (!error) return '';
-    if (typeof error === 'string') return error;
-    if (error instanceof Error) return error.message;
-    if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
-        return (error as { message: string }).message;
-    }
-    return '';
-}
 
 // 定义设置标签页类型
 interface SettingsTab {
@@ -396,12 +387,13 @@ export function Settings() {
                                     {configError ? `: ${errorToMessage(configError) || t('error.network', { defaultValue: '网络错误，请重试' })}` : ''}
                                 </span>
                             </div>
-                            <button
+                            <Button
+                                variant="danger"
                                 onClick={() => { invalidateClientCache(); invalidateServerCache(); }}
-                                className="px-3 py-1 text-sm bg-red-100 dark:bg-red-800 text-red-700 dark:text-red-300 rounded-lg hover:bg-red-200 dark:hover:bg-red-700 transition-colors flex-shrink-0"
+                                className="!h-auto !px-3 !py-1 !text-sm !bg-red-100 dark:!bg-red-800 !text-red-700 dark:!text-red-300 !rounded-lg hover:!bg-red-200 dark:hover:!bg-red-700 !border-transparent !shadow-none hover:!shadow-none hover:!translate-y-0 flex-shrink-0"
                             >
                                 {t('retry', { defaultValue: '重试' })}
-                            </button>
+                            </Button>
                         </div>
                     </div>
                 </PageContainer>
@@ -434,18 +426,21 @@ export function Settings() {
                         <div className="w-full mb-8">
                             <div className="flex flex-wrap gap-2 p-1 bg-neutral-100/50 dark:bg-neutral-800/50 rounded-xl backdrop-blur-sm border border-line-subtle/60">
                                 {getSettingsTabs(t).map((tab) => (
-                                    <button
-                                        key={tab.id}
+                                    <div key={tab.id} className="contents">
+                                    <Button
+                                        variant="ghost"
+                                        selected={activeTab === tab.id}
                                         onClick={() => setActiveTab(tab.id)}
-                                        className={`flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium transition-all duration-200 ${
+                                        className={`!h-auto !px-4 !py-2.5 !rounded-lg !gap-2 hover:!translate-y-0 ${
                                             activeTab === tab.id
-                                                ? 'bg-white dark:bg-neutral-700 text-brand-text shadow-sm'
-                                                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 hover:bg-white/50 dark:hover:bg-neutral-700/50'
+                                                ? '!bg-white dark:!bg-neutral-700 hover:!bg-white dark:hover:!bg-neutral-700 active:!bg-white dark:active:!bg-neutral-700 !text-brand-text !border-transparent !shadow-sm !ring-transparent focus-visible:!ring-brand/50'
+                                                : '!text-neutral-600 dark:!text-neutral-400 hover:!text-neutral-800 dark:hover:!text-neutral-200 hover:!bg-white/50 dark:hover:!bg-neutral-700/50 active:!bg-transparent'
                                         }`}
                                     >
-                                        <i className={`${tab.icon} text-sm`}></i>
+                                        <i className={`${tab.icon} text-sm`} aria-hidden="true"></i>
                                         <span className="text-sm">{tab.title}</span>
-                                    </button>
+                                    </Button>
+                                    </div>
                                 ))}
                             </div>
                         </div>
@@ -921,24 +916,25 @@ function ItemViewModeConfig({ title, description }: { title: string, description
                     {/* 视图模式选择器 */}
                     <div className="flex gap-2 mt-3">
                         {viewOptions.map((option) => (
-                            <button
-                                key={option.key}
+                            <div key={option.key} className="contents">
+                            <Button
+                                variant="secondary"
+                                selected={currentMode === option.key}
                                 onClick={() => updateViewMode(option.key)}
                                 disabled={loading}
+                                ariaLabel={option.description}
                                 className={`
-                                    flex-1 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200
-                                    flex items-center justify-center gap-2 border
+                                    flex-1 !h-auto !px-3 !py-2.5 !rounded-lg !text-sm !gap-2 hover:!translate-y-0
                                     ${currentMode === option.key
-                                        ? 'bg-theme/10 text-brand-text border-theme/30 shadow-sm'
-                                        : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border-line-subtle hover:bg-neutral-100 dark:hover:bg-neutral-750'
+                                        ? '!bg-theme/10 hover:!bg-theme/10 active:!bg-theme/10 !text-brand-text !border-theme/30 !shadow-sm !ring-transparent focus-visible:!ring-brand/50'
+                                        : '!bg-neutral-50 dark:!bg-neutral-800 !text-neutral-600 dark:!text-neutral-400 !border-line-subtle hover:!bg-neutral-100 dark:hover:!bg-neutral-750 hover:!text-neutral-600 dark:hover:!text-neutral-400 !shadow-none hover:!shadow-none'
                                     }
-                                    disabled:opacity-50 disabled:cursor-not-allowed
                                 `}
-                                title={option.description}
                             >
-                                <i className={`${option.icon} text-sm`}></i>
+                                <i className={`${option.icon} text-sm`} aria-hidden="true"></i>
                                 <span>{option.label}</span>
-                            </button>
+                            </Button>
+                            </div>
                         ))}
                     </div>
                 </div>

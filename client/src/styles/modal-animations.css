@@ -296,3 +296,34 @@
     animation-duration: var(--modal-animation-fast) !important;
   }
 }
+
+/* 移动端底部抽屉（ResponsiveModal，原为组件内注入 <style>，现统一在此） */
+@keyframes slideInUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes slideOutDown {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+.animate-slideInUp {
+  animation: slideInUp 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+.animate-slideOutDown {
+  animation: slideOutDown 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}

@@ -1,4 +1,9 @@
 /* 引入基础Tailwind样式 */
+/* !important 约定（C组清理后）：本文件规则未分层，天然胜过 Tailwind 的
+   @layer utilities/components，故普通覆盖不加 !important。现存 !important
+   均有明确竞争者：react-modal/语法高亮的内联样式、Monaco/RemixIcon 第三方
+   注入样式、prefers-reduced-motion/contrast 无障碍覆盖、file-selector 的
+   transform（须压过入场动画 forwards 填充）。新增 !important 请注明竞争者。 */
 @import "./base.css";
 
 /* 引入弹窗动画样式 */
@@ -209,7 +214,7 @@
 body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
-  font-family: var(--font-sans) !important;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -253,19 +258,19 @@ body {
 
 /* 浅色模式覆盖 */
 html[data-color-mode="light"] .glass-card {
-  background: rgba(255, 255, 255, 0.60) !important;
-  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  background: rgba(255, 255, 255, 0.60);
+  border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
 /* 深色模式强制确保深色背景 */
 html[data-color-mode="dark"] .glass-card,
 .dark .glass-card,
 html.dark .glass-card {
-  background: rgba(13, 17, 23, 0.60) !important;
-  backdrop-filter: blur(16px) saturate(180%) brightness(1.08) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.08) !important;
-  border: 1px solid rgba(255, 255, 255, 0.15) !important;
-  transition: none !important;
+  background: rgba(13, 17, 23, 0.60);
+  backdrop-filter: blur(16px) saturate(180%) brightness(1.08);
+  -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  transition: none;
 }
 
 /* 增强的按钮效果 */
@@ -306,18 +311,18 @@ html[data-color-mode="dark"] body .nav-glass,
 html.dark body .nav-glass,
 [data-color-mode="dark"] .nav-glass,
 .dark .nav-glass {
-  background: rgba(13, 17, 23, 0.90) !important;
-  backdrop-filter: blur(25px) saturate(160%) brightness(0.8) !important;
-  -webkit-backdrop-filter: blur(25px) saturate(160%) brightness(0.8) !important;
+  background: rgba(13, 17, 23, 0.90);
+  backdrop-filter: blur(25px) saturate(160%) brightness(0.8);
+  -webkit-backdrop-filter: blur(25px) saturate(160%) brightness(0.8);
 }
 
 /* 非滚动状态的导航栏透明效果 - 完全透明，与页面融合 */
 .nav-glass-transparent {
-  background: rgba(255, 255, 255, 0) !important;
+  background: rgba(255, 255, 255, 0);
 }
 
 [data-color-mode="dark"] .nav-glass-transparent {
-  background: rgba(13, 17, 23, 0) !important;
+  background: rgba(13, 17, 23, 0);
 }
 
 /* 统一的标签毛玻璃效果 - 轻量层级 */
@@ -353,42 +358,42 @@ html.dark body .nav-glass,
 
 /* 统一的分层毛玻璃背景系统 - 高透明度层级 */
 .glass-layer-1 {
-  background: rgba(255, 255, 255, 0.70) !important;
+  background: rgba(255, 255, 255, 0.70);
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   border: 1px solid rgba(255, 255, 255, 0.25);
 }
 
 [data-color-mode="dark"] .glass-layer-1 {
-  background: rgba(13, 17, 23, 0.70) !important;
+  background: rgba(13, 17, 23, 0.70);
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .glass-layer-2 {
-  background: rgba(255, 255, 255, 0.60) !important;
+  background: rgba(255, 255, 255, 0.60);
   backdrop-filter: blur(16px) saturate(200%) brightness(1.08);
   -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.08);
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
 [data-color-mode="dark"] .glass-layer-2 {
-  background: rgba(13, 17, 23, 0.60) !important;
+  background: rgba(13, 17, 23, 0.60);
   backdrop-filter: blur(16px) saturate(200%) brightness(1.08);
   -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.08);
   border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
 .glass-layer-3 {
-  background: rgba(255, 255, 255, 0.50) !important;
+  background: rgba(255, 255, 255, 0.50);
   backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
   -webkit-backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
   border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
 [data-color-mode="dark"] .glass-layer-3 {
-  background: rgba(13, 17, 23, 0.50) !important;
+  background: rgba(13, 17, 23, 0.50);
   backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
   -webkit-backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -396,122 +401,92 @@ html.dark body .nav-glass,
 
 /* 背景图片激活时的适配层级 - 提升不透明度确保可读性 */
 .glass-layer-1-bg {
-  background: rgba(255, 255, 255, 0.80) !important;
+  background: rgba(255, 255, 255, 0.80);
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
 }
 
 [data-color-mode="dark"] .glass-layer-1-bg {
-  background: rgba(13, 17, 23, 0.80) !important;
+  background: rgba(13, 17, 23, 0.80);
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
 }
 
 .glass-layer-2-bg {
-  background: rgba(255, 255, 255, 0.75) !important;
+  background: rgba(255, 255, 255, 0.75);
   backdrop-filter: blur(16px) saturate(200%) brightness(1.08);
   -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.08);
 }
 
 [data-color-mode="dark"] .glass-layer-2-bg {
-  background: rgba(13, 17, 23, 0.75) !important;
+  background: rgba(13, 17, 23, 0.75);
   backdrop-filter: blur(16px) saturate(200%) brightness(1.08);
   -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.08);
 }
 
 .glass-layer-3-bg {
-  background: rgba(255, 255, 255, 0.70) !important;
+  background: rgba(255, 255, 255, 0.70);
   backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
   -webkit-backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
 }
 
 [data-color-mode="dark"] .glass-layer-3-bg {
-  background: rgba(13, 17, 23, 0.70) !important;
+  background: rgba(13, 17, 23, 0.70);
   backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
   -webkit-backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
 }
 
 /* 智能毛玻璃系统 - 根据背景状态自动切换，高透明度 */
 :root[style*="--background-active: 1"] .glass-card {
-  background: rgba(255, 255, 255, 0.75) !important;
+  background: rgba(255, 255, 255, 0.75);
   backdrop-filter: blur(16px) saturate(180%) brightness(1.08);
   -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.08);
 }
 
 :root[style*="--background-active: 1"] [data-color-mode="dark"] .glass-card {
-  background: rgba(13, 17, 23, 0.75) !important;
+  background: rgba(13, 17, 23, 0.75);
 }
 
 :root[style*="--background-active: 1"] .nav-glass {
-  background: rgba(255, 255, 255, 0.70) !important;
+  background: rgba(255, 255, 255, 0.70);
   backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
   -webkit-backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
 }
 
 :root[style*="--background-active: 1"] html[data-color-mode="dark"] .nav-glass {
-  background: rgba(13, 17, 23, 0.95) !important;
-  backdrop-filter: blur(30px) saturate(150%) brightness(0.7) !important;
-  -webkit-backdrop-filter: blur(30px) saturate(150%) brightness(0.7) !important;
+  background: rgba(13, 17, 23, 0.95);
+  backdrop-filter: blur(30px) saturate(150%) brightness(0.7);
+  -webkit-backdrop-filter: blur(30px) saturate(150%) brightness(0.7);
 }
 
 :root[style*="--background-active: 1"] .tag-enhanced {
-  background: rgba(255, 255, 255, 0.80) !important;
+  background: rgba(255, 255, 255, 0.80);
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
 }
 
 :root[style*="--background-active: 1"] [data-color-mode="dark"] .tag-enhanced {
-  background: rgba(33, 38, 45, 0.80) !important;
+  background: rgba(33, 38, 45, 0.80);
 }
 
-/* 文件管理器背景适配 */
-:root[style*="--background-active: 1"] .glass-file-card {
-  background: rgba(255, 255, 255, 0.80) !important;
-}
 
-:root[style*="--background-active: 1"] [data-color-mode="dark"] .glass-file-card {
-  background: rgba(13, 17, 23, 0.80) !important;
-}
 
-:root[style*="--background-active: 1"] .glass-file-button {
-  background: rgba(255, 255, 255, 0.90) !important;
-}
 
-:root[style*="--background-active: 1"] [data-color-mode="dark"] .glass-file-button {
-  background: rgba(13, 17, 23, 0.90) !important;
-}
 
-/* 性能优化：减少毛玻璃效果的重复计算 */
-.glass-optimized {
-  will-change: backdrop-filter;
-  transform: translateZ(0);
-  -webkit-transform: translateZ(0);
-}
 
-/* 禁用毛玻璃效果的类（用于性能敏感区域） */
-.glass-disabled {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
 
 /* 移动端性能优化：在低端设备上使用简化的毛玻璃效果 */
-@media (max-width: 768px) and (max-resolution: 1.5dppx) {
-  .glass-mobile-optimized {
-    backdrop-filter: blur(8px) !important;
-    -webkit-backdrop-filter: blur(8px) !important;
-  }
-}
 
 /* 统一的下拉菜单毛玻璃效果 - 替代内联样式 */
 .glass-dropdown {
-  background: rgba(255, 255, 255, 0.85) !important;
+  background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(40px) saturate(250%) brightness(1.2);
   -webkit-backdrop-filter: blur(40px) saturate(250%) brightness(1.2);
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
 [data-color-mode="dark"] .glass-dropdown {
-  background: rgba(13, 17, 23, 0.85) !important;
+  background: rgba(13, 17, 23, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
@@ -562,72 +537,44 @@ html.dark body .nav-glass,
   -webkit-transform: translateZ(0);
 }
 
-/* 文件管理器专用毛玻璃效果 */
-.glass-file-card {
-  background: rgba(255, 255, 255, 0.65) !important;
-  backdrop-filter: blur(16px) saturate(180%) brightness(1.08);
-  -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.08);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-html[data-color-mode="dark"] body .glass-file-card,
-html.dark body .glass-file-card,
-[data-color-mode="dark"] .glass-file-card,
-.dark .glass-file-card {
-  background: rgba(13, 17, 23, 0.65) !important;
-  backdrop-filter: blur(16px) saturate(180%) brightness(1.08) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.08) !important;
-  border: 1px solid rgba(255, 255, 255, 0.15) !important;
-}
 
 
 
-.glass-file-button {
-  background: rgba(255, 255, 255, 0.85) !important;
-  backdrop-filter: blur(4px) saturate(150%);
-  -webkit-backdrop-filter: blur(4px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-}
 
-[data-color-mode="dark"] .glass-file-button {
-  background: rgba(13, 17, 23, 0.85) !important;
-  backdrop-filter: blur(4px) saturate(150%);
-  -webkit-backdrop-filter: blur(4px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-}
+
 
 /* Toast通知专用毛玻璃效果 */
 .glass-toast {
-  backdrop-filter: blur(16px) saturate(200%) brightness(1.1) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.1) !important;
+  backdrop-filter: blur(16px) saturate(200%) brightness(1.1);
+  -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.1);
 }
 
 /* 背景管理器专用毛玻璃效果 */
 .glass-background-mobile {
-  background: rgba(255, 255, 255, 0.3) !important;
+  background: rgba(255, 255, 255, 0.3);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
 
 [data-color-mode="dark"] .glass-background-mobile {
-  background: rgba(17, 24, 39, 0.3) !important;
+  background: rgba(17, 24, 39, 0.3);
 }
 
 .glass-background-desktop {
-  background: rgba(255, 255, 255, 0.35) !important;
+  background: rgba(255, 255, 255, 0.35);
   backdrop-filter: blur(8px) saturate(120%);
   -webkit-backdrop-filter: blur(8px) saturate(120%);
 }
 
 [data-color-mode="dark"] .glass-background-desktop {
-  background: rgba(17, 24, 39, 0.35) !important;
+  background: rgba(17, 24, 39, 0.35);
 }
 
 /* 移动侧边栏优化 - 遵循glassmorphism-system.md规范 */
 .mobile-menu-overlay {
-  background: rgba(0, 0, 0, 0.5) !important; /* 50%透明度，符合文档规范 */
-  backdrop-filter: blur(1px) !important; /* 1px模糊，性能优化 */
-  -webkit-backdrop-filter: blur(1px) !important;
+  background: rgba(0, 0, 0, 0.5); /* 50%透明度，符合文档规范 */
+  backdrop-filter: blur(1px); /* 1px模糊，性能优化 */
+  -webkit-backdrop-filter: blur(1px);
   z-index: 10450; /* 使用MOBILE_MENU层级 */
   /* 增强移动端滚动锁定 */
   touch-action: none;
@@ -856,31 +803,18 @@ html.dark body .glass-file-card,
   }
 }
 
-/* 透明毛玻璃效果 - 用于分页等需要透明背景的组件 */
-.glass-transparent {
-  background: rgba(255, 255, 255, 0.15) !important;
-  backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
-  -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-}
 
-[data-color-mode="dark"] .glass-transparent {
-  background: rgba(13, 17, 23, 0.15) !important;
-  backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
-  -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-}
 
 /* 分页专用毛玻璃效果 - 确保可读性和可访问性 */
 .glass-pagination {
-  background: rgba(255, 255, 255, 0.75) !important;
+  background: rgba(255, 255, 255, 0.75);
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   border: 1px solid rgba(255, 255, 255, 0.25);
 }
 
 [data-color-mode="dark"] .glass-pagination {
-  background: rgba(13, 17, 23, 0.75) !important;
+  background: rgba(13, 17, 23, 0.75);
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   border: 1px solid rgba(255, 255, 255, 0.15);
@@ -888,14 +822,14 @@ html.dark body .glass-file-card,
 
 /* 完全透明毛玻璃效果 - 只有模糊，无背景色（已弃用，保留兼容性） */
 .glass-clear {
-  background: transparent !important;
+  background: transparent;
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 [data-color-mode="dark"] .glass-clear {
-  background: transparent !important;
+  background: transparent;
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -903,14 +837,14 @@ html.dark body .glass-file-card,
 
 /* 背景图片状态下的glass-clear适配 - 确保透明效果 */
 :root[style*="--background-active: 1"] .glass-clear {
-  background: transparent !important;
+  background: transparent;
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 :root[style*="--background-active: 1"] [data-color-mode="dark"] .glass-clear {
-  background: transparent !important;
+  background: transparent;
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -933,15 +867,15 @@ html.dark body .glass-file-card,
 
   /* 移动端性能优化：遵循glassmorphism-system.md规范 */
   .mobile-menu-overlay {
-    background: rgba(0, 0, 0, 0.5) !important; /* 移动端50%透明度 */
-    backdrop-filter: blur(1px) !important; /* 移动端1px模糊，性能优化 */
-    -webkit-backdrop-filter: blur(1px) !important;
+    background: rgba(0, 0, 0, 0.5); /* 移动端50%透明度 */
+    backdrop-filter: blur(1px); /* 移动端1px模糊，性能优化 */
+    -webkit-backdrop-filter: blur(1px);
     z-index: var(--z-mobile-menu);
     /* 移动端增强滚动锁定 */
-    touch-action: none !important;
-    -webkit-touch-callout: none !important;
-    -webkit-user-select: none !important;
-    user-select: none !important;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .template-panel {
@@ -949,7 +883,7 @@ html.dark body .glass-file-card,
   }
 
   .modal-content {
-    z-index: var(--z-modal) !important;
+    z-index: var(--z-modal);
   }
 
   .fixed[aria-modal="true"] .relative .max-h-60 {
@@ -959,7 +893,7 @@ html.dark body .glass-file-card,
 
 /* 英文内容字体 */
 :lang(en) {
-  font-family: var(--font-sans) !important;
+  font-family: var(--font-sans);
 }
 
 /* 唱片旋转动画 - 慢速旋转模拟真实唱片 */
@@ -978,12 +912,12 @@ html.dark body .glass-file-card,
 
 /* 中文内容字体 */
 :lang(zh), :lang(zh-CN), :lang(zh-TW) {
-  font-family: var(--font-cn), var(--font-sans) !important;
+  font-family: var(--font-cn), var(--font-sans);
 }
 
 /* 日文内容字体 */
 :lang(ja) {
-  font-family: var(--font-jp), var(--font-sans) !important;
+  font-family: var(--font-jp), var(--font-sans);
 }
 
 textarea:focus {
@@ -992,7 +926,7 @@ textarea:focus {
 
 .wmde-markdown, .toc-content, .markdown-body {
   @apply text-base sm:text-lg leading-relaxed text-gray-800 dark:text-gray-200;
-  font-family: var(--font-sans) !important;
+  font-family: var(--font-sans);
   line-height: 1.7;
 }
 
@@ -1935,14 +1869,15 @@ button[role="option"] > * {
   /* 不强制覆盖transform，让动画自然进行 */
   margin: 0 !important;
   /* 保留必要的样式 */
-  z-index: 10300 !important; /* 使用统一的MODAL层级 */
+  z-index: 10300; /* 使用统一的MODAL层级 */
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  pointer-events: auto !important;
+  pointer-events: auto;
   flex-shrink: 0;
   overflow-y: auto;
 }
 
 /* 文件选择器弹窗特殊处理 - 使用绝对定位覆盖React Modal的flex布局 */
+/* 内联样式含 position:static/top:auto 等，必须 !important 才能覆盖 */
 .ReactModal__Content:has(.file-selector-modal) {
   position: fixed !important;
   top: 50% !important;
@@ -1977,7 +1912,7 @@ button[role="option"] > * {
 /* 使表格在大屏幕上优雅显示 */
 @media (min-width: 768px) {
   .table {
-    display: table !important;
+    display: table;
     overflow: hidden;
   }
 }
@@ -2019,7 +1954,7 @@ button[role="option"] > * {
 /* 表格响应式优化：在小屏幕上显示垂直布局 */
 @media (max-width: 640px) {
   .table.responsive {
-    display: block !important;
+    display: block;
   }
 
   .table.responsive thead {
@@ -2085,7 +2020,7 @@ button[role="option"] > * {
 
   /* 移动端操作按钮始终显示 */
   .file-manager-container .group .opacity-0 {
-    opacity: 1 !important;
+    opacity: 1;
   }
 
   /* 移动端工具栏按钮优化 */
@@ -2155,7 +2090,7 @@ a.toc-link {
 }
 
 .is-position-fixed {
-  position: fixed !important;
+  position: fixed;
   top: 0;
 }
 
@@ -2257,7 +2192,7 @@ a.toc-link {
 
 /* 编辑器主题优化，适配暗黑模式 */
 .monaco-editor.vs-dark .line-numbers {
-  color: #666 !important;
+  color: #666;
 }
 
 /* 模板面板样式调整 */
@@ -2303,17 +2238,17 @@ i[class^="ri-"]::before, i[class*=" ri-"]::before {
 /* 分页按钮专用样式 - 已不再需要覆盖.bg-button样式 */
 
 .pagination-btn:hover {
-  transform: translateY(-2px) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15), 0 2px 6px rgba(0, 0, 0, 0.1) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15), 0 2px 6px rgba(0, 0, 0, 0.1);
 }
 
 .pagination-btn:active {
-  transform: translateY(0) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.06) !important;
+  transform: translateY(0);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .pagination-btn::after {
-  display: none !important;
+  display: none;
 }
 
 /* 表格变体样式 */
@@ -2848,7 +2783,7 @@ button img.rounded-full:hover {
   animation: scaleIn 0.2s cubic-bezier(0.2, 0, 0.13, 1.5) forwards;
   transform-origin: top right;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
-  overflow: hidden !important;
+  overflow: hidden;
 }
 
 @keyframes scaleIn {
@@ -3008,7 +2943,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 /* 移动端搜索框样式调整 */
 @media (max-width: 640px) {
   #mobile-search-history {
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15), 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15), 0 2px 8px rgba(0, 0, 0, 0.1);
   }
 }
 
@@ -3018,7 +2953,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 }
 
 .search-container button:hover i.ri-search-line {
-  color: rgb(0, 122, 255);
+  color: rgb(var(--brand-rgb));
   transform: translateY(-1px);
 }
 
@@ -3028,14 +2963,14 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 
 .search-container button[aria-label="清除"]:hover i,
 .search-container button[aria-label="clear"]:hover i {
-  color: rgb(0, 122, 255);
+  color: rgb(var(--brand-rgb));
   transform: scale(1.2) rotate(90deg);
 }
 
 /* 搜索历史项的粉色风格增强 */
 [role="option"]:hover i.ri-time-line,
 [role="option"][aria-selected="true"] i.ri-time-line {
-  color: rgb(0, 122, 255) !important;
+  color: rgb(var(--brand-rgb));
 }
 
 /* 特殊动画效果：输入时的波纹 */
@@ -3779,7 +3714,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   z-index: 1;
 }
 .toc-content li.task-list-item::before, .markdown-body li.task-list-item::before, .wmde-markdown li.task-list-item::before {
-  display: none !important;
+  display: none;
 }
 .toc-content ul.contains-task-list, .markdown-body ul.contains-task-list, .wmde-markdown ul.contains-task-list {
   list-style: none;
@@ -3858,9 +3793,6 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 .toc-content ol > li:hover::before, .markdown-body ol > li:hover::before, .wmde-markdown ol > li:hover::before {
   color: #1d4ed8;
 }
-.toc-content li.task-list-item::before, .markdown-body li.task-list-item::before, .wmde-markdown li.task-list-item::before {
-  display: none !important;
-}
 
 /* 代码块整体hover高亮优化 */
 .wmde-markdown pre, .toc-content pre, .markdown-body pre {
@@ -3895,7 +3827,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 /* 按钮组增强响应式间距和触控体验 */
 @media (max-width: 640px) {
   .article-action-group {
-    gap: 1.25rem !important;
+    gap: 1.25rem;
   }
   .article-action-group button, .article-action-group a {
     min-width: 2.5rem;
@@ -3962,7 +3894,7 @@ main h1, [role="complementary"] h3, aside h3 {
 .wmde-markdown pre code,
 .toc-content pre code,
 .markdown-body pre code {
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 /* 时间轴卡片专用样式 */
@@ -4357,42 +4289,42 @@ main h1, [role="complementary"] h3, aside h3 {
 /* 文件选择器弹窗响应式优化 - 使用绝对定位确保完美居中 */
 .file-selector-modal {
   /* 基础样式 */
-  position: fixed !important;
-  top: 50% !important;
-  left: 50% !important;
+  position: fixed;
+  top: 50%;
+  left: 50%;
   transform: translate(-50%, -50%) !important;
-  z-index: 10300 !important;
+  z-index: 10300;
   /* 桌面端默认尺寸 */
-  width: 80vw !important;
-  max-width: 1000px !important;
-  max-height: 70vh !important;
-  min-width: 600px !important;
+  width: 80vw;
+  max-width: 1000px;
+  max-height: 70vh;
+  min-width: 600px;
 }
 
 @media (max-width: 768px) {
   .file-selector-modal {
-    width: 95vw !important;
-    max-width: 95vw !important;
-    max-height: 85vh !important;
-    min-width: 280px !important;
+    width: 95vw;
+    max-width: 95vw;
+    max-height: 85vh;
+    min-width: 280px;
     /* 确保移动端居中 */
-    position: fixed !important;
-    top: 50% !important;
-    left: 50% !important;
+    position: fixed;
+    top: 50%;
+    left: 50%;
     transform: translate(-50%, -50%) !important;
   }
 }
 
 @media (max-width: 480px) {
   .file-selector-modal {
-    width: 98vw !important;
-    max-width: 98vw !important;
-    max-height: 90vh !important;
-    min-width: 280px !important;
+    width: 98vw;
+    max-width: 98vw;
+    max-height: 90vh;
+    min-width: 280px;
     /* 确保超小屏幕居中 */
-    position: fixed !important;
-    top: 50% !important;
-    left: 50% !important;
+    position: fixed;
+    top: 50%;
+    left: 50%;
     transform: translate(-50%, -50%) !important;
   }
 }
@@ -4400,60 +4332,60 @@ main h1, [role="complementary"] h3, aside h3 {
 /* 确保文件选择器弹窗在桌面端也有合适的尺寸 */
 @media (min-width: 769px) {
   .file-selector-modal {
-    width: 80vw !important;
-    max-width: 1000px !important;
-    max-height: 70vh !important;
-    min-width: 600px !important;
+    width: 80vw;
+    max-width: 1000px;
+    max-height: 70vh;
+    min-width: 600px;
   }
 }
 
 /* React Select 深色模式支持 */
 [data-color-mode="dark"] .react-select-dark .react-select__control {
-  background-color: rgb(31 41 55) !important;
-  border-color: rgb(75 85 99) !important;
-  color: rgb(243 244 246) !important;
+  background-color: rgb(var(--surface-overlay-rgb));
+  border-color: rgb(var(--line-rgb));
+  color: rgb(var(--text-1-rgb));
 }
 
 [data-color-mode="dark"] .react-select-dark .react-select__control:hover {
-  border-color: rgb(107 114 128) !important;
+  border-color: rgb(var(--text-disabled-rgb));
 }
 
 [data-color-mode="dark"] .react-select-dark .react-select__control--is-focused {
-  border-color: rgb(59 130 246) !important;
-  box-shadow: 0 0 0 1px rgb(59 130 246) !important;
+  border-color: rgb(var(--brand-rgb));
+  box-shadow: 0 0 0 1px rgb(var(--brand-rgb));
 }
 
 [data-color-mode="dark"] .react-select-dark .react-select__menu {
-  background-color: rgb(31 41 55) !important;
-  border-color: rgb(75 85 99) !important;
+  background-color: rgb(var(--surface-overlay-rgb));
+  border-color: rgb(var(--line-rgb));
 }
 
 [data-color-mode="dark"] .react-select-dark .react-select__option {
-  color: rgb(243 244 246) !important;
+  color: rgb(var(--text-1-rgb));
 }
 
 [data-color-mode="dark"] .react-select-dark .react-select__option--is-focused {
-  background-color: rgb(55 65 81) !important;
+  background-color: rgb(var(--line-subtle-rgb));
 }
 
 [data-color-mode="dark"] .react-select-dark .react-select__option--is-selected {
-  background-color: rgb(59 130 246) !important;
-  color: rgb(255 255 255) !important;
+  background-color: rgb(var(--brand-rgb));
+  color: rgb(var(--surface-rgb));
 }
 
 [data-color-mode="dark"] .react-select-dark .react-select__single-value {
-  color: rgb(243 244 246) !important;
+  color: rgb(var(--text-1-rgb));
 }
 
 [data-color-mode="dark"] .react-select-dark .react-select__placeholder {
-  color: rgb(107 114 128) !important;
+  color: rgb(var(--text-disabled-rgb));
 }
 
 
 
 /* 深色正文强调兜底（高特异性，确保胜过 prose 变量/旧 @apply 规则/懒加载 chunk 顺序）：
    线上验收 feed/19 深色 strong 仍黑字，本地产物规则链虽指向 token，
-   仍加 html 前缀双保险（data 属性与 .dark class 两条路径），不用 !important。 */
+   仍加 html 前缀双保险（data 属性与 .dark class 两条路径），不用。 */
 html[data-color-mode="dark"] .markdown-body strong,
 html[data-color-mode="dark"] .toc-content strong,
 html[data-color-mode="dark"] .wmde-markdown strong,

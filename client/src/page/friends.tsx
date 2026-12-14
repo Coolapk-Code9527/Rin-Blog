@@ -16,21 +16,14 @@ import { headersWithAuth } from "../utils/auth";
 import { useFriends } from "../hooks/useQueries";
 import { siteName } from "../utils/constants";
 import { PageContainer } from "../components/container";
-import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
+import { Card } from "../components/card";
+import { TOKENS } from "../lib/tokens";
 import { macOSModalStyles, useModalKeyboard, useModalBodyLock } from "../utils/modal-config";
+import { EmptyState, ErrorState } from "../components/states";
+import { errorToMessage } from "../utils/error";
 
 
 
-// 错误对象转可渲染字符串，禁止直接渲染 Error 对象
-function errorToMessage(error: unknown): string {
-    if (!error) return '';
-    if (typeof error === 'string') return error;
-    if (error instanceof Error) return error.message;
-    if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
-        return (error as { message: string }).message;
-    }
-    return '';
-}
 
 type FriendItem = {
     name: string;
@@ -97,8 +90,6 @@ export function FriendsPage() {
     const [status, setStatus] = useState<'idle' | 'loading'>('loading')
     const { showAlert, showConfirm } = useGlobalDialog()
 
-    // 使用智能毛玻璃效果
-    const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
     // 使用TanStack Query数据更新状态
     useEffect(() => {
         if (processedData) {
@@ -143,11 +134,11 @@ export function FriendsPage() {
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between py-2 sm:py-3 gap-3 sm:gap-3">
                         {/* 左侧：标题和友链数量 - 优化移动端布局 */}
                         <div className="flex flex-row items-center gap-2 sm:gap-3 w-full sm:w-auto flex-wrap">
-                            <h1 className="text-2xl font-bold text-gray-800 dark:text-white relative group flex-shrink-0">
+                            <h1 className="text-2xl font-bold text-ink relative group flex-shrink-0">
                                 {t('friends.title')}
                                 <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-theme group-hover:w-full transition-all duration-300"></span>
                             </h1>
-                            <div className="py-1.5 px-2.5 sm:px-3 bg-neutral-100/80 dark:bg-neutral-800/80 rounded-xl text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 flex items-center font-medium backdrop-blur-sm border border-neutral-200/40 dark:border-neutral-700/40 flex-shrink-0">
+                            <div className="py-1.5 px-2.5 sm:px-3 bg-surface-secondary/80 rounded-xl text-xs sm:text-sm text-ink-2 flex items-center font-medium backdrop-blur-sm border border-line-subtle/60 flex-shrink-0">
                                 <i className="ri-user-heart-line text-brand-text text-xs sm:text-sm"></i>
                                 <span className="ml-1 sm:ml-1.5">{t('friends.total$count', { count: friendsAvailable.length })}</span>
                             </div>
@@ -160,21 +151,13 @@ export function FriendsPage() {
                     </div>
                 </div>
                 {friendsError && (
-                    <div className="mt-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl">
-                        <div className="flex items-center justify-between gap-3 flex-wrap">
-                            <div className="flex items-center min-w-0">
-                                <i className="ri-error-warning-line text-red-500 mr-2 flex-shrink-0"></i>
-                                <span className="text-red-700 dark:text-red-300 break-words">{errorToMessage(friendsError) || t('error.network', { defaultValue: '网络错误，请重试' })}</span>
-                            </div>
-                            <button
-                                onClick={() => invalidateFriendsCache()}
-                                disabled={friendsFetching}
-                                className="px-3 py-1 text-sm bg-red-100 dark:bg-red-800 text-red-700 dark:text-red-300 rounded-lg hover:bg-red-200 dark:hover:bg-red-700 transition-colors flex-shrink-0 disabled:opacity-60"
-                            >
-                                {friendsFetching ? t('loading', { defaultValue: '加载中' }) : t('retry', { defaultValue: '重试' })}
-                            </button>
-                        </div>
-                    </div>
+                    <ErrorState
+                        compact
+                        className="mt-4"
+                        description={errorToMessage(friendsError) || t('error.network', { defaultValue: '网络错误，请重试' })}
+                        onRetry={() => invalidateFriendsCache()}
+                        retryLabel={friendsFetching ? t('loading', { defaultValue: '加载中' }) : t('retry', { defaultValue: '重试' })}
+                    />
                 )}
                 <div className="mt-4">
                     <FriendList show={friendsAvailable.length > 0} friends={friendsAvailable} invalidateCache={invalidateFriendsCache} />
@@ -183,13 +166,16 @@ export function FriendsPage() {
                 <FriendList title={t('friends.review.waiting')} show={waitList.length > 0} friends={waitList} invalidateCache={invalidateFriendsCache} />
                 <FriendList title={t('friends.review.rejected')} show={refusedList.length > 0} friends={refusedList} invalidateCache={invalidateFriendsCache} />
                 <FriendList title={t('friends.my_apply')} show={profile?.permission !== true && apply.length > 0} friends={apply} invalidateCache={invalidateFriendsCache} />
+                {status === 'idle' && !friendsError && friendsAvailable.length === 0 && friendsUnavailable.length === 0 && waitList.length === 0 && refusedList.length === 0 && (
+                    <EmptyState className="mt-4" icon="ri-user-heart-line" title={t('friends.empty', { defaultValue: '暂无友链' })} />
+                )}
                 {profile && (profile.permission || config.get("friend_apply_enable")) &&
                     <div className="w-full t-primary flex text-start text-2xl font-bold mt-6">
-                        <div className={`w-full md:basis-1/2 ${glassClass} rounded-xl p-4 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60`}>
+                        <Card interactive padding="md" className="w-full md:basis-1/2">
                             <p>
                                 {profile.permission ? t('friends.create') : t('friends.apply')}
                             </p>
-                            <div className="text-sm mt-4 text-neutral-500 font-normal">
+                            <div className="text-sm mt-4 text-ink-3 font-normal">
                                 <Input value={name} setValue={setName} placeholder={t('sitename')} />
                                 <Input value={desc} setValue={setDesc} placeholder={t('description')} className="mt-2" />
                                 <Input value={avatar} setValue={setAvatar} placeholder={t('avatar.url')} className="mt-2" />
@@ -198,7 +184,7 @@ export function FriendsPage() {
                                     <Button title={t('create_action.title')} onClick={publishButton} />
                                 </div>
                             </div>
-                        </div>
+                        </Card>
                     </div>
                 }
 
@@ -214,7 +200,7 @@ function FriendList({ title, show, friends, invalidateCache }: { title?: string,
             show && <>
                 {title && (
                     <div className="w-full text-start py-4">
-                        <p className="text-sm mt-4 text-neutral-500 font-normal">
+                        <p className="text-sm mt-4 text-ink-3 font-normal">
                             {title}
                         </p>
                     </div>
@@ -262,8 +248,6 @@ function Friend(props: any & { invalidateCache?: () => void }) {
         return !hasValidationErrors() && !isLoading && !isDeleting;
     };
 
-    // 使用智能毛玻璃效果
-    const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
 
     const deleteFriend = useCallback(() => {
         if (isDeleting || isLoading) return;
@@ -366,15 +350,15 @@ function Friend(props: any & { invalidateCache?: () => void }) {
 
     return (
         <>
-            <a title={friend.name} href={friend.url} target="_blank" className={`${glassClass} w-full rounded-xl p-4 flex flex-col justify-center items-center relative shadow-enhanced hover:shadow-enhanced-lg hover:-translate-y-1 transition-all duration-300 border border-line-subtle/60`}>
+            <Card as="a" title={friend.name} href={friend.url} target="_blank" interactive padding="md" className="w-full flex flex-col justify-center items-center relative hover:-translate-y-1">
                 <div className="w-16 h-16 relative flex items-center justify-center">
                     <img className={"rounded-xl w-full h-full object-cover " + (friend.health.length > 0 ? "grayscale" : "")} src={friend.avatar} alt={friend.name} style={{zIndex:1, position:'relative'}} />
                     {modalIsOpen && <div className="absolute inset-0 rounded-xl bg-black/40 pointer-events-none flex items-center justify-center" style={{zIndex:2}}></div>}
                 </div>
                 <p className="text-base text-center font-medium truncate w-full px-2" title={friend.name}>{friend.name}</p>
-                {friend.health.length == 0 && <p className="text-sm text-neutral-500 text-center line-clamp-2 w-full px-2" title={friend.desc}>{friend.desc}</p>}
+                {friend.health.length == 0 && <p className="text-sm text-ink-3 text-center line-clamp-2 w-full px-2" title={friend.desc}>{friend.desc}</p>}
                 {friend.accepted !== 1 && <p className={`text-sm text-center ${friend.accepted === 0 ? "t-primary" : "text-brand-text"}`}>{statusOption[friend.accepted + 1].label}</p>}
-                {friend.health.length > 0 && <p className="text-sm text-gray-500 text-center line-clamp-2 w-full px-2" title={errorHumanize(friend.health, t)}>{errorHumanize(friend.health, t)}</p>}
+                {friend.health.length > 0 && <p className="text-sm text-ink-3 text-center line-clamp-2 w-full px-2" title={errorHumanize(friend.health, t)}>{errorHumanize(friend.health, t)}</p>}
                 {(profile?.permission || profile?.id === friend.uid) && <>
                     <div
                         className="absolute top-0 right-0 m-2"
@@ -391,7 +375,7 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                             size="small"
                         />
                     </div></>}
-            </a>
+            </Card>
 
             <StrictModeModal
                 isOpen={modalIsOpen}
@@ -438,21 +422,21 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                                         ...theme,
                                         colors: {
                                             ...theme.colors,
-                                            primary: '#3b82f6', // blue-500
-                                            primary75: '#60a5fa', // blue-400
-                                            primary50: '#93c5fd', // blue-300
-                                            primary25: '#dbeafe', // blue-100
-                                            neutral0: 'white', // 背景色
-                                            neutral5: '#f9fafb', // gray-50
-                                            neutral10: '#f3f4f6', // gray-100
-                                            neutral20: '#e5e7eb', // gray-200
-                                            neutral30: '#d1d5db', // gray-300
-                                            neutral40: '#9ca3af', // gray-400
-                                            neutral50: '#6b7280', // gray-500
-                                            neutral60: '#4b5563', // gray-600
-                                            neutral70: '#374151', // gray-700
-                                            neutral80: '#1f2937', // gray-800
-                                            neutral90: '#111827', // gray-900
+                                            primary: TOKENS.brand,
+                                            primary75: TOKENS.brandTint75,
+                                            primary50: TOKENS.brandTint50,
+                                            primary25: TOKENS.brandTint25,
+                                            neutral0: TOKENS.surface, // 背景色
+                                            neutral5: TOKENS.neutral50,
+                                            neutral10: TOKENS.neutral100,
+                                            neutral20: TOKENS.neutral200,
+                                            neutral30: TOKENS.neutral300,
+                                            neutral40: TOKENS.neutral400,
+                                            neutral50: TOKENS.neutral500,
+                                            neutral60: TOKENS.neutral600,
+                                            neutral70: TOKENS.neutral700,
+                                            neutral80: TOKENS.neutral800,
+                                            neutral90: TOKENS.neutral900,
                                         }
                                     })}
                                     styles={{
@@ -461,13 +445,13 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                                             borderRadius: '12px',
                                             minHeight: '48px',
                                             border: state.isFocused
-                                                ? '1px solid #3b82f6'
-                                                : '1px solid #e5e7eb',
-                                            boxShadow: state.isFocused ? '0 0 0 1px #3b82f6' : 'none',
+                                                ? `1px solid ${TOKENS.brand}`
+                                                : `1px solid ${TOKENS.lineSubtle}`,
+                                            boxShadow: state.isFocused ? `0 0 0 1px ${TOKENS.brand}` : 'none',
                                             '&:hover': {
                                                 border: state.isFocused
-                                                    ? '1px solid #3b82f6'
-                                                    : '1px solid #d1d5db'
+                                                    ? `1px solid ${TOKENS.brand}`
+                                                    : `1px solid ${TOKENS.line}`
                                             }
                                         }),
                                         menu: (provided: any) => ({
@@ -493,7 +477,7 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                                         setName(value);
                                     }}
                                     placeholder={t('sitename')}
-                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-w t-primary placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:ring-offset-gray-900 transition-all duration-200 ease-out hover:border-neutral-300 dark:hover:border-neutral-600"
+                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-surface text-ink placeholder:text-ink-3 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line"
                                 />
                                 <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-xs ${name.length > 45 ? 'text-warning' : name.length > 50 ? 'text-red-500' : 't-secondary'}`}>
                                     {name.length}/50
@@ -510,7 +494,7 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                                     }}
                                     placeholder={t('description')}
                                     rows={3}
-                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-w t-primary placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:ring-offset-gray-900 transition-all duration-200 ease-out hover:border-neutral-300 dark:hover:border-neutral-600 resize-none"
+                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-surface text-ink placeholder:text-ink-3 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line resize-none"
                                 />
                                 <span className={`absolute right-3 top-3 text-xs ${desc.length > 180 ? 'text-warning' : desc.length > 200 ? 'text-red-500' : 't-secondary'}`}>
                                     {desc.length}/200
@@ -527,7 +511,7 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                                     }}
                                     placeholder={t('avatar.url')}
                                     type="url"
-                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-w t-primary placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:ring-offset-gray-900 transition-all duration-200 ease-out hover:border-neutral-300 dark:hover:border-neutral-600"
+                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-surface text-ink placeholder:text-ink-3 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line"
                                 />
                                 <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-xs ${avatar.length > 450 ? 'text-warning' : avatar.length > 500 ? 'text-red-500' : 't-secondary'}`}>
                                     {avatar.length}/500
@@ -544,7 +528,7 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                                     }}
                                     placeholder={t('url')}
                                     type="url"
-                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-w t-primary placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:ring-offset-gray-900 transition-all duration-200 ease-out hover:border-neutral-300 dark:hover:border-neutral-600"
+                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-surface text-ink placeholder:text-ink-3 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line"
                                 />
                                 <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-xs ${url.length > 450 ? 'text-warning' : url.length > 500 ? 'text-red-500' : 't-secondary'}`}>
                                     {url.length}/500

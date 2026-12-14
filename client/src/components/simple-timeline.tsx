@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { Link } from "wouter";
 import { UnifiedContainer } from "./UnifiedContainer";
+import { EmptyState } from "./states";
 
 // 定义组件Props接口 - 避免与HTML元素的onToggle冲突
 interface UnifiedTimelineItemProps {
@@ -242,15 +243,7 @@ export function UnifiedTimeline({ feeds, t }: { feeds: any[], t: any }) {
   if (!feeds || feeds.length === 0) {
     return (
       <div className="w-full max-w-6xl mx-auto">
-        <UnifiedContainer
-          heightType="responsive"
-          layoutType="default"
-          className="flex flex-col items-center justify-center"
-          enableScroll={false}
-        >
-          <i className="ri-time-line text-5xl text-gray-300 dark:text-gray-600 mb-4"></i>
-          <p className="text-gray-500 dark:text-gray-400 text-lg font-medium">{t('timeline.no_articles') || t('no_articles')}</p>
-        </UnifiedContainer>
+        <EmptyState icon="ri-time-line" title={t('timeline.no_articles') || t('no_articles')} />
       </div>
     );
   }

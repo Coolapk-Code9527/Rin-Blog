@@ -1,4 +1,5 @@
 import { parseTags, normalizeTagString, formatTags } from '../utils/tags';
+import { errorToMessage } from '../utils/error';
 import i18n from 'i18next';
 import _ from 'lodash';
 import { monaco, setMonacoInstance, type MonacoEditor } from '../utils/monaco';
@@ -37,6 +38,7 @@ import { generateVideoThumbnail, isVideoFile } from '../utils/videoThumbnail';
 import { generateImageThumbnail, isImageFile } from '../utils/imageThumbnail';
 import { uploadThumbnailBlob } from '../utils/fileUpload';
 import { PageContainer } from '../components/container';
+import { TOKENS } from '../lib/tokens';
 
 // 处理process.env问题
 declare const process: {
@@ -149,14 +151,14 @@ const scrollbarStyles = `
 
   /* 浅色模式下的蓝色光标 */
   .monaco-editor[data-theme="transparent-light"] .cursor {
-    background-color: #007ACC !important;
-    border-color: #007ACC !important;
+    background-color: ${TOKENS.brand} !important;
+    border-color: ${TOKENS.brand} !important;
   }
 
   /* 深色模式下的蓝色光标 */
   .monaco-editor[data-theme="transparent-dark"] .cursor {
-    background-color: #007ACC !important;
-    border-color: #007ACC !important;
+    background-color: ${TOKENS.brand} !important;
+    border-color: ${TOKENS.brand} !important;
   }
 
 
@@ -166,7 +168,7 @@ const scrollbarStyles = `
   }
 
   .monaco-editor .selected-text {
-    background-color: rgba(0, 122, 255, 0.2) !important;
+    background-color: rgba(0, 111, 206, 0.2) !important;
   }
 
   /* Monaco编辑器Minimap强制透明 - 最高优先级 */
@@ -187,11 +189,11 @@ const scrollbarStyles = `
   }
 
   .monaco-editor .minimap .minimap-slider {
-    background-color: rgba(0, 122, 255, 0.1) !important; /* 滑块稍微可见 */
+    background-color: rgba(0, 111, 206, 0.1) !important; /* 滑块稍微可见 */
   }
 
   .monaco-editor .minimap .minimap-slider:hover {
-    background-color: rgba(0, 122, 255, 0.2) !important; /* 悬停时更明显 */
+    background-color: rgba(0, 111, 206, 0.2) !important; /* 悬停时更明显 */
   }
 
   .monaco-editor .minimap-shadow-visible {
@@ -533,20 +535,6 @@ function ArticleInfoEditor({ title, setTitle }: {
 }
 
 
-// 错误对象转可渲染字符串，避免把 Error/对象直接渲染或传给弹窗
-function errorToMessage(error: unknown): string {
-  if (!error) return '';
-  if (typeof error === 'string') return error;
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
-    return (error as { message: string }).message;
-  }
-  try {
-    return JSON.stringify(error) || String(error);
-  } catch {
-    return String(error);
-  }
-}
 
 // 优化的标签管理组件 - 移到组件外部
 function TagManager({ tags, setTags }: {
@@ -2621,23 +2609,23 @@ export function WritingPage({ id }: { id?: number }) {
                             colors: {
                               'editor.background': '#00000000',
                               'editor.lineHighlightBackground': '#00000000',
-                              'editorLineNumber.foreground': '#999999',
-                              'editorLineNumber.activeForeground': '#666666',
+                              'editorLineNumber.foreground': TOKENS.textDisabled,
+                              'editorLineNumber.activeForeground': TOKENS.text3,
                               'editorGutter.background': '#00000000',
                               'editorWidget.background': '#00000000',
                               'editorWidget.border': '#00000000',
-                              'editorHoverWidget.background': '#ffffff',
-                              'editorSuggestWidget.background': '#ffffff',
+                              'editorHoverWidget.background': TOKENS.surface,
+                              'editorSuggestWidget.background': TOKENS.surface,
                               // 移除焦点边框 - 关键设置
                               'focusBorder': '#00000000',
                               // 光标配置 - 使用醒目的蓝色
-                              'editorCursor.foreground': '#007ACC',
-                              'editorCursor.background': '#ffffff',
+                              'editorCursor.foreground': TOKENS.brand,
+                              'editorCursor.background': TOKENS.surface,
                               // Minimap透明配置
                               'minimap.background': '#00000000',
-                              'minimapSlider.background': 'rgba(0, 122, 255, 0.1)',
-                              'minimapSlider.hoverBackground': 'rgba(0, 122, 255, 0.2)',
-                              'minimapSlider.activeBackground': 'rgba(0, 122, 255, 0.3)',
+                              'minimapSlider.background': 'rgba(0, 111, 206, 0.1)',
+                              'minimapSlider.hoverBackground': 'rgba(0, 111, 206, 0.2)',
+                              'minimapSlider.activeBackground': 'rgba(0, 111, 206, 0.3)',
                             }
                           });
 
@@ -2648,23 +2636,23 @@ export function WritingPage({ id }: { id?: number }) {
                             colors: {
                               'editor.background': '#00000000',
                               'editor.lineHighlightBackground': '#00000000',
-                              'editorLineNumber.foreground': '#666666',
-                              'editorLineNumber.activeForeground': '#999999',
+                              'editorLineNumber.foreground': TOKENS.text3,
+                              'editorLineNumber.activeForeground': TOKENS.textDisabled,
                               'editorGutter.background': '#00000000',
                               'editorWidget.background': '#00000000',
                               'editorWidget.border': '#00000000',
-                              'editorHoverWidget.background': '#1e1e1e',
-                              'editorSuggestWidget.background': '#1e1e1e',
+                              'editorHoverWidget.background': TOKENS.surfaceElevatedDark,
+                              'editorSuggestWidget.background': TOKENS.surfaceElevatedDark,
                               // 移除焦点边框 - 关键设置
                               'focusBorder': '#00000000',
                               // 光标配置 - 使用醒目的蓝色
-                              'editorCursor.foreground': '#007ACC',
-                              'editorCursor.background': '#000000',
+                              'editorCursor.foreground': TOKENS.brand,
+                              'editorCursor.background': TOKENS.ink,
                               // Minimap透明配置
                               'minimap.background': '#00000000',
-                              'minimapSlider.background': 'rgba(0, 122, 255, 0.1)',
-                              'minimapSlider.hoverBackground': 'rgba(0, 122, 255, 0.2)',
-                              'minimapSlider.activeBackground': 'rgba(0, 122, 255, 0.3)',
+                              'minimapSlider.background': 'rgba(0, 111, 206, 0.1)',
+                              'minimapSlider.hoverBackground': 'rgba(0, 111, 206, 0.2)',
+                              'minimapSlider.activeBackground': 'rgba(0, 111, 206, 0.3)',
                             }
                           });
 

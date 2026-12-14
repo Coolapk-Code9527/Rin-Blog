@@ -3,26 +3,17 @@ import { Helmet } from 'react-helmet-async'
 import { useTranslation } from "react-i18next"
 import { Link, useSearch } from "wouter"
 import { FeedCard } from "../components/feed_card"
-import { Waiting } from "../components/loading"
 import { Pagination } from "../components/pagination"
 import { useSearchCache } from "../hooks/useQueries"
 import { siteName } from "../utils/constants"
 import { tryInt } from "../utils/int"
 import { PageContainer } from "../components/container"
 import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect"
+import { EmptyState, ErrorState, LoadingState } from "../components/states"
+import { errorToMessage } from "../utils/error"
 
 
 
-// 错误对象转可渲染字符串，禁止直接渲染 Error 对象（会整页崩溃）
-function errorToMessage(error: unknown): string {
-    if (!error) return '';
-    if (typeof error === 'string') return error;
-    if (error instanceof Error) return error.message;
-    if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
-        return (error as { message: string }).message;
-    }
-    return '';
-}
 
 type FeedsData = {
     size: number,
@@ -55,18 +46,17 @@ export function SearchPage({ keyword }: { keyword: string }) {
                 <meta property="og:url" content={document.URL} />
             </Helmet>
             <PageContainer maxWidth="max-w-6xl" className="w-full">
-                <Waiting for={!loading}>
                     <main className="w-full flex flex-col ani-show">
                         {/* 页面标题区域 - 与文章列表页面保持一致 */}
                         <div className="flex flex-col space-y-3 mb-3">
                             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between py-2 sm:py-3 gap-3 sm:gap-3">
                                 {/* 左侧：标题和搜索结果数量 - 优化移动端布局 */}
                                 <div className="flex flex-row items-center gap-2 sm:gap-3 w-full sm:w-auto flex-wrap">
-                                    <h1 className="text-2xl font-bold text-gray-800 dark:text-white relative group flex-shrink-0">
+                                    <h1 className="text-2xl font-bold text-ink relative group flex-shrink-0">
                                         {t('article.search.title')}
                                         <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-theme group-hover:w-full transition-all duration-300"></span>
                                     </h1>
-                                    <div className={`py-1.5 px-2.5 sm:px-3 ${glassClass} rounded-lg text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 flex items-center font-medium border border-neutral-200/40 dark:border-neutral-700/40 flex-shrink-0`}>
+                                    <div className={`py-1.5 px-2.5 sm:px-3 ${glassClass} rounded-lg text-xs sm:text-sm text-ink-2 flex items-center font-medium border border-line-subtle/60 flex-shrink-0`}>
                                         <i className="ri-search-line text-brand-text text-xs sm:text-sm"></i>
                                         <span className="ml-1 sm:ml-1.5">{t('article.total$count', { count: feeds?.size })}</span>
                                     </div>
@@ -80,30 +70,22 @@ export function SearchPage({ keyword }: { keyword: string }) {
                         </div>
                         {/* 错误处理：安全文案 + 重试（不直渲染 Error 对象） */}
                         {error && (
-                            <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="flex items-center min-w-0">
-                                        <i className="ri-error-warning-line text-red-500 mr-2 flex-shrink-0"></i>
-                                        <span className="text-red-700 dark:text-red-300 break-words">{t('error.search_failed', { defaultValue: '搜索失败' })}: {errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' })}</span>
-                                    </div>
-                                    <button
-                                        onClick={() => refetchSearch()}
-                                        className="px-3 py-1 text-sm bg-red-100 dark:bg-red-800 text-red-700 dark:text-red-300 rounded-lg hover:bg-red-200 dark:hover:bg-red-700 transition-colors flex-shrink-0"
-                                    >
-                                        {t('retry', { defaultValue: '重试' })}
-                                    </button>
-                                </div>
-                            </div>
+                            <ErrorState
+                                compact
+                                className="mb-4"
+                                title={t('error.search_failed', { defaultValue: '搜索失败' })}
+                                description={errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' })}
+                                onRetry={() => refetchSearch()}
+                                retryLabel={t('retry', { defaultValue: '重试' })}
+                            />
                         )}
 
                         {/* 搜索结果列表区域 */}
-                        <Waiting for={!loading}>
-                            {!error && feeds?.data.length === 0 ? (
-                                <div className="flex flex-col items-center justify-center py-12 text-gray-400 dark:text-gray-500">
-                                    <i className="ri-search-line text-5xl mb-3 text-gray-300 dark:text-gray-600"></i>
-                                    <div className="text-lg font-medium mb-2">{t('search.no_results')}</div>
-                                </div>
-                            ) : (
+                        {loading ? (
+                            <LoadingState />
+                        ) : !error && feeds?.data.length === 0 ? (
+                            <EmptyState icon="ri-search-line" title={t('search.no_results')} />
+                        ) : (
                                 <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5 lg:gap-5 xl:gap-6">
                                     {feeds?.data.map(({ id, ...feed }: any) => (
                                         <div key={id} className="w-full max-w-md mx-auto md:max-w-none">
@@ -111,10 +93,8 @@ export function SearchPage({ keyword }: { keyword: string }) {
                                         </div>
                                     ))}
                                 </div>
-                            )}
-                        </Waiting>
+                        )}
                     </main>
-                </Waiting>
             </PageContainer>
 
             {/* 分页控制 - 与其他页面保持一致 */}

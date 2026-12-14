@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
 import { MODAL_Z_INDEX } from "../utils/modal-config";
 import { AvatarWithFallback } from "./avatar";
+import { Button, IconButton } from "./button";
 
 
 export function Header({ children }: { children?: React.ReactNode }) {
@@ -357,12 +358,12 @@ function MobileMenu() {
         <div className="md:hidden">
             <button 
                 onClick={onOpen}
-                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200"
+                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 transition-all duration-200"
                 aria-label={t('menu')}
                 aria-expanded={isOpen}
                 aria-haspopup="true"
             >
-                <i className="ri-menu-3-line text-xl" />
+                <i className="ri-menu-3-line text-xl" aria-hidden="true" />
             </button>
 
             {/* 移动菜单及遮罩（使用Portal渲染到body，避免Header层叠上下文限制） */}
@@ -393,13 +394,13 @@ function MobileMenu() {
                         }}
                     >
                             {/* 关闭按钮 */}
-                            <button 
-                                onClick={onClose} 
-                                className="absolute top-3 right-3 p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 z-10 transition-all duration-200"
-                                aria-label={t('close')}
-                            >
-                                <i className="ri-close-line text-xl"></i>
-                            </button>
+                            <IconButton
+                                icon="ri-close-line"
+                                title={t('close')}
+                                onClick={onClose}
+                                variant="ghost"
+                                className="absolute top-3 right-3 z-10 !w-auto !h-auto !p-2 !rounded-lg !text-xl !text-gray-500 dark:!text-gray-400 hover:!bg-gray-100 dark:hover:!bg-gray-800 hover:!text-brand-text dark:hover:!text-brand-text"
+                            />
 
                             {/* 使用CSS Grid重新设计布局结构，精确控制各区域高度 */}
                             <div className="mobile-sidebar-container mobile-sidebar-performance">
@@ -427,21 +428,23 @@ function MobileMenu() {
                                             </p>
                                         </div>
                                         {profile ? (
-                                            <button
+                                            <Button
+                                                variant="danger"
                                                 onClick={handleLogout}
-                                                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-red-50/80 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 transition-all duration-200 font-medium shadow-enhanced hover:shadow-enhanced-lg hover:scale-[0.98] active:scale-[0.96]"
+                                                className="w-full !h-auto !gap-2 !px-3 !py-2 !rounded-lg !text-sm !bg-red-50/80 dark:!bg-red-900/20 hover:!bg-red-100 dark:hover:!bg-red-900/40 !text-red-600 dark:!text-red-400 !border-transparent shadow-enhanced hover:shadow-enhanced-lg hover:!translate-y-0 hover:scale-[0.98] active:scale-[0.96]"
                                             >
-                                                <i className="ri-logout-circle-line"></i>
+                                                <i className="ri-logout-circle-line" aria-hidden="true"></i>
                                                 <span>{t('logout')}</span>
-                                            </button>
+                                            </Button>
                                         ) : (
-                                            <button
+                                            <Button
+                                                variant="primary"
                                                 onClick={() => setIsLoginModalOpened(true)}
-                                                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-theme/10 hover:bg-theme/20 text-brand-text transition-all duration-200 font-medium shadow-enhanced hover:shadow-enhanced-lg hover:scale-[0.98] active:scale-[0.96]"
+                                                className="w-full !h-auto !gap-2 !px-3 !py-2 !rounded-lg !text-sm !bg-theme/10 hover:!bg-theme/20 !text-brand-text !border-transparent shadow-enhanced hover:shadow-enhanced-lg hover:!translate-y-0 hover:scale-[0.98] active:scale-[0.96]"
                                             >
-                                                <i className="ri-github-fill"></i>
+                                                <i className="ri-github-fill" aria-hidden="true"></i>
                                                 <span>{t('github_login')}</span>
-                                            </button>
+                                            </Button>
                                         )}
                                     </div>
                                     <LoginModal /> {/* Ensure LoginModal is rendered to be usable */}
@@ -456,11 +459,12 @@ function MobileMenu() {
                                             {!isSearchExpanded ? (
                                                 <button
                                                     onClick={() => setIsSearchExpanded(true)}
-                                                    className={`flex items-center w-full p-2 text-xs text-gray-700 dark:text-gray-300 ${searchGlassClass} rounded-full border border-theme/30 dark:border-theme/40 hover:border-theme dark:hover:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200`}
+                                                    className={`flex items-center w-full p-2 text-xs text-ink-2 ${searchGlassClass} rounded-full border border-theme/30 dark:border-theme/40 hover:border-theme dark:hover:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 transition-all duration-200`}
                                                     aria-label={t('article.search.title')}
+                                                    aria-expanded={isSearchExpanded}
                                                 >
-                                                    <i className="ri-search-line text-brand-text/60 mr-2 text-sm"></i>
-                                                    <span className="text-gray-500 dark:text-gray-400">
+                                                    <i className="ri-search-line text-brand-text/60 mr-2 text-sm" aria-hidden="true"></i>
+                                                    <span className="text-ink-3">
                                                         {t('article.search.placeholder')}
                                                     </span>
                                                 </button>
@@ -473,7 +477,7 @@ function MobileMenu() {
                                                         onChange={(e) => setSearchValue(e.target.value)}
                                                         onKeyDown={(e) => e.key === 'Enter' && onSearch()}
                                                         placeholder={t('article.search.placeholder')}
-                                                        className={`w-full py-2 pl-8 pr-9 ${searchGlassClass} border border-theme/30 dark:border-theme/40 rounded-full text-gray-700 dark:text-gray-300 focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:shadow-enhanced-lg focus:outline-none transition-all duration-200 text-xs`}
+                                                        className={`w-full py-2 pl-8 pr-9 ${searchGlassClass} border border-theme/30 dark:border-theme/40 rounded-full text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:shadow-enhanced-lg focus:outline-none transition-all duration-200 text-xs`}
                                                         aria-controls={searchHistory.length > 0 ? "mobile-search-history" : undefined}
                                                         aria-expanded={isSearchExpanded}
                                                         autoComplete="off"
@@ -483,11 +487,11 @@ function MobileMenu() {
                                                         {searchValue.trim() && (
                                                             <button 
                                                                 onClick={() => setSearchValue('')}
-                                                                className="p-1 text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150"
+                                                                className="p-1 rounded-full text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                                                                 aria-label={t('clear')}
                                                                 type="button"
                                                             >
-                                                                <i className="ri-close-circle-line text-sm"></i>
+                                                                <i className="ri-close-circle-line text-sm" aria-hidden="true"></i>
                                                             </button>
                                                         )}
                                                         <button 
@@ -498,14 +502,14 @@ function MobileMenu() {
                                                                     setIsSearchExpanded(false);
                                                                 }
                                                             }}
-                                                            className="p-1 text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150"
+                                                            className="p-1 rounded-full text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                                                             aria-label={searchValue.trim() ? t('search') : t('close')}
                                                             type="button"
                                                         >
                                                             {searchValue.trim() ? (
-                                                                <i className="ri-arrow-right-circle-line text-sm"></i>
+                                                                <i className="ri-arrow-right-circle-line text-sm" aria-hidden="true"></i>
                                                             ) : (
-                                                                <i className="ri-close-line text-sm"></i>
+                                                                <i className="ri-close-line text-sm" aria-hidden="true"></i>
                                                             )}
                                                         </button>
                                                     </div>
@@ -525,26 +529,26 @@ function MobileMenu() {
                                                                 <i className="ri-history-line mr-1.5 text-brand-text/70"></i>
                                                                 {t('article.search.history')}
                                                             </span>
-                                                            <button 
+                                                            <Button
+                                                                variant="ghost"
                                                                 onClick={() => {
                                                                     setSearchHistory([]);
                                                                     localStorage.removeItem('search_history');
                                                                 }}
-                                                                className="text-xs px-1.5 py-0.5 rounded text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors duration-150"
-                                                                aria-label={t('article.search.clear_history')}
-                                                                type="button"
+                                                                ariaLabel={t('article.search.clear_history')}
+                                                                className="!h-auto !gap-0 !text-xs !px-1.5 !py-0.5 !rounded !text-gray-500 hover:!text-red-500 dark:!text-gray-400 dark:hover:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-900/20 hover:!translate-y-0"
                                                             >
                                                                 <span className="flex items-center">
-                                                                    <i className="ri-delete-bin-line mr-0.5 text-xs"></i>
+                                                                    <i className="ri-delete-bin-line mr-0.5 text-xs" aria-hidden="true"></i>
                                                                     {t('article.search.clear_history')}
                                                                 </span>
-                                                            </button>
+                                                            </Button>
                                                         </div>
                                                         <div className="divide-y divide-gray-100 dark:divide-gray-700">
                                                             {searchHistory.map((term, index) => (
                                                                 <button 
                                                                     key={index}
-                                                                    className="w-full px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/70 text-left flex items-center transition-colors duration-150 group"
+                                                                    className="w-full px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/70 text-left flex items-center transition-colors duration-150 group focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
                                                                     onClick={() => {
                                                                         // 直接执行搜索，避免异步状态更新问题
                                                                         const key = encodeURIComponent(term.trim());
@@ -558,7 +562,7 @@ function MobileMenu() {
                                                                     aria-selected={searchValue === term}
                                                                     type="button"
                                                                 >
-                                                                    <i className="ri-time-line mr-2 text-gray-400 group-hover:text-brand-text transition-colors duration-150"></i>
+                                                                    <i className="ri-time-line mr-2 text-gray-400 group-hover:text-brand-text transition-colors duration-150" aria-hidden="true"></i>
                                                                     <span className="truncate flex-1">{term}</span>
                                                                     <span className="opacity-0 group-hover:opacity-100 text-xs text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded transition-opacity duration-150">
                                                                         {t('article.search.use') || '使用'}
@@ -575,32 +579,36 @@ function MobileMenu() {
                                         <div className="relative">
                                             <button
                                                 onClick={() => setShowLanguages(!showLanguages)}
-                                                className="w-full flex items-center justify-between p-2 rounded-lg text-sm bg-gray-100/80 dark:bg-gray-800/80 backdrop-blur-sm hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-theme/30 shadow-enhanced hover:shadow-enhanced-lg"
+                                                className="w-full flex items-center justify-between p-2 rounded-lg text-sm bg-gray-100/80 dark:bg-gray-800/80 backdrop-blur-sm hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 shadow-enhanced hover:shadow-enhanced-lg"
                                                 aria-expanded={showLanguages}
+                                                aria-haspopup="true"
                                             >
                                                 <div className="flex items-center">
-                                                    <i className="ri-translate-2 mr-2 text-gray-500 dark:text-gray-400 text-sm"></i>
+                                                    <i className="ri-translate-2 mr-2 text-gray-500 dark:text-gray-400 text-sm" aria-hidden="true"></i>
                                                     <span className="font-medium text-sm">
                                                         {languages.find(lang => lang.code === i18n.language)?.name || t('languages')}
                                                     </span>
                                                 </div>
-                                                <i className={`ri-arrow-${showLanguages ? 'up' : 'down'}-s-line transition-transform duration-200`}></i>
+                                                <i className={`ri-arrow-${showLanguages ? 'up' : 'down'}-s-line transition-transform duration-200`} aria-hidden="true"></i>
                                             </button>
 
                                             <div className={`absolute top-full left-0 right-0 z-30 ${showLanguages ? 'block' : 'hidden'}`} style={{ maxHeight: '300px' }}>
                                                 <div className="glass-dropdown rounded-lg border border-line-subtle/60 shadow-enhanced-lg overflow-hidden animate-slideDown mt-1">
                                                     {languages.map(({ code, name, flag }) => (
-                                                        <button 
-                                                            key={code} 
+                                                        <div key={code} className="contents">
+                                                        <Button
+                                                            variant="ghost"
+                                                            selected={i18n.language === code}
                                                             onClick={() => changeLanguage(code)}
-                                                            className={`w-full flex items-center justify-between px-4 py-3 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-150 ${i18n.language === code ? 'bg-theme/10 text-brand-text font-medium' : 'text-gray-700 dark:text-gray-300'}`}
+                                                            className={`w-full !h-auto !justify-between !px-4 !py-3 !text-sm !rounded-none hover:!bg-gray-100 dark:hover:!bg-gray-700 hover:!translate-y-0 focus-visible:ring-inset focus-visible:!ring-offset-0 ${i18n.language === code ? '!bg-theme/10 !text-brand-text !border-transparent !shadow-none !ring-transparent focus-visible:!ring-brand/50' : '!text-gray-700 dark:!text-gray-300 !font-normal'}`}
                                                         >
                                                             <div className="flex items-center">
-                                                                <span className="mr-3 text-lg">{flag}</span>
+                                                                <span className="mr-3 text-lg" aria-hidden="true">{flag}</span>
                                                                 <span>{name}</span>
                                                             </div>
-                                                            {i18n.language === code && <i className="ri-check-line"></i>}
-                                                        </button>
+                                                            {i18n.language === code && <i className="ri-check-line" aria-hidden="true"></i>}
+                                                        </Button>
+                                                        </div>
                                                     ))}
                                                 </div>
                                             </div>
@@ -702,9 +710,9 @@ function LanguageSwitch({ className }: { className?: string }) {
                 aria-label={label}
                 aria-expanded={isOpen}
                 aria-haspopup="true"
-                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
+                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 transition-all duration-200 transform hover:scale-105"
             >
-                <i className="ri-translate-2 text-xl"></i>
+                <i className="ri-translate-2 text-xl" aria-hidden="true"></i>
             </button>
             
             {isOpen && (
@@ -723,17 +731,18 @@ function LanguageSwitch({ className }: { className?: string }) {
                             <button 
                                 key={code} 
                                 onClick={() => changeLanguage(code)}
-                                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm transition-all duration-150 flex items-center justify-between gap-2
-                                    ${i18n.language === code 
-                                        ? 'bg-theme/10 text-brand-text font-medium' 
+                                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm transition-all duration-150 flex items-center justify-between gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50
+                                    ${i18n.language === code
+                                        ? 'bg-theme/10 text-brand-text font-medium'
                                         : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
-                                role="menuitem"
+                                role="menuitemradio"
+                                aria-checked={i18n.language === code}
                             >
                                 <div className="flex items-center">
-                                    <span className="mr-2.5 text-lg">{flag}</span>
+                                    <span className="mr-2.5 text-lg" aria-hidden="true">{flag}</span>
                                     <span>{name}</span>
                                 </div>
-                                {i18n.language === code && <i className="ri-check-line text-brand-text"></i>}
+                                {i18n.language === code && <i className="ri-check-line text-brand-text" aria-hidden="true"></i>}
                             </button>
                         ))}
                     </div>
@@ -903,14 +912,13 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
     return (
         <div ref={searchContainerRef} className={`${className || ""} search-container relative flex items-center`} role="search">
             {!isExpanded ? (
-                <button
-                    onClick={() => setIsExpanded(true)}
+                <IconButton
+                    icon="ri-search-line"
                     title={label}
-                    aria-label={label}
-                    className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
-                >
-                    <i className="ri-search-line text-xl"></i>
-                </button>
+                    onClick={() => setIsExpanded(true)}
+                    variant="ghost"
+                    className="!w-auto !h-auto !p-2 !rounded-lg !text-xl !text-gray-500 dark:!text-gray-400 hover:!bg-gray-100/50 dark:hover:!bg-gray-800/50 hover:!text-brand-text dark:hover:!text-brand-text hover:scale-105"
+                />
             ) : (
                 <div className="flex items-center relative">
                     <div className="relative flex items-center animate-expandWidth">
@@ -921,7 +929,7 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                             onChange={(e) => setValue(e.target.value)}
                             onKeyDown={handleKeyDown}
                             placeholder={getTranslatedText('article.search.placeholder', '搜索文章...')}
-                            className={`${getSearchInputWidthClass()} py-2 pl-8 pr-9 ${searchGlassClass} border border-theme/30 dark:border-theme/40 rounded-full text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:shadow-enhanced-lg transition-all duration-200 text-xs`}
+                            className={`${getSearchInputWidthClass()} py-2 pl-8 pr-9 ${searchGlassClass} border border-theme/30 dark:border-theme/40 rounded-full text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:shadow-enhanced-lg transition-all duration-200 text-xs`}
                             aria-expanded={isExpanded}
                             autoComplete="off"
                             aria-autocomplete="list"
@@ -932,11 +940,11 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                             {value.trim() && (
                                 <button 
                                     onClick={() => setValue('')}
-                                    className="p-1 text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150"
+                                    className="p-1 rounded-full text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                                     aria-label={getTranslatedText('clear', '清除')}
                                     type="button"
                                 >
-                                    <i className="ri-close-circle-line text-sm"></i>
+                                    <i className="ri-close-circle-line text-sm" aria-hidden="true"></i>
                                 </button>
                             )}
                             <button 
@@ -947,14 +955,14 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                                         setIsExpanded(false);
                                     }
                                 }}
-                                className="p-1 text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150"
+                                className="p-1 rounded-full text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                                 aria-label={value.trim() ? getTranslatedText('search', '搜索') : getTranslatedText('close', '关闭')}
                                 type="button"
                             >
                                 {value.trim() ? (
-                                    <i className="ri-arrow-right-circle-line text-sm"></i>
+                                    <i className="ri-arrow-right-circle-line text-sm" aria-hidden="true"></i>
                                 ) : (
-                                    <i className="ri-close-line text-sm"></i>
+                                    <i className="ri-close-line text-sm" aria-hidden="true"></i>
                                 )}
                             </button>
                         </div>
@@ -973,32 +981,32 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                                         <i className="ri-history-line mr-1.5 text-brand-text/70"></i>
                                         {getTranslatedText('article.search.history', '搜索历史')}
                                     </span>
-                                    <button 
+                                    <Button
+                                        variant="ghost"
                                         onClick={() => {
                                             setSearchHistory([]);
                                             localStorage.removeItem('search_history');
                                         }}
-                                        className="text-xs px-1.5 py-0.5 rounded text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors duration-150"
-                                        aria-label={getTranslatedText('article.search.clear_history', '清除搜索历史')}
-                                        type="button"
+                                        ariaLabel={getTranslatedText('article.search.clear_history', '清除搜索历史')}
+                                        className="!h-auto !gap-0 !text-xs !px-1.5 !py-0.5 !rounded !text-gray-500 hover:!text-red-500 dark:!text-gray-400 dark:hover:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-900/20 hover:!translate-y-0"
                                     >
                                         <span className="flex items-center">
-                                            <i className="ri-delete-bin-line mr-0.5 text-xs"></i>
+                                            <i className="ri-delete-bin-line mr-0.5 text-xs" aria-hidden="true"></i>
                                             {getTranslatedText('article.search.clear_history', '清除')}
                                         </span>
-                                    </button>
+                                    </Button>
                                 </div>
                                 <div className="divide-y divide-gray-100 dark:divide-gray-700">
                                     {searchHistory.map((term, index) => (
                                         <button 
                                             key={index}
-                                            className="w-full px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/70 text-left flex items-center transition-colors duration-150 group"
+                                            className="w-full px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/70 text-left flex items-center transition-colors duration-150 group focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
                                             onClick={() => handleHistoryClick(term)}
                                             role="option"
                                             aria-selected={value === term}
                                             type="button"
                                         >
-                                            <i className="ri-time-line mr-2 text-gray-400 group-hover:text-brand-text transition-colors duration-150"></i>
+                                            <i className="ri-time-line mr-2 text-gray-400 group-hover:text-brand-text transition-colors duration-150" aria-hidden="true"></i>
                                             <span className="truncate flex-1">{term}</span>
                                             <span className="opacity-0 group-hover:opacity-100 text-xs text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded transition-opacity duration-150">
                                                 {t('article.search.use') || '使用'}
@@ -1065,9 +1073,10 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
                 <>
                     <button
                         onClick={() => setIsOpen(!isOpen)}
-                        className="relative rounded-full overflow-hidden hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
+                        className="relative rounded-full overflow-hidden hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 transition-all duration-200 transform hover:scale-105"
                         aria-expanded={isOpen}
                         aria-haspopup="true"
+                        aria-label={profile.name || t('user')}
                     >
                         <AvatarWithFallback
                             src={profile.avatar}
@@ -1099,10 +1108,10 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
                             <div className="mt-1 space-y-1">
                                 <button 
                                     onClick={handleLogout}
-                                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-left transition-all duration-200 hover:bg-red-50/80 dark:hover:bg-red-900/20 text-red-500 group shadow-sm hover:shadow-enhanced hover:scale-[0.98] active:scale-[0.96]"
+                                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-left transition-all duration-200 hover:bg-red-50/80 dark:hover:bg-red-900/20 text-red-500 group shadow-sm hover:shadow-enhanced hover:scale-[0.98] active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
                                     role="menuitem"
                                 >
-                                    <i className="ri-logout-circle-line text-red-400 group-hover:text-red-500 transition-colors"></i>
+                                    <i className="ri-logout-circle-line text-red-400 group-hover:text-red-500 transition-colors" aria-hidden="true"></i>
                                     <span>{t('logout')}</span>
                                 </button>
                             </div>
@@ -1110,14 +1119,13 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
                     )}
                 </>
             ) : (
-                <button
-                    onClick={() => setIsOpened(true)}
+                <IconButton
+                    icon="ri-user-line"
                     title={label}
-                    aria-label={label}
-                    className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
-                >
-                    <i className="ri-user-line text-xl"></i>
-                </button>
+                    onClick={() => setIsOpened(true)}
+                    variant="ghost"
+                    className="!w-auto !h-auto !p-2 !rounded-lg !text-xl !text-gray-500 dark:!text-gray-400 hover:!bg-gray-100/50 dark:hover:!bg-gray-800/50 hover:!text-brand-text dark:hover:!text-brand-text hover:scale-105"
+                />
             )}
             <LoginModal />
         </div>
@@ -1154,11 +1162,12 @@ function CollapsedMenu() {
         <div ref={menuRef}>
             <button
                 onClick={() => setIsOpen(!isOpen)}
-                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
+                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 transition-all duration-200 transform hover:scale-105"
                 aria-expanded={isOpen}
+                aria-haspopup="true"
                 aria-label={t('menu')}
             >
-                <i className="ri-menu-line text-xl"></i>
+                <i className="ri-menu-line text-xl" aria-hidden="true"></i>
             </button>
             
             {isOpen && (

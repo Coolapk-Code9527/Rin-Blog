@@ -3,7 +3,8 @@ import {useTranslation} from "react-i18next";
 import {HashTag} from "./hashtag";
 import {SimplifiedMarkdown} from "./simplified-markdown";
 import React, { useMemo, useCallback } from "react";
-import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
+import { useCardClassName } from "./card";
+import { TOKENS } from "../lib/tokens";
 import { ViewMode } from "./view_toggle";
 import { generateGradient, generateGradientCSS } from '../utils/placeholderUtils';
 
@@ -29,8 +30,8 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
     const [imageLoaded, setImageLoaded] = React.useState(false);
     const [imageError, setImageError] = React.useState(false);
 
-    // 使用智能毛玻璃效果
-    const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
+    // 统一 Card 容器（置顶走 highlight 强调态）
+    const cardClass = useCardClassName({ radius: '2xl', highlight: top === 1 });
 
     // 移除复杂的动态截断Hook，使用简单可靠的固定行数
 
@@ -64,15 +65,15 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
 
     // CSS变量定义，用于支持渐变遮罩效果
     const cardStyle = {
-        '--card-bg': 'white',
-        '--card-bg-dark': '#1f2937',
+        '--card-bg': TOKENS.surface,
+        '--card-bg-dark': TOKENS.neutral800,
     } as React.CSSProperties;
 
     // 根据视图模式确定布局类名 - 使用useMemo缓存计算结果
     const layoutClasses = useMemo(() => {
-        const baseClasses = `group block w-full rounded-2xl overflow-hidden transition-all border ${top === 1
-            ? `${glassClass} border-theme/40 dark:border-theme/30 shadow-enhanced-lg ring-2 ring-theme/15`
-            : `${glassClass} border-neutral-300/60 dark:border-neutral-600/60 shadow-enhanced hover:border-neutral-400/80 dark:hover:border-neutral-500/80`}
+        const baseClasses = `group block w-full overflow-hidden ${cardClass} ${top === 1
+            ? ''
+            : 'hover:border-neutral-400/80 dark:hover:border-neutral-500/80'}
             focus:outline-none focus:ring-2 focus:ring-theme/40 focus:ring-offset-2 dark:focus:ring-offset-gray-900
             view-transition-container view-transition-fade-in
         `;
@@ -84,7 +85,7 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
             // 优化网格视图布局：增加移动端高度以适应更高的图片显示
             return `${baseClasses} grid-view-card flex flex-col h-[380px] sm:h-[400px] md:h-[420px]`;
         }
-    }, [viewMode, top, glassClass]);
+    }, [viewMode, top, cardClass]);
 
     return (
             <Link href={`/feed/${id}`}

@@ -9,18 +9,10 @@ import React from "react";
 import { PageContainer } from "../components/container";
 import { useGlassEffect } from "../hooks/useGlassEffect";
 import { UnifiedContainer } from "../components/UnifiedContainer";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { errorToMessage } from "../utils/error";
 
 
-// 错误对象转可渲染字符串，禁止直接渲染 Error 对象
-function errorToMessage(error: unknown): string {
-    if (!error) return '';
-    if (typeof error === 'string') return error;
-    if (error instanceof Error) return error.message;
-    if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
-        return (error as { message: string }).message;
-    }
-    return '';
-}
 
 // Hashtag类型由useTagsCache Hook提供
 
@@ -80,7 +72,7 @@ export function HashtagsPage() {
                           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between py-1.5 sm:py-2 gap-2.5 sm:gap-3">
                             {/* 左侧：标题和标签数量 - 优化移动端布局 */}
                             <div className="flex flex-row items-center gap-2 sm:gap-2.5 w-full sm:w-auto flex-wrap">
-                              <h1 className="text-2xl font-bold text-gray-800 dark:text-white relative group flex-shrink-0">
+                              <h1 className="text-2xl font-bold text-ink relative group flex-shrink-0">
                                 {t('hashtags')}
                                 <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-theme group-hover:w-full transition-all duration-300"></span>
                               </h1>
@@ -108,17 +100,17 @@ export function HashtagsPage() {
                             <div className="flex flex-row justify-between items-center gap-2 md:gap-4">
                               {/* 左侧：标题区域 */}
                               <div className="flex items-center gap-2 flex-shrink-0">
-                                <div className="px-2.5 py-1.5 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center">
-                                  <i className="ri-hashtag text-blue-600 dark:text-blue-400 text-sm"></i>
+                                <div className="px-2.5 py-1.5 bg-brand/10 rounded-lg flex items-center justify-center">
+                                  <i className="ri-hashtag text-brand-text text-sm"></i>
                                 </div>
-                                <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                                <h3 className="text-lg font-semibold text-ink">
                                   {t('hashtags')}
                                 </h3>
                               </div>
 
                               {/* 右侧：排序切换区域 */}
                               <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap flex-shrink-0">
-                                <span className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 font-medium flex-shrink-0">{t('sort.label')}:</span>
+                                <span className="text-xs sm:text-sm text-ink-3 font-medium flex-shrink-0">{t('sort.label')}:</span>
                                 {SORT_OPTIONS.map(opt => (
                                   <button
                                     key={opt.value}
@@ -135,21 +127,15 @@ export function HashtagsPage() {
                         >
                           <div className="px-2 sm:px-3 md:px-4 pt-3 sm:pt-4">
                             {loading ? (
-                            <div className="flex flex-col items-center justify-center py-12 text-neutral-400 dark:text-neutral-500">
-                              <i className="ri-loader-4-line animate-spin text-5xl mb-3 text-neutral-300 dark:text-neutral-600"></i>
-                              <div className="text-lg font-medium">{t('loading', { defaultValue: '加载中' })}</div>
-                            </div>
+                            <LoadingState />
                           ) : error ? (
-                            <div className="flex flex-col items-center justify-center py-12 text-red-500">
-                              <i className="ri-error-warning-line text-5xl mb-3"></i>
-                              <div className="text-lg font-medium break-words text-center px-4">{errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' })}</div>
-                              <button onClick={() => refetchTags()} className="mt-3 px-3 py-1 text-sm bg-red-100 dark:bg-red-800 text-red-700 dark:text-red-300 rounded-lg hover:bg-red-200 dark:hover:bg-red-700 transition-colors">{t('retry', { defaultValue: '重试' })}</button>
-                            </div>
+                            <ErrorState
+                              description={errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' })}
+                              onRetry={() => refetchTags()}
+                              retryLabel={t('retry', { defaultValue: '重试' })}
+                            />
                           ) : sortedTags.length === 0 ? (
-                            <div className="flex flex-col items-center justify-center py-12 text-neutral-400 dark:text-neutral-500">
-                              <i className="ri-emotion-unhappy-line text-5xl mb-3 text-neutral-300 dark:text-neutral-600"></i>
-                              <div className="text-lg font-medium">{t('hashtagsPage.noTags')}</div>
-                            </div>
+                            <EmptyState icon="ri-emotion-unhappy-line" title={t('hashtagsPage.noTags')} />
                           ) : (
                             <div className="w-full flex flex-row flex-wrap gap-1.5 sm:gap-2 md:gap-2.5 lg:gap-3 items-start justify-start">
                               {sortedTags.map((hashtag, index) => (
@@ -159,10 +145,10 @@ export function HashtagsPage() {
                                       <HashTag name={hashtag.name} />
                                     </span>
                                   </Link>
-                                  <span className="text-xs text-neutral-400 dark:text-neutral-500 mt-1.5 select-none w-full text-center font-medium">{t("article.total_short$count", { count: hashtag.feeds })}</span>
+                                  <span className="text-xs text-ink-3 mt-1.5 select-none w-full text-center font-medium">{t("article.total_short$count", { count: hashtag.feeds })}</span>
                                   {/* 简介tooltip - 优化显示位置和样式 */}
                                   {hashtag.description && (
-                                    <span className="absolute left-1/2 -translate-x-1/2 top-full mt-2 z-20 hidden group-hover:block bg-neutral-900/95 dark:bg-neutral-100/95 text-white dark:text-neutral-900 text-xs rounded-lg px-2.5 py-1.5 shadow-enhanced-lg whitespace-pre-line max-w-xs backdrop-blur-md">
+                                    <span className="absolute left-1/2 -translate-x-1/2 top-full mt-2 z-20 hidden group-hover:block bg-ink/95 text-surface text-xs rounded-lg px-2.5 py-1.5 shadow-enhanced-lg whitespace-pre-line max-w-xs backdrop-blur-md">
                                       {hashtag.description}
                                     </span>
                                   )}

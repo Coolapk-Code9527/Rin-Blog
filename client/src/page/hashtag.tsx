@@ -14,18 +14,10 @@ import { Pagination } from "../components/pagination"
 import { tryInt } from "../utils/int"
 import { useHashtagFeedsCache, useTagsCache } from "../hooks/useQueries"
 import { useSafeCacheInvalidation } from "../hooks/useComponentSafety"
+import { EmptyState, ErrorState, LoadingState } from "../components/states"
+import { errorToMessage } from "../utils/error"
 
 
-// 错误对象转可渲染字符串，禁止直接渲染 Error 对象（会整页崩溃）
-function errorToMessage(error: unknown): string {
-    if (!error) return '';
-    if (typeof error === 'string') return error;
-    if (error instanceof Error) return error.message;
-    if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
-        return (error as { message: string }).message;
-    }
-    return '';
-}
 
 type FeedsData = {
     name: string;
@@ -151,11 +143,11 @@ export function HashtagPage({ name }: { name: string }) {
                             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between py-2 sm:py-3 gap-3 sm:gap-3">
                                 {/* 左侧：标签名称和文章数量 - 优化移动端布局 */}
                                 <div className="flex flex-row items-center gap-2 sm:gap-3 w-full sm:w-auto flex-wrap">
-                                    <h1 className="text-2xl font-bold text-gray-800 dark:text-white relative group flex-shrink-0 flex items-center">
+                                    <h1 className="text-2xl font-bold text-ink relative group flex-shrink-0 flex items-center">
                                         <HashTag name={name || ''} />
                                         <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-theme group-hover:w-full transition-all duration-300"></span>
                                     </h1>
-                                    <div className="py-1.5 px-2.5 sm:px-3 bg-gray-100/80 dark:bg-gray-800/80 rounded-lg text-xs sm:text-sm text-gray-600 dark:text-gray-400 flex items-center font-medium border border-line-subtle/60 flex-shrink-0">
+                                    <div className="py-1.5 px-2.5 sm:px-3 bg-surface-secondary/80 rounded-lg text-xs sm:text-sm text-ink-2 flex items-center font-medium border border-line-subtle/60 flex-shrink-0">
                                         <i className="ri-article-line text-brand-text text-xs sm:text-sm"></i>
                                         <span className="ml-1 sm:ml-1.5">{loading && !hashtag ? t('loading', { defaultValue: '加载中' }) : t('article.total$count', { count: hashtag?.size ?? hashtag?.data?.length ?? 0 })}</span>
                                     </div>
@@ -163,15 +155,15 @@ export function HashtagPage({ name }: { name: string }) {
 
                                 {/* 右侧：排序选择 */}
                                 <div className="flex gap-2 items-center">
-                                    <span className="text-sm text-gray-500 dark:text-gray-400 font-medium">{t('hashtagDetail.sort')}:</span>
+                                    <span className="text-sm text-ink-3 font-medium">{t('hashtagDetail.sort')}:</span>
                                     <button
-                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] ${sort === 'new' ? 'bg-theme/10 text-brand-text border-theme/30 dark:bg-theme/20 dark:border-theme/25 shadow-enhanced backdrop-blur-sm' : 'bg-gray-100/80 dark:bg-gray-800/80 text-gray-600 dark:text-gray-300 border-line-subtle/60 hover:bg-gray-50 dark:hover:bg-gray-750 hover:text-brand-text dark:hover:text-brand-text shadow-enhanced'}`}
+                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] ${sort === 'new' ? 'bg-theme/10 text-brand-text border-theme/30 dark:bg-theme/20 dark:border-theme/25 shadow-enhanced backdrop-blur-sm' : 'bg-surface-secondary/80 text-ink-2 border-line-subtle/60 hover:bg-surface-elevated hover:text-brand-text shadow-enhanced'}`}
                                         onClick={() => setSort('new')}
                                     >
                                         {t('hashtagDetail.latest')}
                                     </button>
                                     <button
-                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] ${sort === 'old' ? 'bg-theme/10 text-brand-text border-theme/30 dark:bg-theme/20 dark:border-theme/25 shadow-enhanced backdrop-blur-sm' : 'bg-gray-100/80 dark:bg-gray-800/80 text-gray-600 dark:text-gray-300 border-line-subtle/60 hover:bg-gray-50 dark:hover:bg-gray-750 hover:text-brand-text dark:hover:text-brand-text shadow-enhanced'}`}
+                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] ${sort === 'old' ? 'bg-theme/10 text-brand-text border-theme/30 dark:bg-theme/20 dark:border-theme/25 shadow-enhanced backdrop-blur-sm' : 'bg-surface-secondary/80 text-ink-2 border-line-subtle/60 hover:bg-surface-elevated hover:text-brand-text shadow-enhanced'}`}
                                         onClick={() => setSort('old')}
                                     >
                                         {t('hashtagDetail.oldest')}
@@ -184,7 +176,7 @@ export function HashtagPage({ name }: { name: string }) {
                                 <div className="flex flex-col gap-2">
                                     {relatedTags.length > 0 && (
                                         <div className="flex flex-row flex-wrap gap-2 items-center">
-                                            <span className="text-xs text-gray-400 font-medium">{t('hashtagDetail.relatedTags')}:</span>
+                                            <span className="text-xs text-ink-3 font-medium">{t('hashtagDetail.relatedTags')}:</span>
                                             {relatedTags.map(tag => (
                                                 <Link key={tag} href={`/hashtag/${encodeURIComponent(tag)}`} className="inline-block">
                                                     <HashTag name={tag} />
@@ -202,31 +194,25 @@ export function HashtagPage({ name }: { name: string }) {
                         </div>
                         {/* 错误处理 */}
                         {error && (
-                            <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center">
-                                        <i className="ri-error-warning-line text-red-500 mr-2"></i>
-                                        <span className="text-red-700 dark:text-red-300 break-words">{errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' })}</span>
-                                    </div>
-                                    <button
-                                        onClick={() => invalidateHashtagCache()}
-                                        className="px-3 py-1 text-sm bg-red-100 dark:bg-red-800 text-red-700 dark:text-red-300 rounded-lg hover:bg-red-200 dark:hover:bg-red-700 transition-colors"
-                                    >
-                                        {t('retry', { defaultValue: '重试' })}
-                                    </button>
-                                </div>
-                            </div>
+                            <ErrorState
+                                compact
+                                className="mb-4"
+                                description={errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' })}
+                                onRetry={() => invalidateHashtagCache()}
+                                retryLabel={t('retry', { defaultValue: '重试' })}
+                            />
                         )}
 
                         {/* 文章列表区域 */}
-                        <Waiting for={!loading}>
-                            {!error && sortedFeeds.length === 0 ? (
-                                <div className="flex flex-col items-center justify-center py-12">
-                                    <i className="ri-emotion-unhappy-line text-5xl text-gray-300 dark:text-gray-600 mb-4"></i>
-                                    <div className="text-lg font-medium text-gray-500 dark:text-gray-400 mb-2">{t('hashtagDetail.noArticles')}</div>
-                                    <HotTagsRecommend />
-                                </div>
-                            ) : (
+                        {loading ? (
+                            <LoadingState />
+                        ) : !error && sortedFeeds.length === 0 ? (
+                            <EmptyState
+                                icon="ri-emotion-unhappy-line"
+                                title={t('hashtagDetail.noArticles')}
+                                action={<HotTagsRecommend />}
+                            />
+                        ) : (
                                 <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5 lg:gap-5 xl:gap-6">
                                     {paginatedFeeds.map(({ id, ...feed }: any) => (
                                         <div key={id} className="w-full max-w-md mx-auto md:max-w-none">
@@ -234,8 +220,7 @@ export function HashtagPage({ name }: { name: string }) {
                                         </div>
                                     ))}
                                 </div>
-                            )}
-                        </Waiting>
+                        )}
                     </main>
                 </Waiting>
             </PageContainer>
@@ -268,17 +253,20 @@ function HotTagsRecommend() {
     return [...allTags].sort((a, b) => b.feeds - a.feeds).slice(0, 8);
   }, [allTags]);
 
-  if (loading) return <div className="mt-4 text-sm text-gray-400 dark:text-gray-500">{t('loading', { defaultValue: '加载中' })}</div>;
+  if (loading) return <LoadingState compact className="mt-4 w-full" />;
   if (error) return (
-    <div className="mt-4 flex items-center gap-2 text-sm text-red-500">
-      <span>{errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' })}</span>
-      <button onClick={() => invalidate()} className="px-2 py-0.5 rounded bg-red-100 dark:bg-red-800 text-red-700 dark:text-red-300">{t('retry', { defaultValue: '重试' })}</button>
-    </div>
+    <ErrorState
+      compact
+      className="mt-4 w-full"
+      description={errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' })}
+      onRetry={() => invalidate()}
+      retryLabel={t('retry', { defaultValue: '重试' })}
+    />
   );
   if (!tags.length) return null;
   return (
     <div className="mt-4 flex flex-row flex-wrap gap-2 items-center justify-center">
-      <span className="text-sm text-gray-500 dark:text-gray-400 font-medium">{t('hashtagDetail.hotTags')}:</span>
+      <span className="text-sm text-ink-3 font-medium">{t('hashtagDetail.hotTags')}:</span>
       {tags.map(tag => (
         <Link key={tag.name} href={`/hashtag/${encodeURIComponent(tag.name)}`} className="inline-block">
           <HashTag name={tag.name} />

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import ReactModal from "react-modal";
+import { AppModal } from "./modal";
 import { IconButton } from "./button";
 import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
 
@@ -21,7 +21,7 @@ export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
         variant="secondary"
         size="medium"
       />
-      <ReactModal
+      <AppModal
         isOpen={isOpened}
         style={{
           content: {
@@ -67,7 +67,7 @@ export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
             <TOC />
           </div>
         </div>
-      </ReactModal>
+      </AppModal>
     </div>
   );
 }
