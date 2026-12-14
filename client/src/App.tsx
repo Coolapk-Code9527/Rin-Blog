@@ -20,15 +20,36 @@ import { TOCHeader } from './components/toc-header'
 // 懒加载 chunk 失败（部署后旧 hash 失效/网络抖动）曾让 SPA 跳转整页空白：
 // 先自动重试一次，仍失败由 RouteMe 的 ErrorBoundary 给出重试/刷新兜底，
 // 不再把 rejection 抛到根节点拖垮整页。
+// 部署后旧主包缓存指向已删除的旧 hash chunk 时，重试同一 URL 永远 404，
+// 唯一解是刷新拿新 index。sessionStorage 记一次自动刷新防死循环：
+// 刷新后仍失败（真网络问题）则落到错误兜底手动重试。
+function reloadOnceForStaleChunk(): boolean {
+  try {
+    const key = 'rin-stale-chunk-reload'
+    const last = Number(sessionStorage.getItem(key) || 0)
+    if (Date.now() - last < 60_000) return false
+    sessionStorage.setItem(key, String(Date.now()))
+  } catch { /* sessionStorage 不可用时仍刷新一次 */ }
+  window.location.reload()
+  return true
+}
 function lazyWithRetry(loader: () => Promise<{ default: React.ComponentType<any> }>) {
   return function LazyRoute(props: Record<string, unknown>) {
     const [attempt, setAttempt] = useState(0)
     const Component = useMemo(() => lazy(async () => {
       try {
         return await loader()
-      } catch {
+      } catch (firstError) {
         await new Promise(resolve => setTimeout(resolve, 600))
-        return loader()
+        try {
+          return await loader()
+        } catch {
+          // 两次都失败：多半是旧缓存 chunk 已失效，自动刷新拿新版
+          if (attempt === 0 && reloadOnceForStaleChunk()) {
+            return new Promise<never>(() => { /* 等刷新，骨架占位 */ })
+          }
+          throw firstError
+        }
       }
     }), [attempt])
     return (
@@ -36,7 +57,9 @@ function lazyWithRetry(loader: () => Promise<{ default: React.ComponentType<any>
         key={attempt}
         fallback={<RouteErrorFallback onRetry={() => setAttempt(a => a + 1)} />}
       >
-        <Component {...props} />
+        <Suspense fallback={<PageFallback />}>
+          <Component {...props} />
+        </Suspense>
       </ErrorBoundary>
     )
   }

@@ -51,7 +51,15 @@ const i18n = i18next;
     backend: {
       loadPath: '/locales/{{lng}}/{{ns}}.json',
     },
+    // 只有 en/zh-CN/zh-TW/ja 四个目录：浏览器报 zh 时映射到 zh-CN，
+    // 否则请求 /locales/zh/ 拿到 SPA 回退 HTML 解析失败拖慢首屏
+    supportedLngs: ['en', 'zh-CN', 'zh-TW', 'ja'],
+    nonExplicitSupportedLngs: true,
     fallbackLng: "en",
+    react: {
+      // 翻译文件加载慢/失败时不要 Suspense 挂起整站，先渲染后补文案
+      useSuspense: false,
+    },
     interpolation: {
       escapeValue: false
     }
