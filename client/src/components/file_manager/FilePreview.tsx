@@ -390,7 +390,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
         onClick={e => e.stopPropagation()}
       >
         {/* 顶部信息栏 + 操作栏：文件名/大小/类型/序号在左，操作在右，窄屏自动换行 */}
-        <header className="relative z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-subtle bg-surface px-3 py-2.5 sm:px-4">
+        <header className="relative z-30 order-first shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-subtle bg-surface px-3 py-2.5 sm:px-4">
           <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-brand/10 text-xl text-brand-text" aria-hidden="true">
               <i className={fileIcon}></i>

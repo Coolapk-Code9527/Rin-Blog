@@ -866,16 +866,16 @@ export function FileManager({
   // 卡片/列表共用操作按钮：常显（触控无 hover）、40px 触控区、中性色，
   // 仅删除用危险色，避免每个图标一种颜色抢主次
   const fileActionClass =
-    'w-10 h-10 shrink-0 flex items-center justify-center rounded-control text-ink-2 hover:text-brand-text hover:bg-brand/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50';
+    'w-full min-w-0 h-10 flex items-center justify-center rounded-control text-ink-2 hover:text-brand-text hover:bg-brand/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50';
   const fileDangerActionClass =
-    'w-10 h-10 shrink-0 flex items-center justify-center rounded-control text-danger-text hover:bg-danger/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50';
+    'w-full min-w-0 h-10 flex items-center justify-center border-l border-line-subtle/60 rounded-r-control text-danger-text hover:bg-danger/10 transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50';
   const refPillClass = (active: boolean) =>
-    `h-10 min-w-10 px-2 shrink-0 inline-flex items-center justify-center gap-1 rounded-control text-xs font-medium transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${active ? 'text-info-text bg-info/10 hover:bg-info/20 cursor-pointer' : 'text-ink-3 bg-surface-secondary cursor-default'}`;
+    `h-6 px-2 shrink-0 inline-flex items-center justify-center gap-1 rounded-control text-xs font-medium transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${active ? 'text-info-text bg-info/10 hover:bg-info/20 cursor-pointer' : 'text-ink-3 bg-surface-secondary cursor-default'}`;
 
   // 骨架屏组件（与新卡片同构：头行图标+信息、底行操作，避免加载完成跳版）
   const FileSkeleton = () => (
     <div className="p-3 sm:p-4">
-      <div className="grid gap-3 auto-rows-fr grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid gap-3 items-start grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {Array.from({ length: itemsPerPage }, (_, i) => (
           <div
             key={i}
@@ -889,10 +889,11 @@ export function FileManager({
                 <div className="h-3 bg-ink/10 rounded-control w-1/2"></div>
               </div>
             </div>
-            <div className="flex gap-1 border-t border-line-subtle/60 pt-2 mt-auto">
-              <div className="w-10 h-10 bg-ink/10 rounded-control"></div>
-              <div className="w-10 h-10 bg-ink/10 rounded-control"></div>
-              <div className="w-10 h-10 bg-ink/10 rounded-control ml-auto"></div>
+            <div className="grid grid-flow-col auto-cols-fr gap-1 border-t border-line-subtle/60 pt-2">
+              <div className="h-10 bg-ink/10 rounded-control"></div>
+              <div className="h-10 bg-ink/10 rounded-control"></div>
+              <div className="h-10 bg-ink/10 rounded-control"></div>
+              <div className="h-10 bg-ink/10 rounded-control"></div>
             </div>
           </div>
         ))}
@@ -910,7 +911,7 @@ export function FileManager({
     return (
       <div className="p-3 sm:p-4">
         {/* 列数收敛（xl 4 列）：保证 40px 操作按钮一行放下、不挤压文件名 */}
-        <div className="grid gap-3 auto-rows-fr grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid gap-3 items-start grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {displayFiles.map(file => {
             const isSelected = selectedFiles.some(f => f.id === file.id);
             return (
@@ -990,7 +991,7 @@ export function FileManager({
 
                 <div className="flex-1 min-w-0">
                   <h3
-                    className={`text-sm font-medium text-ink leading-snug line-clamp-2 min-h-10 break-all ${showSelector && multipleState ? 'pr-9' : ''}`}
+                    className={`text-sm font-medium text-ink leading-snug line-clamp-2 break-all ${showSelector && multipleState ? 'pr-9' : ''}`}
                     title={file.name}
                   >
                     {file.name && !/^[a-f0-9]{32,}$/.test(file.name)
@@ -1005,12 +1006,25 @@ export function FileManager({
                         <span>{new Date(file.modifiedAt * 1000).toLocaleDateString()}</span>
                       </>
                     ) : null}
+                    {!file.isFolder && (
+                      <button
+                        type="button"
+                        disabled={!(file.referencesCount > 0)}
+                        className={refPillClass(file.referencesCount > 0)}
+                        title={file.referencesCount > 0 ? t('files.references') : t('files.ref_none')}
+                        aria-label={file.referencesCount > 0 ? t('files.references') : t('files.ref_none')}
+                        onClick={file.referencesCount > 0 ? (e: React.MouseEvent) => { e.stopPropagation(); handleShowReferences(file); } : undefined}
+                      >
+                        <i className={file.referencesCount > 0 ? 'ri-link' : 'ri-link-unlink'} aria-hidden="true" />
+                        {file.referencesCount > 0 && file.referencesCount}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
 
               {/* 操作层：与列表同序（下载/移动/重命名/引用/删除），删除以分隔线隔离在最右 */}
-              <div className="flex items-center gap-0.5 border-t border-line-subtle/60 pt-2 mt-auto">
+              <div className="grid grid-flow-col auto-cols-fr items-center gap-0.5 border-t border-line-subtle/60 pt-2">
                 {!file.isFolder && (
                   <button
                     type="button"
@@ -1040,20 +1054,6 @@ export function FileManager({
                 >
                   <i className="ri-edit-2-line text-base" aria-hidden="true"></i>
                 </button>
-                {!file.isFolder && (
-                  <button
-                    type="button"
-                    disabled={!(file.referencesCount > 0)}
-                    className={refPillClass(file.referencesCount > 0)}
-                    title={file.referencesCount > 0 ? t('files.references') : t('files.ref_none')}
-                    aria-label={file.referencesCount > 0 ? t('files.references') : t('files.ref_none')}
-                    onClick={file.referencesCount > 0 ? (e: React.MouseEvent) => { e.stopPropagation(); handleShowReferences(file); } : undefined}
-                  >
-                    <i className={file.referencesCount > 0 ? 'ri-link' : 'ri-link-unlink'} aria-hidden="true" />
-                    {file.referencesCount > 0 && file.referencesCount}
-                  </button>
-                )}
-                <span className="w-px h-6 bg-line mx-1 ml-auto" aria-hidden="true"></span>
                 <button
                   type="button"
                   className={fileDangerActionClass}
@@ -1309,7 +1309,7 @@ export function FileManager({
 
   return (
     <UnifiedContainer
-      heightType="responsive"
+      heightType="auto"
       layoutType="with-footer"
       className={
         `file-manager-container transition-all duration-300 w-full` +
@@ -1345,7 +1345,7 @@ export function FileManager({
       }
     >
       <div
-        className="relative h-full flex flex-col"
+        className="relative flex flex-col"
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -1635,7 +1635,7 @@ export function FileManager({
       </div>
 
         {/* 文件列表主体 - 使用统一容器高度 */}
-        <div className={`flex-1 overflow-y-auto custom-scrollbar ${showSelector && multipleState && selectedFiles.length > 0 ? 'pb-20' : ''}`}>
+        <div className={`${showSelector && multipleState && selectedFiles.length > 0 ? 'pb-20' : ''}`}>
           {isLoading ? (
             viewMode === 'grid' ? (
               <FileSkeleton />

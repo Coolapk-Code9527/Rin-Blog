@@ -9,7 +9,8 @@ export type ContainerHeightType =
   | 'mobile'        // 移动端优化：calc(100vh - 180px)
   | 'responsive'    // 响应式：自动适配不同屏幕
   | 'compact'       // 紧凑型：较小的高度
-  | 'full';         // 全高度：占满可用空间
+  | 'full'          // 全高度：占满可用空间
+  | 'auto';         // 自适应：高度随内容，页脚紧跟
 
 /**
  * 统一容器布局类型
@@ -51,6 +52,8 @@ function getHeightClassName(heightType: ContainerHeightType): string {
       return 'h-[400px] min-h-[300px] max-h-[500px]';
     case 'full':
       return 'h-full min-h-full';
+    case 'auto':
+      return 'h-auto';
     default:
       return 'unified-container-responsive';
   }
@@ -175,7 +178,7 @@ export function UnifiedContainer({
                 {children}
               </div>
             ) : (
-              <div className={`${paddingClass} h-full`}>
+              <div className={`${paddingClass} ${heightType === 'auto' ? '' : 'h-full'}`}>
                 {children}
               </div>
             )}
