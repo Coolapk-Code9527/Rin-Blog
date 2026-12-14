@@ -1,7 +1,1 @@
-@import "./base.css";
-
-@layer base {
-    .border-card {
-        @apply shadow-lg border dark:border-neutral-600 shadow-deep rounded-xl p-4 bg-w text-sm t-secondary font-normal flex flex-col items-start mt-2 space-y-2
-    }
-}
+/* 已移除：原 @import base.css 与 index.css 重复，致 Tailwind 全量重复进首屏 CSS；.border-card 全仓无使用。 */

@@ -88,4 +88,5 @@ declare module '@monaco-editor/react' {
   }
 
   export default function Editor(props: EditorProps): React.ReactElement;
+  export const loader: { config: (opts: { monaco?: any; paths?: { vs: string } }) => void };
 } 

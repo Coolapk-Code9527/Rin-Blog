@@ -275,3 +275,8 @@ export function createSafeErrorResponse(message: string, statusCode: number = 40
     timestamp: new Date().toISOString()
   };
 }
+
+/** 缩略图 hash：服务端 SHA-1 十六进制 40 位小写，客户端预传必须严格匹配。 */
+export function isThumbnailHash(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
+}

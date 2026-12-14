@@ -8,6 +8,10 @@ import { friendCrontab } from "./services/friends";
 import { rssCrontab } from "./services/rss";
 import { CacheImpl } from "./utils/cache";
 import { dbToken, envToken } from "./utils/di";
+import { edgeCacheable, edgeCacheKey, isMutationPath } from "./utils/edge-cache";
+import { logEvent, logError } from "./utils/log";
+
+const APP_VERSION = "2026-12-14-reliability";
 export type DB = DrizzleD1Database<typeof import("./db/schema")>
 
 // app 单例：每请求重建整个 Elysia（11 个 Service + 9 套 oauth/jwt 插件）是免费
@@ -38,32 +42,51 @@ function initContainer(env: Env) {
 let edgeVersion = 1;
 const EDGE_TTL_SECONDS = 60;
 
-function edgeCacheable(request: Request): boolean {
-    if (request.method !== 'GET') return false;
-    if (request.headers.has('authorization')) return false;
-    const url = new URL(request.url);
-    const path = url.pathname;
-    if (path === '/config/client') return true;
-    if (path === '/tag' || path === '/tag/') return true;
-    if (/^\/tag\/[^/]+$/.test(path)) return true;
-    if (path === '/feed' || path === '/feed/' || path === '/feed/timeline') {
-        const type = url.searchParams.get('type');
-        return !type || type === 'normal';
+
+
+async function healthResponse(env: Env): Promise<Response> {
+    const started = Date.now();
+    let dbOk = false;
+    let dbError: string | undefined;
+    try {
+        const ping = (env as any).DB.prepare('SELECT 1 AS ok').first();
+        const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('db ping timeout')), 2000));
+        const row: any = await Promise.race([ping, timeout]);
+        dbOk = row?.ok === 1;
+    } catch (error) {
+        dbError = error instanceof Error ? error.message.slice(0, 200) : String(error);
+        logError('health.db_failed', error, {});
     }
-    if (/^\/feed\/[^/]+$/.test(path) && !path.startsWith('/feed/search')) return true;
-    if (/^\/feed\/adjacent\/[^/]+$/.test(path)) return true;
-    return false;
+    const body = {
+        status: dbOk ? 'ok' : 'degraded',
+        version: APP_VERSION,
+        checks: { db: dbOk ? 'ok' : 'error', ...(dbError ? { dbError } : {}) },
+        latencyMs: Date.now() - started,
+        ts: new Date().toISOString(),
+    };
+    return Response.json(body, { status: dbOk ? 200 : 503, headers: { 'Cache-Control': 'no-store' } });
 }
 
-function edgeCacheKey(request: Request): Request {
-    const url = new URL(request.url);
-    url.searchParams.set('__edge_v', String(edgeVersion));
-    url.searchParams.set('__edge_origin', request.headers.get('origin') || '');
-    return new Request(url.toString(), { method: 'GET' });
-}
-
-function isMutation(pathname: string, method: string): boolean {
-    return method !== 'GET' && /^\/(feed|tag|config)(\/|$)/.test(pathname);
+const CLIENT_ERROR_ORIGINS = [/^https:\/\/blog\.115694\.xyz$/, /^https:\/\/gblog\.115694\.xyz$/, /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+async function clientErrorResponse(request: Request): Promise<Response> {
+    const origin = request.headers.get('origin') || '';
+    const headers: Record<string, string> = {};
+    if (CLIENT_ERROR_ORIGINS.some((re) => re.test(origin))) {
+        headers['Access-Control-Allow-Origin'] = origin;
+        headers['Vary'] = 'Origin';
+    }
+    try {
+        const text = (await request.text()).slice(0, 4096);
+        let payload: Record<string, unknown> = {};
+        try { payload = JSON.parse(text); } catch { payload = { message: text }; }
+        logEvent('warn', 'client.error', {
+            message: String(payload.message ?? '').slice(0, 500),
+            name: String(payload.name ?? '').slice(0, 100),
+            path: String(payload.path ?? '').slice(0, 200),
+            kind: String(payload.kind ?? '').slice(0, 50),
+        });
+    } catch { /* 上报失败不影响用户 */ }
+    return new Response(null, { status: 204, headers });
 }
 
 export default {
@@ -73,9 +96,15 @@ export default {
         ctx: ExecutionContext,
     ): Promise<Response> {
         const url = new URL(request.url);
+        if (url.pathname === '/health' && (request.method === 'GET' || request.method === 'HEAD')) {
+            return healthResponse(env);
+        }
+        if (url.pathname === '/client-errors' && request.method === 'POST') {
+            return clientErrorResponse(request);
+        }
         const cacheable = edgeCacheable(request);
         const cache = (globalThis as any).caches?.default as Cache | undefined;
-        const cacheKey = cacheable && cache ? edgeCacheKey(request) : null;
+        const cacheKey = cacheable && cache ? edgeCacheKey(request, edgeVersion) : null;
 
         if (cache && cacheKey) {
             try {
@@ -89,9 +118,18 @@ export default {
         }
 
         initContainer(env);
-        const response = await getApp().handle(request);
+        let response: Response;
+        try {
+            response = await getApp().handle(request);
+        } catch (error) {
+            logError('worker.unhandled', error, { method: request.method, path: url.pathname });
+            return Response.json({ error: 'Internal Server Error' }, { status: 500 });
+        }
+        if (response.status >= 500) {
+            logEvent('error', 'worker.http_5xx', { method: request.method, path: url.pathname, status: response.status });
+        }
 
-        if (isMutation(url.pathname, request.method) && response.status < 400) {
+        if (isMutationPath(url.pathname, request.method) && response.status < 400) {
             // 写操作后 bump 版本：本数据中心旧 key 立即失效，跨 DC 靠 TTL
             edgeVersion++;
         }
@@ -113,7 +151,13 @@ export default {
         ctx: ExecutionContext
     ) {
         initContainer(env)
-        await friendCrontab(env, ctx)
-        await rssCrontab(env)
+        try {
+            await friendCrontab(env, ctx)
+            await rssCrontab(env)
+            logEvent('info', 'cron.done', {});
+        } catch (error) {
+            logError('cron.failed', error, {});
+            throw error;
+        }
     },
 }

@@ -18,7 +18,7 @@
     "drizzle-kit": "^0.21.2",
     "strip-indent": "^4.0.0",
     "typescript": "^5.0.4",
-    "wrangler": "4"
+    "wrangler": "4.17.0"
   },
   "peerDependencies": {
     "typescript": "^5.0.0"
@@ -30,11 +30,14 @@
     "@elysiajs/cron": "^1.0.3",
     "@elysiajs/eden": "^1.0.13",
     "@elysiajs/server-timing": "^1.0.2",
+    "@sinclair/typebox": "^0.32.34",
     "arctic": "^1.9.0",
     "drizzle-orm": "^0.30.10",
     "elysia": "^1.0.21",
     "elysia-oauth2": "1.2.0",
+    "fast-xml-parser": "^4.4.0",
     "feed": "^4.2.2",
+    "html-to-md": "^0.8.5",
     "jose": "^5.3.0",
     "reflect-metadata": "^0.2.2",
     "typedi": "^0.10.0",

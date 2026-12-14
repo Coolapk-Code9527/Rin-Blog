@@ -136,7 +136,8 @@
     "article_loading": "Article content loading",
     "article_list_loading": "Article list loading",
     "draft_only_visible": "(Only visible to you)",
-    "unlisted_link_access": "(Accessible only with link)"
+    "unlisted_link_access": "(Accessible only with link)",
+    "network": "Network error, please retry"
   },
   "feed_card": {
     "published$time": "Published at {{time}}",
@@ -241,7 +242,23 @@
     "sync_failed": "Sync failed",
     "sync_result": "Sync result",
     "sync_success": "Sync successful",
-    "syncing": "Syncing..."
+    "syncing": "Syncing...",
+    "download_file": "Download file from this site",
+    "email_link": "Email link",
+    "phone_link": "Phone link",
+    "anchor_link": "Anchor link",
+    "external_link": "External link",
+    "folder": "Folder",
+    "preview": "Preview",
+    "type_filter": "Filter by type",
+    "type_all": "All types",
+    "type_image": "Images",
+    "type_video": "Videos",
+    "type_audio": "Audio",
+    "type_text": "Text",
+    "type_document": "Documents/Other",
+    "r2sync_result": "R2 sync result",
+    "filtered_count": "Filtered results: {{count}}"
   },
   "footer": {
     "rss": "RSS Subscription Link",
@@ -317,7 +334,13 @@
     "no_articles": "No articles yet"
   },
   "publish_time": "Publish Time",
-  "time": "Time",
+  "time": {
+    "label": "Time",
+    "justNow": "Just now",
+    "daysAgo": "{{count}} days ago",
+    "hoursAgo": "{{count}} hours ago",
+    "minutesAgo": "{{count}} minutes ago"
+  },
   "listed": "Listed in articles",
   "load_failed": "Failed to load, please try again later",
   "login": {
@@ -356,7 +379,8 @@
           "title": "Confirm to clear cache?"
         },
         "desc": "Clear all cache files",
-        "title": "Clear Cache"
+        "title": "Clear Cache",
+        "success": "Cache cleared successfully"
       },
       "clear_failed$message": "Failed to clear cache: {{message}}"
     },
@@ -741,7 +765,9 @@
   },
   "code": {
     "copy": "Copy",
-    "copied": "Copied!"
+    "copied": "Copied!",
+    "expand": "Expand all",
+    "collapse": "Collapse"
   },
   "markdown": {
     "heading": "Heading",
@@ -1112,7 +1138,8 @@
     "operation_cancelled": "Operation cancelled",
     "loading": "Loading...",
     "processing": "Processing...",
-    "uploading": "Uploading {{filename}}"
+    "uploading": "Uploading {{filename}}",
+    "operation_failed": "Operation failed"
   },
   "new_article": "New Article",
   "all_articles": "All Articles",
@@ -1169,5 +1196,18 @@
     "description": "[TODO: 此页面仅限管理员访问。如果您是管理员，请先登录。]",
     "help": "[TODO: 如需获得管理员权限，请联系网站管理员。]",
     "title": "[TODO: 访问受限]"
-  }
+  },
+  "config": {
+    "load_failed": "Site config failed to load; using local/default config.",
+    "retrying": "Retrying…",
+    "retry": "Retry"
+  },
+  "logout_confirm_title": "Confirm logout",
+  "logout_confirm_message": "Are you sure you want to log out?",
+  "deleting": "Deleting...",
+  "saving": "Saving...",
+  "oauth": {
+    "processing": "Processing login..."
+  },
+  "delete_error": "Cannot delete system folder"
 }

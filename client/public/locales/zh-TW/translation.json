@@ -136,7 +136,8 @@
     "article_loading": "文章內容載入中",
     "article_list_loading": "文章列表載入中",
     "draft_only_visible": "(僅自己可見)",
-    "unlisted_link_access": "(有連結才能存取)"
+    "unlisted_link_access": "(有連結才能存取)",
+    "network": "網路錯誤，請重試"
   },
   "feed_card": {
     "published$time": "發布於 {{time}}",
@@ -241,7 +242,23 @@
     "syncing": "正在同步...",
     "thumbnail": "缩略图",
     "upload_failed": "上傳失敗: {{error}}",
-    "upload_success": "上傳成功"
+    "upload_success": "上傳成功",
+    "download_file": "下載本站檔案",
+    "email_link": "郵件連結",
+    "phone_link": "電話連結",
+    "anchor_link": "錨點連結",
+    "external_link": "外部連結",
+    "folder": "資料夾",
+    "preview": "預覽",
+    "type_filter": "類型過濾",
+    "type_all": "全部類型",
+    "type_image": "圖片",
+    "type_video": "影片",
+    "type_audio": "音訊",
+    "type_text": "文字",
+    "type_document": "文件/其他",
+    "r2sync_result": "R2 同步結果",
+    "filtered_count": "篩選結果：{{count}} 項"
   },
   "footer": {
     "rss": "RSS 訂閱連結",
@@ -341,7 +358,8 @@
           "title": "確認清空緩存嗎？"
         },
         "desc": "清除所有緩存文件",
-        "title": "清除緩存"
+        "title": "清除緩存",
+        "success": "快取清理成功"
       },
       "clear_failed$message": "清除緩存失敗: {{message}}"
     },
@@ -629,7 +647,9 @@
   },
   "code": {
     "copy": "複製",
-    "copied": "已複製!"
+    "copied": "已複製!",
+    "expand": "展開全部",
+    "collapse": "收起"
   },
   "input_required": "所有欄位均不能為空",
   "input_too_long": "欄位長度超出限制",
@@ -912,7 +932,13 @@
     "no_articles": "暫無文章"
   },
   "publish_time": "發布時間",
-  "time": "時間",
+  "time": {
+    "label": "時間",
+    "justNow": "剛剛",
+    "daysAgo": "{{count}}天前",
+    "hoursAgo": "{{count}}小時前",
+    "minutesAgo": "{{count}}分鐘前"
+  },
   "view": {
     "grid": "網格",
     "list": "列表",
@@ -935,7 +961,8 @@
     "operation_cancelled": "操作已取消",
     "loading": "正在載入...",
     "processing": "正在處理...",
-    "uploading": "正在上傳 {{filename}}"
+    "uploading": "正在上傳 {{filename}}",
+    "operation_failed": "操作失敗"
   },
   "new_article": "新建文章",
   "all_articles": "全部文章",
@@ -1169,5 +1196,18 @@
   "no_articles_description": "这里还没有任何文章，之后会添加的~",
   "publishing": "發布中...",
   "scroll_sync": "滚动同步",
-  "unlisted_description": "未列出的文章，有連結才能存取"
+  "unlisted_description": "未列出的文章，有連結才能存取",
+  "config": {
+    "load_failed": "站點設定載入失敗，目前使用本機/預設設定。",
+    "retrying": "重試中…",
+    "retry": "重試"
+  },
+  "logout_confirm_title": "確認登出",
+  "logout_confirm_message": "您確定要登出嗎？",
+  "deleting": "刪除中...",
+  "saving": "儲存中...",
+  "oauth": {
+    "processing": "正在處理登入..."
+  },
+  "delete_error": "不能刪除系統目錄"
 }

@@ -67,3 +67,81 @@ describe("computeSummaryCover 预计算", () => {
     expect(r.summary).toBe("手写摘要");
   });
 });
+
+import { canListFeedType, canViewFeed, isCacheableFeedSnapshot, isPublicFeed } from "../server/src/utils/visibility";
+describe("visibility 可见性", () => {
+  test("公开判定", () => {
+    expect(isPublicFeed({ draft: 0, listed: 1 })).toBe(true);
+    expect(isPublicFeed({ draft: 0, listed: 0 })).toBe(false);
+    expect(isPublicFeed({ draft: 1, listed: 1 })).toBe(false);
+  });
+  test("草稿仅作者/管理员，未列出可直链", () => {
+    expect(canViewFeed({ draft: 1, listed: 0, uid: 7 }, null, false)).toBe(false);
+    expect(canViewFeed({ draft: 1, listed: 0, uid: 7 }, 7, false)).toBe(true);
+    expect(canViewFeed({ draft: 1, listed: 0, uid: 7 }, 8, true)).toBe(true);
+    expect(canViewFeed({ draft: 0, listed: 0, uid: 7 }, null, false)).toBe(true);
+  });
+  test("草稿/未列出列表仅管理员", () => {
+    expect(canListFeedType("draft", false)).toBe(false);
+    expect(canListFeedType("unlisted", undefined)).toBe(false);
+    expect(canListFeedType("draft", true)).toBe(true);
+    expect(canListFeedType("normal", false)).toBe(true);
+    expect(canListFeedType(undefined, false)).toBe(true);
+  });
+  test("公共缓存快照只信任公开文章", () => {
+    expect(isCacheableFeedSnapshot({ etag: "x", draft: 0, listed: 1 })).toBe(true);
+    expect(isCacheableFeedSnapshot({ etag: "x", draft: 1, listed: 1 })).toBe(false);
+    expect(isCacheableFeedSnapshot({ etag: "x" })).toBe(false);
+    expect(isCacheableFeedSnapshot(null)).toBe(false);
+  });
+});
+
+import { edgeCacheable, edgeCacheKey, isMutationPath } from "../server/src/utils/edge-cache";
+describe("edge cache 判定与 key", () => {
+  const req = (url: string, init?: RequestInit) => new Request(url, init);
+  test("匿名公开 GET 可缓存", () => {
+    expect(edgeCacheable(req("https://blogserver.115694.xyz/feed?page=1"))).toBe(true);
+    expect(edgeCacheable(req("https://blogserver.115694.xyz/feed/7"))).toBe(true);
+    expect(edgeCacheable(req("https://blogserver.115694.xyz/config/client"))).toBe(true);
+  });
+  test("带鉴权/草稿/搜索/写操作不缓存", () => {
+    expect(edgeCacheable(req("https://x/feed", { headers: { authorization: "Bearer t" } }))).toBe(false);
+    expect(edgeCacheable(req("https://x/feed?type=draft"))).toBe(false);
+    expect(edgeCacheable(req("https://x/feed/search?q=a"))).toBe(false);
+    expect(edgeCacheable(req("https://x/feed", { method: "POST" }))).toBe(false);
+    expect(edgeCacheable(req("https://x/health"))).toBe(false);
+  });
+  test("key 含版本与 Origin，版本变化即失效", () => {
+    const r = req("https://x/feed?page=1", { headers: { origin: "https://blog.115694.xyz" } });
+    const k1 = edgeCacheKey(r, 1).url;
+    expect(k1).toContain("__edge_v=1");
+    expect(k1).toContain("__edge_origin=https%3A%2F%2Fblog.115694.xyz");
+    expect(edgeCacheKey(r, 2).url).not.toBe(k1);
+  });
+  test("写操作路径判定", () => {
+    expect(isMutationPath("/feed/7", "DELETE")).toBe(true);
+    expect(isMutationPath("/config/client", "POST")).toBe(true);
+    expect(isMutationPath("/feed", "GET")).toBe(false);
+    expect(isMutationPath("/files", "POST")).toBe(false);
+  });
+});
+
+import { isThumbnailHash, safeParseLimit } from "../server/src/utils/validation";
+describe("thumbnail hash 与 limit 校验", () => {
+  test("40 位小写 hex 才通过", () => {
+    expect(isThumbnailHash("a".repeat(40))).toBe(true);
+    expect(isThumbnailHash("0123456789abcdef0123456789abcdef01234567")).toBe(true);
+    expect(isThumbnailHash("A".repeat(40))).toBe(false);
+    expect(isThumbnailHash("a".repeat(39))).toBe(false);
+    expect(isThumbnailHash("../etc/passwd")).toBe(false);
+    expect(isThumbnailHash(undefined)).toBe(false);
+    expect(isThumbnailHash(123)).toBe(false);
+  });
+  test("limit 解析拒绝非法值", () => {
+    expect(safeParseLimit("20").success).toBe(true);
+    expect(safeParseLimit("0").success).toBe(false);
+    expect(safeParseLimit("-1").success).toBe(false);
+    expect(safeParseLimit("1.5").success).toBe(false);
+    expect(safeParseLimit("abc").success).toBe(false);
+  });
+});

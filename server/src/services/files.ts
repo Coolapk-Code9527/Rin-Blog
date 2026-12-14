@@ -8,7 +8,7 @@ import { createS3Client } from "../utils/s3";
 import { syncFeedFileReferences } from './feed';
 import { listAllR2Files, getR2FileMeta, normalizePath, setR2FileMeta } from '../utils/s3';
 import { Container } from 'typedi';
-import { safeParseId, safeParsePage, safeParseLimit } from "../utils/validation";
+import { safeParseId, safeParsePage, safeParseLimit, isThumbnailHash } from "../utils/validation";
 import { SERVER_CACHE_CONFIG } from "../utils/cacheConstants";
 import { PublicCache } from "../utils/cache";
 
@@ -588,7 +588,7 @@ export function FileService() {
                         // 服务端不再做 wasm 图片处理。兼容客户端预传 thumbnailHash 直接落库。
                         const mimeType = file.type || getMimeTypeFromFileName(name || file.name);
                         let thumbnailHash: string | undefined =
-                            body.thumbnailHash && /^[a-f0-9]{40}$/.test(body.thumbnailHash) ? body.thumbnailHash : undefined;
+                            isThumbnailHash(body.thumbnailHash) ? body.thumbnailHash : undefined;
                         // 主文件插入前查重
                         let result;
                         let exist = await db.select({id: files.id}).from(files).where(eq(files.path, filePath));
@@ -1384,7 +1384,7 @@ export function FileService() {
                         set.status = 403;
                         return 'Permission denied';
                     }
-                    if (!/^[a-f0-9]{40}$/.test(thumbnailHash)) {
+                    if (!isThumbnailHash(thumbnailHash)) {
                         set.status = 400;
                         return 'Invalid thumbnail hash';
                     }

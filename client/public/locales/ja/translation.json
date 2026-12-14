@@ -136,7 +136,8 @@
     "article_loading": "記事コンテンツ読み込み中",
     "article_list_loading": "記事リスト読み込み中",
     "draft_only_visible": "(自分のみ表示)",
-    "unlisted_link_access": "(リンクでのみアクセス可能)"
+    "unlisted_link_access": "(リンクでのみアクセス可能)",
+    "network": "ネットワークエラーです。再試行してください"
   },
   "feed_card": {
     "published$time": "{{time}}に公開",
@@ -241,7 +242,23 @@
     "syncing": "[TODO: 正在同步...]",
     "thumbnail": "サムネイル",
     "upload_failed": "[TODO: 上传失败: {{error}}]",
-    "upload_success": "アップロードしました"
+    "upload_success": "アップロードしました",
+    "download_file": "このサイトのファイルをダウンロード",
+    "email_link": "メールリンク",
+    "phone_link": "電話リンク",
+    "anchor_link": "アンカーリンク",
+    "external_link": "外部リンク",
+    "folder": "フォルダ",
+    "preview": "プレビュー",
+    "type_filter": "種類で絞り込み",
+    "type_all": "すべての種類",
+    "type_image": "画像",
+    "type_video": "動画",
+    "type_audio": "音声",
+    "type_text": "テキスト",
+    "type_document": "ドキュメント/その他",
+    "r2sync_result": "R2 同期結果",
+    "filtered_count": "絞り込み結果：{{count}} 件"
   },
   "footer": {
     "rss": "RSS 購読リンク",
@@ -340,7 +357,8 @@
           "title": "キャッシュをクリアしてもよろしいですか？"
         },
         "desc": "すべてのキャッシュファイルをクリアする",
-        "title": "キャッシュをクリア"
+        "title": "キャッシュをクリア",
+        "success": "キャッシュをクリアしました"
       },
       "clear_failed$message": "キャッシュのクリアに失敗しました: {{message}}"
     },
@@ -628,7 +646,9 @@
   },
   "code": {
     "copy": "コピー",
-    "copied": "コピーしました!"
+    "copied": "コピーしました!",
+    "expand": "すべて展開",
+    "collapse": "折りたたむ"
   },
   "input_required": "すべてのフィールドが必須です",
   "input_too_long": "フィールドの長さが制限を超えています",
@@ -911,7 +931,13 @@
     "no_articles": "記事がありません"
   },
   "publish_time": "公開時間",
-  "time": "時間",
+  "time": {
+    "label": "時間",
+    "justNow": "たった今",
+    "daysAgo": "{{count}}日前",
+    "hoursAgo": "{{count}}時間前",
+    "minutesAgo": "{{count}}分前"
+  },
   "view": {
     "grid": "グリッド",
     "list": "リスト",
@@ -934,7 +960,8 @@
     "operation_cancelled": "操作がキャンセルされました",
     "loading": "読み込み中...",
     "processing": "処理中...",
-    "uploading": "{{filename}}をアップロード中"
+    "uploading": "{{filename}}をアップロード中",
+    "operation_failed": "操作に失敗しました"
   },
   "new_article": "新しい記事",
   "all_articles": "すべての記事",
@@ -1169,5 +1196,18 @@
   "no_articles_description": "まだ記事がありません。今後追加予定です〜",
   "publishing": "[TODO: 发布中...]",
   "scroll_sync": "スクロール同期",
-  "unlisted_description": "非公開記事、リンクがあればアクセス可能"
+  "unlisted_description": "非公開記事、リンクがあればアクセス可能",
+  "config": {
+    "load_failed": "サイト設定の読み込みに失敗しました。ローカル/既定の設定を使用しています。",
+    "retrying": "再試行中…",
+    "retry": "再試行"
+  },
+  "logout_confirm_title": "ログアウトの確認",
+  "logout_confirm_message": "ログアウトしてもよろしいですか？",
+  "deleting": "削除中...",
+  "saving": "保存中...",
+  "oauth": {
+    "processing": "ログイン処理中..."
+  },
+  "delete_error": "システムフォルダは削除できません"
 }

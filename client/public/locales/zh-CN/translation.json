@@ -136,7 +136,8 @@
     "article_loading": "文章内容加载中",
     "article_list_loading": "文章列表加载中",
     "draft_only_visible": "(仅自己可见)",
-    "unlisted_link_access": "(有链接才能访问)"
+    "unlisted_link_access": "(有链接才能访问)",
+    "network": "网络错误，请重试"
   },
   "feed": "动态",
   "feed_card": {
@@ -234,7 +235,31 @@
     "copy_original_link": "原始链接",
     "copy_link": "复制链接",
     "open_new_window": "新窗口打开",
-    "partial_display": "...（仅显示部分）"
+    "partial_display": "...（仅显示部分）",
+    "download_file": "下载本站文件",
+    "email_link": "邮件链接",
+    "phone_link": "电话链接",
+    "anchor_link": "锚点链接",
+    "external_link": "外部链接",
+    "folder": "文件夹",
+    "preview": "预览",
+    "type_filter": "类型过滤",
+    "type_all": "全部类型",
+    "type_image": "图片",
+    "type_video": "视频",
+    "type_audio": "音频",
+    "type_text": "文本",
+    "type_document": "文档/其他",
+    "r2sync_result": "R2同步结果",
+    "filtered_count": "筛选结果：{{count}} 项",
+    "move_target_required": "目标目录不能为空",
+    "move_failed": "移动失败：{{error}}",
+    "move_success": "移动成功",
+    "delete_success_batch": "成功删除 {{count}} 个文件",
+    "delete_skipped_batch": "跳过 {{count}} 个（旧数据或路径无效）",
+    "delete_failed_batch": "删除失败 {{count}} 个",
+    "delete_none": "未删除任何文件，可能为旧数据或路径无效",
+    "d1_usage": "D1 已用：{{used}}"
   },
   "footer": {
     "rss": "RSS 订阅链接",
@@ -278,7 +303,7 @@
     "success": "添加成功",
     "title": "友链",
     "url": "网址"
-    },
+  },
   "input": {
     "required": "此项必填"
   },
@@ -325,7 +350,8 @@
           "title": "确认清空缓存吗？"
         },
         "desc": "清除所有缓存文件",
-        "title": "清除缓存"
+        "title": "清除缓存",
+        "success": "缓存清理成功"
       },
       "clear_failed$message": "清除缓存失败: {{message}}"
     },
@@ -685,7 +711,13 @@
     "no_articles": "暂无文章"
   },
   "publish_time": "发布时间",
-  "time": "时间",
+  "time": {
+    "label": "时间",
+    "justNow": "刚刚",
+    "daysAgo": "{{count}}天前",
+    "hoursAgo": "{{count}}小时前",
+    "minutesAgo": "{{count}}分钟前"
+  },
   "drop_or_click_to_upload": "拖放图片至此或点击上传",
   "editing": "编辑中...",
   "languages": "语言",
@@ -1096,7 +1128,9 @@
   },
   "code": {
     "copy": "复制",
-    "copied": "已复制!"
+    "copied": "已复制!",
+    "expand": "展开全部",
+    "collapse": "收起"
   },
   "user": "用户",
   "menu": "菜单",
@@ -1160,6 +1194,20 @@
     "operation_cancelled": "操作已取消",
     "loading": "正在加载...",
     "processing": "正在处理...",
-    "uploading": "正在上传 {{filename}}"
-  }
+    "uploading": "正在上传 {{filename}}",
+    "operation_failed": "操作失败"
+  },
+  "config": {
+    "load_failed": "站点配置加载失败，当前使用本地/默认配置。",
+    "retrying": "重试中…",
+    "retry": "重试"
+  },
+  "logout_confirm_title": "确认退出登录",
+  "logout_confirm_message": "您确定要退出登录吗？",
+  "deleting": "删除中...",
+  "saving": "保存中...",
+  "oauth": {
+    "processing": "正在处理登录..."
+  },
+  "delete_error": "不能删除系统目录"
 }

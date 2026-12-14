@@ -1,11 +1,8 @@
 import { parseTags, normalizeTagString, formatTags } from '../utils/tags';
 import i18n from 'i18next';
 import _ from 'lodash';
-import {editor} from 'monaco-editor';
-import * as monaco from 'monaco-editor';
-import {Calendar} from 'primereact/calendar';
-import 'primereact/resources/primereact.css';
-import 'primereact/resources/themes/lara-light-indigo/theme.css';
+import { monaco, setMonacoInstance, type MonacoEditor } from '../utils/monaco';
+// 发布时间用原生 datetime-local，移除 primereact 全量 CSS（writing CSS 大头）
 import Editor from '@monaco-editor/react';
 import React, {useCallback, useContext, useEffect, useRef, useState, useMemo} from "react";
 import {Helmet} from "react-helmet-async";
@@ -669,7 +666,7 @@ function TagManager({ tags, setTags }: {
 }
 
 // 内容模板组件
-const ContentTemplates = React.memo(({ editor, onClose }: { editor?: editor.IStandaloneCodeEditor, onClose?: () => void }) => {
+const ContentTemplates = React.memo(({ editor, onClose }: { editor?: MonacoEditor, onClose?: () => void }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<Template[]>([]);
   const [templateName, setTemplateName] = useState('');
@@ -881,7 +878,7 @@ ContentTemplates.displayName = 'ContentTemplates';
 function MarkdownToolbar({
   editor
 }: {
-  editor?: editor.IStandaloneCodeEditor
+  editor?: MonacoEditor
 }) {
   const { t } = useTranslation();
 
@@ -1311,7 +1308,7 @@ function MarkdownToolbar({
 }
 
 // 增强的编辑器拖放上传功能
-const useEditorDragDrop = (editorRef: React.RefObject<editor.IStandaloneCodeEditor>, showAlert: (msg: string) => void) => {
+const useEditorDragDrop = (editorRef: React.RefObject<MonacoEditor>, showAlert: (msg: string) => void) => {
   const [isDragging, setIsDragging] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
@@ -1440,7 +1437,7 @@ const useEditorDragDrop = (editorRef: React.RefObject<editor.IStandaloneCodeEdit
 };
 
 // 增强的粘贴处理函数，支持预览
-function handlePaste(event: React.ClipboardEvent<HTMLDivElement>, editorRef: React.RefObject<editor.IStandaloneCodeEditor>, setUploading: (value: boolean) => void, showAlert: (msg: string) => void) {
+function handlePaste(event: React.ClipboardEvent<HTMLDivElement>, editorRef: React.RefObject<MonacoEditor>, setUploading: (value: boolean) => void, showAlert: (msg: string) => void) {
   const clipboardData = event.clipboardData;
   const t = i18n.t;
   
@@ -1719,7 +1716,7 @@ async function uploadImage(file: File, onSuccess: (url: string) => void, showAle
 }
 
 // Monaco编辑器实例初始化和自定义快捷键配置
-function configureEditorKeybindings(editor: editor.IStandaloneCodeEditor, autoSave: () => void, setSaveStatus: (status: string) => void) {
+function configureEditorKeybindings(editor: MonacoEditor, autoSave: () => void, setSaveStatus: (status: string) => void) {
   const t = i18n.t;
 
   // 创建多行处理函数实例
@@ -1919,7 +1916,7 @@ export function WritingPage({ id }: { id?: number }) {
   const colorMode = useColorMode();
   const profile = useContext(ProfileContext);
   const cache = Cache.with(id);
-  const editorRef = useRef<editor.IStandaloneCodeEditor | undefined>(undefined);
+  const editorRef = useRef<MonacoEditor | undefined>(undefined);
   const previewRef = useRef<HTMLDivElement>(null);
 
   // 使用TanStack Query的发布/更新mutation
@@ -2165,7 +2162,7 @@ export function WritingPage({ id }: { id?: number }) {
   }, [handleEditorScroll]);
 
   // 在应用工具栏(MarkdownToolbar)中添加历史记录按钮
-  const configureEditorWithHistory = useCallback((editor: editor.IStandaloneCodeEditor) => {
+  const configureEditorWithHistory = useCallback((editor: MonacoEditor) => {
     // 原有的编辑器配置
     configureEditorKeybindings(editor, autoSave, setSaveStatus);
     
@@ -2610,6 +2607,7 @@ export function WritingPage({ id }: { id?: number }) {
                     <div className="w-full h-full">
                       <Editor
                         onMount={(editor, monaco) => {
+                          setMonacoInstance(monaco);
                           editorRef.current = editor;
                           setEditorLoaded(true);
                           configureEditorWithHistory(editor);
@@ -2884,18 +2882,14 @@ export function WritingPage({ id }: { id?: number }) {
                         <span className="text-xs font-medium text-gray-700 dark:text-gray-300 flex items-center">
                           <i className="ri-calendar-fill mr-1.5 text-orange-600 dark:text-orange-400 text-sm"></i>
                           <span className="hidden sm:inline">{t('publish_time')}</span>
-                          <span className="sm:hidden">{t('time')}</span>
+                          <span className="sm:hidden">{t('time.label')}</span>
                         </span>
                       </div>
-                      <Calendar
-                        value={createdAt}
-                        onChange={(e: any) => setCreatedAt(e.value as Date)}
-                        showTime
-                        touchUI
-                        hourFormat="24"
-                        dateFormat="yy/mm/dd"
-                        className="w-full text-xs"
-                        inputClassName="w-full px-2.5 py-1.5 text-xs border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-left"
+                      <input
+                        type="datetime-local"
+                        value={createdAt ? new Date(createdAt.getTime() - createdAt.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCreatedAt(e.target.value ? new Date(e.target.value) : undefined)}
+                        className="w-full px-2.5 py-1.5 text-xs border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-left"
                       />
                     </div>
 

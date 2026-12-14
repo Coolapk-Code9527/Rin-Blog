@@ -1,4 +1,30 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
+declare const process: { env: { API_URL?: string } };
+
+
+// 结构化前端错误上报：console 单行 JSON + sendBeacon 到自有后端 /client-errors
+// （无第三方服务；限流防刷，失败静默）
+let reportCount = 0;
+let reportWindowStart = 0;
+const reportedKeys = new Set<string>();
+export function reportClientError(kind: string, error: unknown): void {
+  try {
+    const e = error instanceof Error ? error : new Error(String(error));
+    const payload = {
+      kind, name: e.name, message: e.message.slice(0, 500),
+      path: window.location.pathname, ts: new Date().toISOString(),
+    };
+    console.error(JSON.stringify({ level: 'error', event: 'client.error', ...payload }));
+    const now = Date.now();
+    if (now - reportWindowStart > 60_000) { reportWindowStart = now; reportCount = 0; reportedKeys.clear(); }
+    const key = `${kind}:${e.name}:${e.message}`;
+    if (reportCount >= 10 || reportedKeys.has(key)) return;
+    reportedKeys.add(key); reportCount++;
+    const endpoint = process.env.API_URL || '';
+    if (!endpoint || !navigator.sendBeacon) return;
+    navigator.sendBeacon(`${endpoint}/client-errors`, new Blob([JSON.stringify(payload)], { type: 'text/plain' }));
+  } catch { /* 上报永不影响页面 */ }
+}
 
 interface Props {
   children: ReactNode;
@@ -30,7 +56,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     // 记录错误信息
-    console.error('ErrorBoundary caught an error:', error, errorInfo);
+    reportClientError('error-boundary', error);
     
     // 特别处理DOM操作错误
     if (error.name === 'NotFoundError' && error.message.includes('removeChild')) {
@@ -172,7 +198,7 @@ export const safeDOMOperation = {
 export const setupGlobalErrorHandlers = () => {
   // 捕获未处理的Promise拒绝
   window.addEventListener('unhandledrejection', (event) => {
-    console.error('Unhandled promise rejection:', event.reason);
+    reportClientError('unhandledrejection', event.reason);
     
     // 防止默认的控制台错误输出
     event.preventDefault();
@@ -180,7 +206,7 @@ export const setupGlobalErrorHandlers = () => {
 
   // 捕获全局JavaScript错误
   window.addEventListener('error', (event) => {
-    console.error('Global error:', event.error);
+    reportClientError('window-error', event.error || event.message);
     
     // 特别处理DOM操作错误
     if (event.error?.name === 'NotFoundError' && event.error?.message?.includes('removeChild')) {

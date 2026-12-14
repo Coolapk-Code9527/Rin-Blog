@@ -13,6 +13,7 @@ import { TagService } from './services/tag';
 import { UserService } from './services/user';
 import { ConfigService } from './services/config';
 import { StatsService } from './services/stats';
+import { logError } from './utils/log';
 
 export const app = () => new Elysia({ aot: false })
     .use(cors({
@@ -50,9 +51,16 @@ export const app = () => new Elysia({ aot: false })
     .use(ConfigService())
     .use(StatsService())
     .get('/', () => `Hi`)
-    .onError(({ path, params, code }) => {
+    .onError(({ path, params, code, error, set }) => {
         if (code === 'NOT_FOUND')
             return `${path} ${JSON.stringify(params)} not found`
+        if (code === 'VALIDATION') {
+            set.status = 422;
+            return { error: 'Validation failed', message: error instanceof Error ? error.message.slice(0, 300) : undefined };
+        }
+        logError('api.unhandled', error, { path, code: String(code) });
+        set.status = 500;
+        return { error: 'Internal Server Error' };
     })
 
 export type App = ReturnType<typeof app>;

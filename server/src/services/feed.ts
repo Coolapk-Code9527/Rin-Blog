@@ -136,6 +136,7 @@ import {safeParseId, safeParseInt, safeParsePage, safeParseLimit, createSafeErro
 import { getR2FileMeta, setR2FileMeta } from '../utils/s3';
 import { getEnv } from '../utils/di';
 import { normalizePath } from '../utils/s3';
+import { canListFeedType, canViewFeed, isCacheableFeedSnapshot, isPublicFeed } from '../utils/visibility';
 
 // 文章列表排序：latest=置顶优先+时间倒序（默认），oldest=置顶优先+时间正序，
 // popular=置顶优先+访问量（visits 计数）倒序，time=旧 sortByTime 兼容（纯时间倒序，不看置顶）
@@ -188,7 +189,7 @@ export function FeedService() {
             group
                 .get('/', async ({ admin, set, query: { page, limit, type, cursor, sort, sortByTime, lightweight }, request }) => {
                     const db: DB = getDB();
-                    if ((type === 'draft' || type === 'unlisted') && !admin) {
+                    if (!canListFeedType(type, admin)) {
                         set.status = 403;
                         return 'Permission denied';
                     }
@@ -559,7 +560,7 @@ export function FeedService() {
                     
                     // 如果有缓存且包含etag，设置HTTP缓存控制头
                     // 仅公开文章缓存可直接返回；草稿/未列出/旧格式缓存一律回源判权限
-                    if (cached && (cached as any).etag && (cached as any).draft === 0 && (cached as any).listed === 1) {
+                    if (isCacheableFeedSnapshot(cached)) {
                         const etag = (cached as any).etag;
                         // 添加HTTP缓存控制头
                         const maxAgeSeconds = Math.floor(SERVER_CACHE_CONFIG.FEEDS.SINGLE / 1000);
@@ -608,7 +609,7 @@ export function FeedService() {
                     }
                     
                     // 权限检查 - 在缓存之前进行
-                    if (feed.draft && feed.uid !== uid && !admin) {
+                    if (!canViewFeed(feed, uid, admin)) {
                         set.status = 403;
                         return 'Permission denied';
                     }
@@ -623,7 +624,7 @@ export function FeedService() {
                     const hashtags_flatten = hashtags.map((f) => f.hashtag);
                 
                     // 文章访问统计
-                    const enableVisit = feed.draft === 0 && feed.listed === 1;
+                    const enableVisit = isPublicFeed(feed);
                     let pv = 0;
                     let uv = 0;
                     if (enableVisit) {
@@ -660,7 +661,7 @@ export function FeedService() {
                     };
 
                     // 只有公开且已列出文章才进入公共缓存
-                    const shouldCache = !feed.draft && feed.listed === 1;
+                    const shouldCache = isPublicFeed(feed);
                     if (shouldCache) {
                         // 计算缓存时间（秒）
                         const maxAgeSeconds = Math.floor(SERVER_CACHE_CONFIG.FEEDS.SINGLE / 1000);
