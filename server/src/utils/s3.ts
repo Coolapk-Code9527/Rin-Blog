@@ -1,4 +1,4 @@
-import { S3Client, ListObjectsV2Command, HeadObjectCommand, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, ListObjectsV2Command, HeadObjectCommand, PutObjectCommand, CopyObjectCommand } from "@aws-sdk/client-s3";
 import type { Env } from "../db/db";
 import { getEnv } from "./di";
 
@@ -156,18 +156,23 @@ export async function setR2FileMeta(path: string, meta: { filename?: string }): 
         const s3 = createS3Client();
         const bucket = env.S3_BUCKET;
         const key = path.startsWith('/') ? path.slice(1) : path;
-        // 只支持更新filename（Content-Disposition）
+        // 只支持更新filename（Content-Disposition）：CopyObject 自复制 + REPLACE 元数据，
+        // 服务端完成、不经 Worker 流式转发大文件；原 ContentType/CacheControl/自定义 metadata
+        // 从 Head 带回，避免 REPLACE 时丢失。
         if (typeof meta.filename === 'string' && meta.filename) {
             const head = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
-            const obj = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-            await s3.send(new PutObjectCommand({
+            const result = await s3.send(new CopyObjectCommand({
                 Bucket: bucket,
                 Key: key,
-                Body: obj.Body,
+                CopySource: `${bucket}/${key.split('/').map(encodeURIComponent).join('/')}`,
+                MetadataDirective: 'REPLACE',
                 ContentType: head.ContentType || 'application/octet-stream',
-                ContentDisposition: `attachment; filename=\"${meta.filename}\"`
+                ContentDisposition: `attachment; filename="${meta.filename}"`,
+                ...(head.CacheControl ? { CacheControl: head.CacheControl } : {}),
+                ...(head.Metadata && Object.keys(head.Metadata).length ? { Metadata: head.Metadata } : {}),
             }));
-            return true;
+            // S3 CopyObject 个别错误可能以 200 内嵌错误返回：无结果视为失败，不假成功
+            return !!result?.CopyObjectResult;
         }
         return false;
     } catch (e) {

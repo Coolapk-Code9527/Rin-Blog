@@ -23,6 +23,14 @@ import { UnifiedContainer } from '../UnifiedContainer';
 // 导入FileItem类型
 import type { FileItem } from '../../types/api';
 import { uploadFiles } from '../../utils/fileUpload';
+import {
+  normalizeParentPath,
+  validateParentPathInput,
+  validateRenameInput,
+  planBatchMove,
+  type MovePrecheck,
+  type TargetEntry,
+} from '../../utils/fileMove';
 // 移除SimpleCacheManager依赖
 
 // 文件大小格式化工具
@@ -638,15 +646,30 @@ export function FileManager({
   };
 
   const confirmRename = async () => {
-    if (!renameTarget || !renameValue || renameValue === renameTarget.name) {
+    if (!renameTarget) {
       setShowRenameDialog(false);
+      return;
+    }
+    // trim 后拒纯空格/非法字符，中文提示且不关弹窗（与后端校验同口径）
+    const checked = validateRenameInput(renameValue);
+    if (!checked.ok) {
+      showToast(
+        checked.error === 'required' ? t('files.rename_empty') : t('files.rename_invalid'),
+        'error'
+      );
+      return;
+    }
+    if (checked.name === renameTarget.name) {
+      setShowRenameDialog(false);
+      setRenameTarget(null);
+      setRenameValue('');
       return;
     }
     try {
       const res = await fetch(`${endpoint}/files/${renameTarget.id}`, {
         method: 'PATCH',
         headers: { ...headersWithAuth(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: renameValue })
+        body: JSON.stringify({ name: checked.name })
       });
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -656,16 +679,17 @@ export function FileManager({
           showToast(t('files.rename_success'), 'info');
         }
         refreshFiles();
+        setShowRenameDialog(false);
+        setRenameTarget(null);
+        setRenameValue('');
       } else {
         const data = await res.json().catch(() => ({}));
         showToast(t('files.rename_failed', { error: data.error || res.status }), 'error');
+        // 失败保留弹窗与输入，便于改名重试
       }
     } catch (e: any) {
       showToast(t('files.rename_failed', { error: e.message }), 'error');
     }
-    setShowRenameDialog(false);
-    setRenameTarget(null);
-    setRenameValue('');
   };
 
   // 1. 单文件下载
@@ -766,59 +790,178 @@ export function FileManager({
     );
   };
 
-  // 4. 批量移动/移动文件夹
+  // 4. 批量移动/移动文件夹：文件夹选择器（可手输）-> 预检汇总确认 -> 串行执行
   const [showMoveDialog, setShowMoveDialog] = useState(false);
   const [moveTargetPath, setMoveTargetPath] = useState<string>('');
   const [moving, setMoving] = useState(false);
+  const [moveFolders, setMoveFolders] = useState<string[] | null>(null);
+  const [moveFoldersLoading, setMoveFoldersLoading] = useState(false);
+  const [moveFoldersError, setMoveFoldersError] = useState(false);
+  const [moveFoldersTruncated, setMoveFoldersTruncated] = useState(false);
+  const [movePrecheck, setMovePrecheck] = useState<MovePrecheck | null>(null);
+  const [movePrechecking, setMovePrechecking] = useState(false);
+  const [moveTargetNote, setMoveTargetNote] = useState<string | null>(null);
+
+  // 拉取某个目录的全部条目（分页 limit=100，最多 10 页防失控）
+  const fetchDirItems = async (path: string): Promise<FileItem[]> => {
+    const items: FileItem[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const res = await fetch(
+        `${endpoint}/files?path=${encodeURIComponent(path)}&page=${page}&limit=100&sort=name&order=asc`,
+        { headers: headersWithAuth() }
+      );
+      if (!res.ok) throw new Error(String(res.status));
+      const data = await res.json();
+      const batch: FileItem[] = Array.isArray(data.files) ? data.files : [];
+      items.push(...batch);
+      if (batch.length === 0 || items.length >= (data.total ?? items.length)) break;
+    }
+    return items;
+  };
+
+  // BFS 枚举现有文件夹供选择；虚拟文件夹（id<0，无 DB 记录、后端移动目标校验必拒）
+  // 不作为可选项，但仍进入其子目录发现真实子文件夹。目录数/文件夹数设上限防请求风暴。
+  const loadMoveFolders = async () => {
+    setMoveFoldersLoading(true);
+    setMoveFoldersError(false);
+    setMoveFoldersTruncated(false);
+    const MAX_DIRS = 60;
+    const MAX_FOLDERS = 300;
+    try {
+      const found: string[] = [];
+      const visited = new Set<string>(['/']);
+      const queue: string[] = ['/'];
+      let dirsVisited = 0;
+      let truncated = false;
+      while (queue.length > 0) {
+        if (dirsVisited >= MAX_DIRS || found.length >= MAX_FOLDERS) {
+          truncated = true;
+          break;
+        }
+        const dir = queue.shift()!;
+        dirsVisited++;
+        const items = await fetchDirItems(dir);
+        for (const item of items) {
+          if (!item.isFolder) continue;
+          const folderPath = normalizeParentPath(item.path);
+          if (item.id > 0) found.push(folderPath);
+          if (!visited.has(folderPath)) {
+            visited.add(folderPath);
+            queue.push(folderPath);
+          }
+        }
+      }
+      found.sort((a, b) => a.localeCompare(b));
+      setMoveFolders(found.slice(0, MAX_FOLDERS));
+      setMoveFoldersTruncated(truncated || found.length > MAX_FOLDERS);
+    } catch {
+      setMoveFolders(null);
+      setMoveFoldersError(true);
+    }
+    setMoveFoldersLoading(false);
+  };
+
+  const openMoveDialog = () => {
+    setMoveTargetPath('');
+    setMovePrecheck(null);
+    setMoveTargetNote(null);
+    setShowMoveDialog(true);
+    void loadMoveFolders();
+  };
 
   const handleBatchMove = () => {
-    setShowMoveDialog(true);
+    openMoveDialog();
   };
-  const confirmBatchMove = async () => {
-    if (!moveTargetPath || moveTargetPath.trim() === '') {
-      showToast(t('files.move_target_required', { defaultValue: '目标目录不能为空' }), 'error');
+
+  // 预检：规范化+校验目标，核对目标目录现有条目，一次性汇总引用/冲突/父子同选/同目录跳过
+  const runMovePrecheck = async () => {
+    const checked = validateParentPathInput(moveTargetPath);
+    if (!checked.ok) {
+      showToast(
+        checked.error === 'required'
+          ? t('files.move_target_required')
+          : t('files.move_path_invalid'),
+        'error'
+      );
       return;
     }
+    const target = checked.path;
+    setMoveTargetPath(target);
+    // 文件夹列表完整加载时，手输了不存在的目标直接中文拦截，不发请求
+    const folderListComplete = moveFolders !== null && !moveFoldersTruncated && !moveFoldersError;
+    if (folderListComplete && target !== '/' && !moveFolders!.includes(target)) {
+      showToast(t('files.move_target_not_exist'), 'error');
+      return;
+    }
+    setMovePrechecking(true);
+    let targetEntries: TargetEntry[] | null = null;
+    let note: string | null = null;
+    if (!folderListComplete && target !== '/' && moveFolders !== null && !moveFolders.includes(target)) {
+      note = t('files.move_target_unverified');
+    }
+    try {
+      const items = await fetchDirItems(target);
+      targetEntries = items.map((i) => ({ name: i.name, path: i.path, isFolder: !!i.isFolder }));
+    } catch {
+      note = t('files.move_target_check_failed');
+    }
+    setMoveTargetNote(note);
+    setMovePrecheck(planBatchMove(selectedFiles, target, targetEntries));
+    setMovePrechecking(false);
+  };
+
+  // 确认后串行执行可移动项；失败不再逐个弹 toast，汇总一次报告，失败项保留选中便于重试
+  const executeBatchMove = async () => {
+    if (!movePrecheck || movePrecheck.executable.length === 0) return;
+    const target = movePrecheck.target;
     setMoving(true);
-    let hasError = false;
+    const failures: { file: FileItem; error: string }[] = [];
     const moveWarnings: string[] = [];
-    for (const file of selectedFiles) {
-      if (file.parentPath === moveTargetPath) continue;
+    let successCount = 0;
+    for (const file of movePrecheck.executable) {
       try {
         const res = await fetch(`${endpoint}/files/${file.id}`, {
-        method: 'PATCH',
-        headers: { ...headersWithAuth(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: file.name,
-          parentPath: moveTargetPath
-        })
-      });
+          method: 'PATCH',
+          headers: { ...headersWithAuth(), 'Content-Type': 'application/json' },
+          // 只传 parentPath 不带 name：避免未移动时误走改名分支、原名特殊字符阻断移动
+          body: JSON.stringify({ parentPath: target })
+        });
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          showToast(t('files.move_failed', { error: data.error || res.status }), 'error');
-          hasError = true;
+          failures.push({ file: file as FileItem, error: data.error || String(res.status) });
         } else {
-          const data = await res.json().catch(() => ({}));
+          successCount++;
           if (data.warnings && data.warnings.length > 0) moveWarnings.push(...data.warnings);
         }
-      } catch (e: any) {
-        showToast(t('files.move_failed', { error: e.message }), 'error');
-        hasError = true;
+      } catch (e) {
+        failures.push({
+          file: file as FileItem,
+          error: e instanceof Error ? e.message : String(e),
+        });
       }
     }
     setMoving(false);
     setShowMoveDialog(false);
-    setSelectedFiles([]);
-
-    // 清除源路径和目标路径的缓存
-    clearFilesCaches(currentPath); // 清除源路径缓存
-    clearFilesCaches(moveTargetPath); // 清除目标路径缓存
+    setMovePrecheck(null);
+    setSelectedFiles(failures.map((f) => f.file));
+    clearFilesCaches(currentPath);
+    clearFilesCaches(target);
     refreshFiles();
 
+    if (successCount > 0) {
+      showToast(t('files.move_result_success', { count: successCount }), 'success');
+    }
+    if (failures.length > 0) {
+      showToast(
+        t('files.move_result_failed', {
+          count: failures.length,
+          detail: failures.map((f) => `${f.file.name}：${f.error}`).join('；'),
+        }),
+        'error'
+      );
+    }
     if (moveWarnings.length > 0) {
       showToast(t('files.op_warnings', { warnings: moveWarnings.join('; ') }), 'error');
-    } else if (!hasError) {
-      showToast(t('files.move_success', { defaultValue: '移动成功' }), 'success');
     }
   };
 
@@ -1075,7 +1218,7 @@ export function FileManager({
                   className={fileActionClass}
                   title={t('files.move')}
                   aria-label={t('files.move')}
-                  onClick={(e: React.MouseEvent) => {e.stopPropagation(); setSelectedFiles([file]); setShowMoveDialog(true);}}
+                  onClick={(e: React.MouseEvent) => {e.stopPropagation(); setSelectedFiles([file]); openMoveDialog();}}
                 >
                   <i className="ri-folder-transfer-line text-base" aria-hidden="true"></i>
                 </button>
@@ -1228,7 +1371,7 @@ export function FileManager({
                       className={fileActionClass}
                       title={t('files.move')}
                       aria-label={t('files.move')}
-                      onClick={e => {e.stopPropagation(); setSelectedFiles([file]); setShowMoveDialog(true);}}
+                      onClick={e => {e.stopPropagation(); setSelectedFiles([file]); openMoveDialog();}}
                     >
                       <i className="ri-folder-transfer-line text-base" aria-hidden="true"></i>
                     </button>
@@ -1842,7 +1985,7 @@ export function FileManager({
         </AppModal>
       )}
 
-      {/* 移动弹窗 */}
+      {/* 移动弹窗：第一步选/输目标文件夹，第二步预检汇总确认 */}
       {showMoveDialog && (
         <AppModal
           isOpen={showMoveDialog}
@@ -1851,20 +1994,159 @@ export function FileManager({
           ariaHideApp={false}
         >
           <div className={`${MODAL_CONTAINER_CLASSES.standard} max-w-md w-full`}>
-            <h3 className="text-base font-semibold text-ink mb-4">{t('files.move_to')}</h3>
-            <input
-              type="text"
-              className="w-full h-10 px-3 border border-line-subtle rounded-control control-surface text-ink placeholder:text-control-placeholder focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-              placeholder={t('files.target_folder')}
-              aria-label={t('files.target_folder')}
-              value={moveTargetPath}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMoveTargetPath(e.target.value)}
-              autoFocus
-            />
-            <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
-              <Button onClick={() => setShowMoveDialog(false)} title={t('cancel')} secondary className="min-w-[88px]" />
-              <Button onClick={confirmBatchMove} title={moving ? t('files.moving') : t('files.move')} disabled={moving} className="min-w-[88px]" />
-            </div>
+            <h3 className="text-base font-semibold text-ink mb-4">
+              {movePrecheck ? t('files.move_precheck_title') : t('files.move_to')}
+            </h3>
+            {!movePrecheck ? (
+              <>
+                <div className="text-sm text-ink-2 mb-2">{t('files.move_pick_folder')}</div>
+                <div
+                  className="max-h-48 overflow-y-auto border border-line-subtle rounded-control control-surface p-1 mb-1"
+                  role="listbox"
+                  aria-label={t('files.move_pick_folder')}
+                >
+                  {['/', ...(moveFolders ?? [])].map((folderPath) => {
+                    const normalizedInput = moveTargetPath.trim()
+                      ? normalizeParentPath(moveTargetPath)
+                      : '';
+                    const isSelected = normalizedInput === folderPath;
+                    // 选中了文件夹时，其自身/子目录不可作为目标
+                    const isDisabled = selectedFiles.some(
+                      (f) => f.isFolder
+                        && (folderPath === normalizeParentPath(f.path)
+                          || folderPath.startsWith(normalizeParentPath(f.path) + '/'))
+                    );
+                    return (
+                      <button
+                        key={folderPath}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        disabled={isDisabled}
+                        title={isDisabled ? t('files.move_folder_disabled_self') : folderPath}
+                        onClick={() => setMoveTargetPath(folderPath)}
+                        className={`w-full min-h-10 px-3 py-2 text-left text-sm rounded-control break-all transition-colors duration-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
+                          isSelected
+                            ? 'bg-brand/10 text-brand-text font-medium'
+                            : 'text-ink hover:bg-surface-secondary'
+                        } ${isDisabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+                      >
+                        {folderPath === '/' ? `${t('files.root')} (/)` : folderPath}
+                        {isDisabled ? ` ${t('files.move_folder_disabled_self')}` : ''}
+                      </button>
+                    );
+                  })}
+                  {moveFoldersLoading && (
+                    <div className="px-3 py-2 text-sm text-ink-3">{t('files.move_folders_loading')}</div>
+                  )}
+                </div>
+                {moveFoldersError && (
+                  <div className="text-sm text-danger-text mb-2">{t('files.move_folders_load_failed')}</div>
+                )}
+                {moveFoldersTruncated && moveFolders && (
+                  <div className="text-sm text-ink-3 mb-2">
+                    {t('files.move_folders_truncated', { count: moveFolders.length })}
+                  </div>
+                )}
+                <div className="text-sm text-ink-2 mt-3 mb-2">{t('files.move_or_type')}</div>
+                <input
+                  type="text"
+                  className="w-full h-10 px-3 border border-line-subtle rounded-control control-surface text-ink placeholder:text-control-placeholder focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                  placeholder={t('files.target_folder')}
+                  aria-label={t('files.target_folder')}
+                  value={moveTargetPath}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMoveTargetPath(e.target.value)}
+                  autoFocus
+                />
+                {moveTargetPath.trim() !== '' && (() => {
+                  const checked = validateParentPathInput(moveTargetPath);
+                  return checked.ok ? (
+                    <div className="text-sm text-ink-3 mt-2 break-all">
+                      {t('files.move_normalized_target', { path: checked.path })}
+                    </div>
+                  ) : (
+                    <div className="text-sm text-danger-text mt-2">{t('files.move_path_invalid')}</div>
+                  );
+                })()}
+                <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
+                  <Button onClick={() => setShowMoveDialog(false)} title={t('cancel')} secondary className="min-w-[88px]" />
+                  <Button
+                    onClick={runMovePrecheck}
+                    title={movePrechecking ? t('files.moving') : t('files.move_precheck_button')}
+                    disabled={movePrechecking}
+                    className="min-w-[88px]"
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="space-y-2 text-sm text-ink-2 break-words">
+                  <div className="text-ink font-medium">
+                    {t('files.move_will_move', {
+                      count: movePrecheck.executable.length,
+                      path: movePrecheck.target,
+                    })}
+                  </div>
+                  {movePrecheck.executable.length > 0 && (
+                    <div>{movePrecheck.executable.map((f) => f.name).join(', ')}</div>
+                  )}
+                  {movePrecheck.skippedSameDir.length > 0 && (
+                    <div>
+                      {t('files.move_skipped_same_dir', {
+                        names: movePrecheck.skippedSameDir.map((f) => f.name).join(', '),
+                      })}
+                    </div>
+                  )}
+                  {movePrecheck.carriedByParent.length > 0 && (
+                    <div>
+                      {t('files.move_carried_by_parent', {
+                        names: movePrecheck.carriedByParent.map((c) => c.item.name).join(', '),
+                      })}
+                    </div>
+                  )}
+                  {(['referenced', 'self_or_subfolder', 'target_exists', 'duplicate_in_selection'] as const).map(
+                    (reason) => {
+                      const items = movePrecheck.blocked.filter((b) => b.reason === reason);
+                      if (items.length === 0) return null;
+                      const names = items
+                        .map((b) => (b.detail ? `${b.item.name}（${b.detail}）` : b.item.name))
+                        .join(', ');
+                      return (
+                        <div key={reason} className="text-danger-text">
+                          {t(`files.move_blocked_${reason}`, { names })}
+                        </div>
+                      );
+                    }
+                  )}
+                  {movePrecheck.sameNameWarnings.length > 0 && (
+                    <div>
+                      {t('files.move_warn_same_name', {
+                        names: movePrecheck.sameNameWarnings.map((f) => f.name).join(', '),
+                      })}
+                    </div>
+                  )}
+                  {moveTargetNote && <div>{moveTargetNote}</div>}
+                  {movePrecheck.executable.length === 0 && (
+                    <div className="text-danger-text">{t('files.move_none_executable')}</div>
+                  )}
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
+                  <Button
+                    onClick={() => setMovePrecheck(null)}
+                    title={t('files.move_back')}
+                    secondary
+                    disabled={moving}
+                    className="min-w-[88px]"
+                  />
+                  <Button
+                    onClick={executeBatchMove}
+                    title={moving ? t('files.moving') : t('files.move_confirm_execute')}
+                    disabled={moving || movePrecheck.executable.length === 0}
+                    className="min-w-[88px]"
+                  />
+                </div>
+              </>
+            )}
           </div>
         </AppModal>
       )}
@@ -1887,6 +2169,15 @@ export function FileManager({
               aria-label={t('files.rename_prompt')}
               autoFocus
             />
+            {renameValue !== '' && (() => {
+              const checked = validateRenameInput(renameValue);
+              if (checked.ok) return null;
+              return (
+                <div className="text-sm text-danger-text mt-2">
+                  {checked.error === 'required' ? t('files.rename_empty') : t('files.rename_invalid')}
+                </div>
+              );
+            })()}
             <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-line-subtle/60">
               <Button onClick={() => setShowRenameDialog(false)} title={t('cancel')} secondary className="min-w-[88px]" />
               <Button onClick={confirmRename} title={t('confirm')} className="min-w-[88px]" />
