@@ -15,7 +15,7 @@ export function Input({ autofocus, value, setValue, className, placeholder, onSu
         }}
         className={`
             w-full py-3 px-4 rounded-xl font-medium text-sm
-            bg-surface text-ink placeholder:text-ink-3
+            control-surface placeholder:text-control-placeholder
             border border-line-subtle
             focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme
             focus:ring-offset-surface

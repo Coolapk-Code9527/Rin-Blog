@@ -459,7 +459,7 @@ function MobileMenu() {
                                             {!isSearchExpanded ? (
                                                 <button
                                                     onClick={() => setIsSearchExpanded(true)}
-                                                    className={`flex items-center w-full p-2 text-xs text-ink-2 ${searchGlassClass} rounded-full border border-theme/30 dark:border-theme/40 hover:border-theme dark:hover:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 transition-all duration-200`}
+                                                    className={`flex items-center w-full p-2 text-xs text-ink-2 control-surface ${searchGlassClass} rounded-full border border-theme/30 dark:border-theme/40 hover:border-theme dark:hover:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 transition-all duration-200`}
                                                     aria-label={t('article.search.title')}
                                                     aria-expanded={isSearchExpanded}
                                                 >
@@ -477,7 +477,7 @@ function MobileMenu() {
                                                         onChange={(e) => setSearchValue(e.target.value)}
                                                         onKeyDown={(e) => e.key === 'Enter' && onSearch()}
                                                         placeholder={t('article.search.placeholder')}
-                                                        className={`w-full py-2 pl-8 pr-9 ${searchGlassClass} border border-theme/30 dark:border-theme/40 rounded-full text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:shadow-enhanced-lg focus:outline-none transition-all duration-200 text-xs`}
+                                                        className={`w-full py-2 pl-8 pr-9 control-surface ${searchGlassClass} border border-theme/30 dark:border-theme/40 rounded-full text-ink placeholder:text-control-placeholder focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:shadow-enhanced-lg focus:outline-none transition-all duration-200 text-xs`}
                                                         aria-controls={searchHistory.length > 0 ? "mobile-search-history" : undefined}
                                                         aria-expanded={isSearchExpanded}
                                                         autoComplete="off"
@@ -929,7 +929,7 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                             onChange={(e) => setValue(e.target.value)}
                             onKeyDown={handleKeyDown}
                             placeholder={getTranslatedText('article.search.placeholder', '搜索文章...')}
-                            className={`${getSearchInputWidthClass()} py-2 pl-8 pr-9 ${searchGlassClass} border border-theme/30 dark:border-theme/40 rounded-full text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:shadow-enhanced-lg transition-all duration-200 text-xs`}
+                            className={`${getSearchInputWidthClass()} py-2 pl-8 pr-9 control-surface ${searchGlassClass} border border-theme/30 dark:border-theme/40 rounded-full text-ink placeholder:text-control-placeholder focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:shadow-enhanced-lg transition-all duration-200 text-xs`}
                             aria-expanded={isExpanded}
                             autoComplete="off"
                             aria-autocomplete="list"

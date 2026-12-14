@@ -189,7 +189,7 @@ export function ArticleManagementTabs({
                   hover:scale-[0.98] active:scale-[0.96]
                   bg-transparent text-neutral-600 dark:text-neutral-300
                   border border-neutral-300/70 dark:border-neutral-600/70
-                  hover:bg-neutral-50/80 dark:hover:bg-neutral-750/80
+                  hover:bg-neutral-50/80 dark:hover:bg-neutral-700/80
                   hover:text-brand-text dark:hover:text-brand-text
                   hover:border-theme/50 dark:hover:border-theme/50
                   shadow-sm hover:shadow-md
@@ -221,7 +221,7 @@ export function ArticleManagementTabs({
                 min-h-[36px] sm:min-h-[44px] w-auto shrink-0 sm:w-full
                 ${tab.active
                   ? '!bg-transparent hover:!bg-transparent active:!bg-transparent !text-brand-text !shadow-md !border-2 !border-theme/60 dark:!border-theme/50 !ring-transparent focus-visible:!ring-brand/50'
-                  : '!bg-transparent !text-neutral-600 dark:!text-neutral-300 !border !border-neutral-300/70 dark:!border-neutral-600/70 hover:!bg-neutral-50/80 dark:hover:!bg-neutral-750/80 hover:!text-brand-text dark:hover:!text-brand-text hover:!border-theme/50 dark:hover:!border-theme/50 !shadow-sm hover:!shadow-md active:!bg-transparent'
+                  : '!bg-transparent !text-neutral-600 dark:!text-neutral-300 !border !border-neutral-300/70 dark:!border-neutral-600/70 hover:!bg-neutral-50/80 dark:hover:!bg-neutral-700/80 hover:!text-brand-text dark:hover:!text-brand-text hover:!border-theme/50 dark:hover:!border-theme/50 !shadow-sm hover:!shadow-md active:!bg-transparent'
                 }
               `}
             >

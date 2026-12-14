@@ -100,6 +100,10 @@
   --line-rgb: 209 213 219;           /* #D1D5DB = neutral/gray-300 */
   /* 玻璃拟态底色（保留身份；具体玻璃类仍在下方，逐步引用此变量） */
   --glass-rgb: 255 255 255;
+  /* 控件底色统一 token：按钮/搜索框/输入框禁止再写浅灰硬编码底色 */
+  --control-rgb: 255 255 255;
+  --control-hover-rgb: 242 242 247;
+  --control-placeholder-rgb: 107 114 128;
   /* hex 兼容镜像 */
   --bg-primary: #FFFFFF;
   --bg-secondary: #F2F2F7;
@@ -205,6 +209,9 @@
   --line-subtle-rgb: 55 65 81;         /* #374151 = neutral/gray-700 */
   --line-rgb: 75 85 99;                /* #4B5563 = neutral/gray-600 */
   --glass-rgb: 13 17 23;
+  --control-rgb: 33 38 45;             /* #21262D 深色控件底 */
+  --control-hover-rgb: 48 54 61;       /* #30363D */
+  --control-placeholder-rgb: 139 148 158;
   --shadow-enhanced: 0 1px 3px rgba(0, 0, 0, 0.30), 0 1px 2px rgba(0, 0, 0, 0.40);
   --shadow-enhanced-lg: 0 4px 6px rgba(0, 0, 0, 0.20), 0 1px 3px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(255, 255, 255, 0.05);
   --shadow-enhanced-xl: 0 10px 25px rgba(0, 0, 0, 0.30), 0 4px 10px rgba(0, 0, 0, 0.20), 0 0 0 1px rgba(255, 255, 255, 0.10);
@@ -437,35 +444,35 @@ html.dark body .nav-glass,
 }
 
 /* 智能毛玻璃系统 - 根据背景状态自动切换，高透明度 */
-:root[style*="--background-active: 1"] .glass-card {
+html[data-color-mode="light"][style*="--background-active: 1"] .glass-card {
   background: rgba(255, 255, 255, 0.75);
   backdrop-filter: blur(16px) saturate(180%) brightness(1.08);
   -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.08);
 }
 
-:root[style*="--background-active: 1"] [data-color-mode="dark"] .glass-card {
+html[data-color-mode="dark"][style*="--background-active: 1"] .glass-card {
   background: rgba(13, 17, 23, 0.75);
 }
 
-:root[style*="--background-active: 1"] .nav-glass {
+html[data-color-mode="light"][style*="--background-active: 1"] .nav-glass {
   background: rgba(255, 255, 255, 0.70);
   backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
   -webkit-backdrop-filter: blur(20px) saturate(220%) brightness(1.1);
 }
 
-:root[style*="--background-active: 1"] html[data-color-mode="dark"] .nav-glass {
+html[data-color-mode="dark"][style*="--background-active: 1"] .nav-glass {
   background: rgba(13, 17, 23, 0.95);
   backdrop-filter: blur(30px) saturate(150%) brightness(0.7);
   -webkit-backdrop-filter: blur(30px) saturate(150%) brightness(0.7);
 }
 
-:root[style*="--background-active: 1"] .tag-enhanced {
+html[data-color-mode="light"][style*="--background-active: 1"] .tag-enhanced {
   background: rgba(255, 255, 255, 0.80);
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
 }
 
-:root[style*="--background-active: 1"] [data-color-mode="dark"] .tag-enhanced {
+html[data-color-mode="dark"][style*="--background-active: 1"] .tag-enhanced {
   background: rgba(33, 38, 45, 0.80);
 }
 
@@ -836,14 +843,14 @@ html.dark body .nav-glass,
 }
 
 /* 背景图片状态下的glass-clear适配 - 确保透明效果 */
-:root[style*="--background-active: 1"] .glass-clear {
+html[data-color-mode="light"][style*="--background-active: 1"] .glass-clear {
   background: transparent;
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-:root[style*="--background-active: 1"] [data-color-mode="dark"] .glass-clear {
+html[data-color-mode="dark"][style*="--background-active: 1"] .glass-clear {
   background: transparent;
   backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
   -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
@@ -1347,16 +1354,18 @@ ul {
 
 .search-container input {
   transition: all 0.25s ease;
-  background-image: linear-gradient(to bottom, 
-    rgba(255, 255, 255, 0.95), 
-    rgba(255, 255, 255, 0.85)
+  background-color: rgb(var(--control-rgb) / 0.92);
+  background-image: linear-gradient(to bottom,
+    rgb(var(--control-rgb) / 0.95),
+    rgb(var(--control-rgb) / 0.85)
   );
 }
 
 [data-color-mode="dark"] .search-container input {
+  background-color: rgb(var(--control-rgb) / 0.92);
   background-image: linear-gradient(to bottom,
-    rgba(31, 41, 55, 0.95),
-    rgba(31, 41, 55, 0.85)
+    rgb(var(--control-rgb) / 0.95),
+    rgb(var(--control-rgb) / 0.85)
   );
 }
 
@@ -2852,16 +2861,18 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 /* 搜索框增强样式 */
 .search-container input {
   transition: all 0.25s ease;
-  background-image: linear-gradient(to bottom, 
-    rgba(255, 255, 255, 0.95), 
-    rgba(255, 255, 255, 0.85)
+  background-color: rgb(var(--control-rgb) / 0.92);
+  background-image: linear-gradient(to bottom,
+    rgb(var(--control-rgb) / 0.95),
+    rgb(var(--control-rgb) / 0.85)
   );
 }
 
 [data-color-mode="dark"] .search-container input {
+  background-color: rgb(var(--control-rgb) / 0.92);
   background-image: linear-gradient(to bottom,
-    rgba(31, 41, 55, 0.95),
-    rgba(31, 41, 55, 0.85)
+    rgb(var(--control-rgb) / 0.95),
+    rgb(var(--control-rgb) / 0.85)
   );
 }
 
@@ -4401,4 +4412,85 @@ html[data-color-mode="dark"] .toc-content em,
 html.dark .markdown-body em,
 html.dark .toc-content em {
   color: rgb(var(--text-2-rgb));
+}
+
+
+/* ===== 控件底色统一 token + 深色高特异性兜底 =====
+ * 根因：背景图激活时旧规则写成 :root[style] [data-color-mode="dark"] .glass-*，
+ * 但 style 与 data-color-mode 都在 <html> 同一元素上，后代选择器永远不匹配，
+ * 浅色玻璃底（特异性更高）便压过普通深色规则，出现浅底 + token 浅字。
+ * 上方已修正选择器；此处再以 html 前缀兜底，覆盖背景图/懒加载 CSS 顺序差异。 */
+.control-surface {
+  background-color: rgb(var(--control-rgb) / 0.88);
+  color: rgb(var(--text-2-rgb));
+  backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
+  -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.05);
+}
+.control-surface:hover {
+  background-color: rgb(var(--control-hover-rgb) / 0.94);
+}
+input.control-surface,
+textarea.control-surface,
+select.control-surface {
+  color: rgb(var(--text-1-rgb));
+}
+input::placeholder,
+textarea::placeholder {
+  color: rgb(var(--control-placeholder-rgb));
+  opacity: 1;
+}
+html[data-color-mode="dark"] .glass-card,
+html.dark .glass-card,
+html[data-color-mode="dark"] .glass-layer-2,
+html.dark .glass-layer-2,
+html[data-color-mode="dark"] .glass-layer-2-bg,
+html.dark .glass-layer-2-bg {
+  background-color: rgb(var(--surface-rgb) / 0.72);
+}
+html[data-color-mode="dark"] .glass-layer-1,
+html.dark .glass-layer-1,
+html[data-color-mode="dark"] .glass-layer-1-bg,
+html.dark .glass-layer-1-bg,
+html[data-color-mode="dark"] .glass-layer-3,
+html.dark .glass-layer-3,
+html[data-color-mode="dark"] .glass-layer-3-bg,
+html.dark .glass-layer-3-bg,
+html[data-color-mode="dark"] .glass-dropdown,
+html.dark .glass-dropdown,
+html[data-color-mode="dark"] .glass-pagination,
+html.dark .glass-pagination,
+html[data-color-mode="dark"] .tag-enhanced,
+html.dark .tag-enhanced,
+html[data-color-mode="dark"] .nav-glass,
+html.dark .nav-glass {
+  background-color: rgb(var(--control-rgb) / 0.88);
+}
+html[data-color-mode="dark"] button.glass-layer-1:hover,
+html.dark button.glass-layer-1:hover,
+html[data-color-mode="dark"] button.tag-enhanced:hover,
+html.dark button.tag-enhanced:hover,
+html[data-color-mode="dark"] .control-surface:hover,
+html.dark .control-surface:hover {
+  background-color: rgb(var(--control-hover-rgb) / 0.94);
+}
+html[data-color-mode="dark"] .search-container input,
+html.dark .search-container input,
+html[data-color-mode="dark"] input.control-surface,
+html.dark input.control-surface,
+html[data-color-mode="dark"] textarea.control-surface,
+html.dark textarea.control-surface,
+html[data-color-mode="dark"] select.control-surface,
+html.dark select.control-surface {
+  background-color: rgb(var(--control-rgb) / 0.94);
+  background-image: linear-gradient(to bottom,
+    rgb(var(--control-rgb) / 0.97),
+    rgb(var(--control-rgb) / 0.90));
+  color: rgb(var(--text-1-rgb));
+}
+html[data-color-mode="dark"] input::placeholder,
+html.dark input::placeholder,
+html[data-color-mode="dark"] textarea::placeholder,
+html.dark textarea::placeholder {
+  color: rgb(var(--control-placeholder-rgb));
+  opacity: 1;
 }

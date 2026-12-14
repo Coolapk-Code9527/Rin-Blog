@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 // 本仓 React 类型声明缺 lazy/Suspense 具名导出，走 React 命名空间
 const { lazy, Suspense } = React as any
 import { Helmet } from 'react-helmet-async'
@@ -17,26 +17,73 @@ import { TOCHeader } from './components/toc-header'
 
 // 路由级分包：除首页外页面按需加载（writing 含 monaco、files 含 xlsx/mammoth/epub、
 // feed 含 markdown/mermaid 等重依赖不再进首屏主包）
-const CallbackPage = lazy(() => import('./page/callback').then(m => ({ default: m.CallbackPage })))
-const FeedPage = lazy(() => import('./page/feed').then(m => ({ default: m.FeedPage })))
-const FilesPage = lazy(() => import('./page/files').then(m => ({ default: m.FilesPage })))
-const FriendsPage = lazy(() => import('./page/friends').then(m => ({ default: m.FriendsPage })))
-const HashtagPage = lazy(() => import('./page/hashtag.tsx').then(m => ({ default: m.HashtagPage })))
-const HashtagsPage = lazy(() => import('./page/hashtags.tsx').then(m => ({ default: m.HashtagsPage })))
-const Settings = lazy(() => import('./page/settings.tsx').then(m => ({ default: m.Settings })))
-const TimelinePage = lazy(() => import('./page/timeline').then(m => ({ default: m.TimelinePage })))
-const WritingPage = lazy(() => import('./page/writing').then(m => ({ default: m.WritingPage })))
-const SearchPage = lazy(() => import('./page/search.tsx').then(m => ({ default: m.SearchPage })))
-const NotFoundPage = lazy(() => import('./page/not-found.tsx').then(m => ({ default: m.NotFoundPage })))
+// 懒加载 chunk 失败（部署后旧 hash 失效/网络抖动）曾让 SPA 跳转整页空白：
+// 先自动重试一次，仍失败由 RouteMe 的 ErrorBoundary 给出重试/刷新兜底，
+// 不再把 rejection 抛到根节点拖垮整页。
+function lazyWithRetry(loader: () => Promise<{ default: React.ComponentType<any> }>) {
+  return function LazyRoute(props: Record<string, unknown>) {
+    const [attempt, setAttempt] = useState(0)
+    const Component = useMemo(() => lazy(async () => {
+      try {
+        return await loader()
+      } catch {
+        await new Promise(resolve => setTimeout(resolve, 600))
+        return loader()
+      }
+    }), [attempt])
+    return (
+      <ErrorBoundary
+        key={attempt}
+        fallback={<RouteErrorFallback onRetry={() => setAttempt(a => a + 1)} />}
+      >
+        <Component {...props} />
+      </ErrorBoundary>
+    )
+  }
+}
+function RouteErrorFallback({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div role="alert" className="w-full max-w-md mx-auto px-4 py-14 text-center">
+      <p className="text-base font-semibold text-ink mb-2">
+        {t('error.page_load_failed', { defaultValue: '页面加载失败' })}
+      </p>
+      <p className="text-sm text-ink-3 mb-5">
+        {t('error.page_load_failed_hint', { defaultValue: '可能是网络波动或版本更新，请重试。' })}
+      </p>
+      <div className="flex items-center justify-center gap-3">
+        <button type="button" onClick={onRetry}
+          className="control-surface px-4 py-2 rounded-control border border-line-subtle text-sm font-medium hover:text-brand-text focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+          {t('config.retry', { defaultValue: '重试' })}
+        </button>
+        <button type="button" onClick={() => window.location.reload()}
+          className="px-4 py-2 rounded-control bg-brand text-white text-sm font-medium hover:bg-brand-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+          {t('error.refresh_page', { defaultValue: '刷新页面' })}
+        </button>
+      </div>
+    </div>
+  )
+}
+const CallbackPage = lazyWithRetry(() => import('./page/callback').then(m => ({ default: m.CallbackPage })))
+const FeedPage = lazyWithRetry(() => import('./page/feed').then(m => ({ default: m.FeedPage })))
+const FilesPage = lazyWithRetry(() => import('./page/files').then(m => ({ default: m.FilesPage })))
+const FriendsPage = lazyWithRetry(() => import('./page/friends').then(m => ({ default: m.FriendsPage })))
+const HashtagPage = lazyWithRetry(() => import('./page/hashtag.tsx').then(m => ({ default: m.HashtagPage })))
+const HashtagsPage = lazyWithRetry(() => import('./page/hashtags.tsx').then(m => ({ default: m.HashtagsPage })))
+const Settings = lazyWithRetry(() => import('./page/settings.tsx').then(m => ({ default: m.Settings })))
+const TimelinePage = lazyWithRetry(() => import('./page/timeline').then(m => ({ default: m.TimelinePage })))
+const WritingPage = lazyWithRetry(() => import('./page/writing').then(m => ({ default: m.WritingPage })))
+const SearchPage = lazyWithRetry(() => import('./page/search.tsx').then(m => ({ default: m.SearchPage })))
+const NotFoundPage = lazyWithRetry(() => import('./page/not-found.tsx').then(m => ({ default: m.NotFoundPage })))
 
 // 页面 chunk 加载兜底：保留页眉页脚，内容区骨架占位，窄屏不白屏不跳版
 function PageFallback() {
   return (
-    <div className="w-full max-w-3xl mx-auto px-4 py-10 animate-pulse" aria-busy="true">
-      <div className="h-8 w-2/5 rounded-lg bg-neutral-200/70 dark:bg-neutral-700/50 mb-6" />
-      <div className="h-4 w-full rounded bg-neutral-200/60 dark:bg-neutral-700/40 mb-3" />
-      <div className="h-4 w-11/12 rounded bg-neutral-200/60 dark:bg-neutral-700/40 mb-3" />
-      <div className="h-4 w-3/5 rounded bg-neutral-200/60 dark:bg-neutral-700/40" />
+    <div className="w-full max-w-3xl mx-auto px-4 py-10 animate-pulse" aria-busy="true" role="status" aria-label="Loading">
+      <div className="h-8 w-2/5 rounded-lg bg-surface-secondary mb-6" />
+      <div className="h-4 w-full rounded bg-surface-secondary/80 mb-3" />
+      <div className="h-4 w-11/12 rounded bg-surface-secondary/80 mb-3" />
+      <div className="h-4 w-3/5 rounded bg-surface-secondary/80" />
     </div>
   )
 }
@@ -52,6 +99,7 @@ import { GlobalMusicPlayer } from './components/GlobalMusicPlayer'
 import { MusicProvider } from './context/MusicContext'
 import { ExtendedConfigProvider } from './context/ConfigContext'
 import { queryClient } from './lib/queryClient'
+import { ErrorBoundary } from './components/ErrorBoundary'
 
 import { SimpleClickEffectCanvas } from './components/effects/ClickEffectCanvas'
 

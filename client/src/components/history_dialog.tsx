@@ -94,7 +94,7 @@ export function HistoryDialog({
                 return (
                   <div 
                     key={item.id} 
-                    className={`p-4 hover:bg-gray-50 dark:hover:bg-gray-750 cursor-pointer ${
+                    className={`p-4 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer ${
                       isSelected ? 'bg-blue-50 dark:bg-blue-900/20' : ''
                     }`}
                     onClick={() => setSelectedItem(isSelected ? null : item.id)}

@@ -80,6 +80,9 @@ export default {
         'border-subtle': v('line-subtle'),
         // 玻璃拟态底色（配合 /alpha 使用，如 bg-glass/60）
         glass: v('glass'),
+        control: v('control'),
+        'control-hover': v('control-hover'),
+        'control-placeholder': v('control-placeholder'),
 
         // 旧背景名别名
         background: {

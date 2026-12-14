@@ -477,7 +477,7 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                                         setName(value);
                                     }}
                                     placeholder={t('sitename')}
-                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-surface text-ink placeholder:text-ink-3 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line"
+                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm control-surface placeholder:text-control-placeholder border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line"
                                 />
                                 <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-xs ${name.length > 45 ? 'text-warning' : name.length > 50 ? 'text-red-500' : 't-secondary'}`}>
                                     {name.length}/50
@@ -494,7 +494,7 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                                     }}
                                     placeholder={t('description')}
                                     rows={3}
-                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-surface text-ink placeholder:text-ink-3 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line resize-none"
+                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm control-surface placeholder:text-control-placeholder border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line resize-none"
                                 />
                                 <span className={`absolute right-3 top-3 text-xs ${desc.length > 180 ? 'text-warning' : desc.length > 200 ? 'text-red-500' : 't-secondary'}`}>
                                     {desc.length}/200
@@ -511,7 +511,7 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                                     }}
                                     placeholder={t('avatar.url')}
                                     type="url"
-                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-surface text-ink placeholder:text-ink-3 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line"
+                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm control-surface placeholder:text-control-placeholder border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line"
                                 />
                                 <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-xs ${avatar.length > 450 ? 'text-warning' : avatar.length > 500 ? 'text-red-500' : 't-secondary'}`}>
                                     {avatar.length}/500
@@ -528,7 +528,7 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                                     }}
                                     placeholder={t('url')}
                                     type="url"
-                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm bg-surface text-ink placeholder:text-ink-3 border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line"
+                                    className="w-full py-3 px-4 pr-16 rounded-xl font-medium text-sm control-surface placeholder:text-control-placeholder border border-line-subtle focus:outline-none focus:ring-2 focus:ring-theme/30 focus:border-theme focus:ring-offset-surface transition-all duration-200 ease-out hover:border-line"
                                 />
                                 <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-xs ${url.length > 450 ? 'text-warning' : url.length > 500 ? 'text-red-500' : 't-secondary'}`}>
                                     {url.length}/500

@@ -927,7 +927,7 @@ function ItemViewModeConfig({ title, description }: { title: string, description
                                     flex-1 !h-auto !px-3 !py-2.5 !rounded-lg !text-sm !gap-2 hover:!translate-y-0
                                     ${currentMode === option.key
                                         ? '!bg-theme/10 hover:!bg-theme/10 active:!bg-theme/10 !text-brand-text !border-theme/30 !shadow-sm !ring-transparent focus-visible:!ring-brand/50'
-                                        : '!bg-neutral-50 dark:!bg-neutral-800 !text-neutral-600 dark:!text-neutral-400 !border-line-subtle hover:!bg-neutral-100 dark:hover:!bg-neutral-750 hover:!text-neutral-600 dark:hover:!text-neutral-400 !shadow-none hover:!shadow-none'
+                                        : '!bg-neutral-50 dark:!bg-neutral-800 !text-neutral-600 dark:!text-neutral-400 !border-line-subtle hover:!bg-neutral-100 dark:hover:!bg-neutral-700 hover:!text-neutral-600 dark:hover:!text-neutral-400 !shadow-none hover:!shadow-none'
                                     }
                                 `}
                             >

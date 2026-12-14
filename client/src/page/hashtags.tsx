@@ -114,7 +114,7 @@ export function HashtagsPage() {
                                 {SORT_OPTIONS.map(opt => (
                                   <button
                                     key={opt.value}
-                                    className={`px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] flex-shrink-0 ${sort === opt.value ? 'bg-theme/10 text-brand-text border-theme/30 dark:bg-theme/20 dark:border-theme/25 shadow-enhanced backdrop-blur-sm' : `${tagGlassClass} text-ink-2 border-line-subtle/60 hover:bg-surface-secondary hover:text-brand-text shadow-enhanced`}`}
+                                    className={`px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] flex-shrink-0 ${sort === opt.value ? 'bg-theme/10 text-brand-text border-theme/30 dark:bg-theme/20 dark:border-theme/25 shadow-enhanced backdrop-blur-sm' : `control-surface border-line-subtle/60 hover:text-brand-text shadow-enhanced`}`}
                                     onClick={() => setSort(opt.value as any)}
                                   >
                                     {opt.label}

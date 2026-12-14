@@ -135,7 +135,7 @@ export function ViewToggle({ currentView, onViewChange, className = '', showButt
                         ${index === 0 ? 'rounded-l-xl' : index === viewOptions.length - 1 ? 'rounded-r-xl' : ''}
                         ${currentView === option.key
                             ? 'bg-theme/25 text-brand-text border-2 border-theme/40 dark:bg-theme/30 dark:border-theme/35 shadow-enhanced-lg'
-                            : `${buttonGlassClass} text-neutral-600 dark:text-neutral-300 border border-line-subtle/60 hover:bg-neutral-50 dark:hover:bg-neutral-750 hover:text-brand-text dark:hover:text-brand-text`
+                            : `${buttonGlassClass} text-neutral-600 dark:text-neutral-300 border border-line-subtle/60 hover:bg-neutral-50 dark:hover:bg-neutral-700 hover:text-brand-text dark:hover:text-brand-text`
                         }
                     `}
                     aria-label={option.label}

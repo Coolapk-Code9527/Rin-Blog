@@ -27,6 +27,7 @@ export function reportClientError(kind: string, error: unknown): void {
 }
 
 interface Props {
+  key?: string | number;
   children: ReactNode;
   fallback?: ReactNode;
   onError?: (error: Error, errorInfo: ErrorInfo) => void;
