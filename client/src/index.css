@@ -1839,6 +1839,47 @@ button[role="option"] > * {
   opacity: 0;
 }
 
+/* 移动端目录弹窗专用定位（toc-header 传 className/overlayClassName，
+   react-modal 因此不注入默认内联样式）。不依赖上方全局规则的
+   flex 居中 + position:static 组合：遮罩自带 grid 居中与安全边距，
+   内容盒自带尺寸上限并显式清掉 transform/animation——此前内联
+   translate(-50%,-50%) 与 static 定位叠加时弹窗整体左上偏移半个
+   容器，删掉内联 transform 后若任一层样式来自旧缓存仍会偏。
+   !important 只为压过上方全局 .ReactModal__* 的同名 !important。 */
+.ReactModal__Overlay.toc-modal-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  display: grid !important;
+  place-items: center !important;
+  padding: 1rem;
+  box-sizing: border-box;
+  background-color: rgba(0, 0, 0, 0.5);
+  overflow: hidden !important;
+}
+
+.ReactModal__Content.toc-modal-content {
+  position: relative !important;
+  inset: auto !important;
+  margin: auto !important;
+  transform: none !important;
+  animation: none !important;
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 26rem);
+  max-width: 100%;
+  min-width: 0;
+  max-height: min(82dvh, calc(100dvh - 2rem));
+  padding: 0;
+  border: none;
+  border-radius: 16px;
+  background: none;
+  outline: none;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
 .ani-show {
   animation: anvil 0.5s cubic-bezier(0.38, 0.1, 0.36, 0.9) forwards;
 }
