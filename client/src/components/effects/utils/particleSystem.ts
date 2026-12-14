@@ -6,6 +6,7 @@
 
 import { Particle, ClickEffectConfig, ThemeColors, PerformanceMetrics } from '../types/clickEffect';
 import { MODAL_Z_INDEX } from '../../../utils/modal-config';
+import { TOKENS } from '../../../lib/tokens';
 
 // 全局实例计数器，防止多个实例
 let instanceCount = 0;
@@ -137,7 +138,7 @@ export class ParticleSystem {
     // 执行多次渲染操作，充分预热Canvas和GPU
     for (let i = 0; i < 5; i++) {
       this.ctx.globalAlpha = 0.5;
-      this.ctx.fillStyle = '#007AFF';
+      this.ctx.fillStyle = TOKENS.brand;
       this.ctx.beginPath();
       this.ctx.arc(i * 10, i * 10, 5, 0, Math.PI * 2);
       this.ctx.fill();

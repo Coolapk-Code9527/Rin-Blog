@@ -4,7 +4,7 @@
  */
 import React from 'react';
 
-// 统一的z-index层级管理
+// 统一的z-index层级管理（与 index.css --z-* 变量 / tailwind zIndex token 同步，改值三处一起改）
 export const MODAL_Z_INDEX = {
   // 基础层级
   BASE: 10000,

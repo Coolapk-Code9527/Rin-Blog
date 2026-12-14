@@ -27,7 +27,7 @@ export function UnauthorizedAccess({
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4">
-      <div className={`max-w-md w-full ${glassClass} rounded-2xl border border-gray-200/60 dark:border-gray-700/60 p-8 text-center`}>
+      <div className={`max-w-md w-full ${glassClass} rounded-2xl border border-line-subtle/60 p-8 text-center`}>
         {/* 图标 */}
         <div className="mb-6">
           <div className="w-16 h-16 mx-auto bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center">
@@ -66,7 +66,7 @@ export function UnauthorizedAccess({
         </div>
 
         {/* 额外信息 */}
-        <div className="mt-8 pt-6 border-t border-gray-200/60 dark:border-gray-700/60">
+        <div className="mt-8 pt-6 border-t border-line-subtle/60">
           <p className="text-sm text-gray-500 dark:text-gray-400">
             {t('unauthorized.help', { 
               defaultValue: '如需获得管理员权限，请联系网站管理员。' 

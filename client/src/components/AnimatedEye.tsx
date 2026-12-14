@@ -79,8 +79,8 @@ export const AnimatedEye = ({
    */
   const getColors = () => {
     const defaultColors = {
-      eyeSocket: 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800',
-      eyeball: `${glassClass} border border-gray-200/60 dark:border-gray-700/60`,
+      eyeSocket: 'border-line bg-white dark:bg-gray-800',
+      eyeball: `${glassClass} border border-line-subtle/60`,
       pupil: 'bg-gray-900 dark:bg-white',
       highlight: 'bg-white dark:bg-gray-200'
     };

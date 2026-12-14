@@ -495,30 +495,34 @@ export function FileManager({
           });
           const data = await res.json();
           if (res.status === 409 && data.error) {
-            // 冲突，尝试获取引用详情
-            const refRes = await fetch(`${endpoint}/files/${file.id}`, { headers: headersWithAuth() });
-            const refData = await refRes.json();
-            if (refRes.ok && refData.references && refData.references.length > 0) {
-                  showConfirm(
-                    t('files.delete_error', { error: data.error }) + '\n' + t('files.ref_detail') + '\n' + refData.references.map((r:any) => `${r.title || t('files.ref_no_title')}`).join('\n') + '\n' + t('files.force_delete_confirm'),
-                    '',
-                    async () => {
-                const forceRes = await fetch(`${endpoint}/files/${file.id}`, {
+            // 引用冲突：尽量附引用详情，拿不到详情也给强制删除的二次确认（不再死路报错）
+            let refDetail = '';
+            try {
+              const refRes = await fetch(`${endpoint}/files/${file.id}`, { headers: headersWithAuth() });
+              const refData = await refRes.json();
+              if (refRes.ok && refData.references && refData.references.length > 0) {
+                refDetail = '\n' + t('files.ref_detail') + '\n' + refData.references.map((r:any) => `${r.title || t('files.ref_no_title')}`).join('\n');
+              }
+            } catch { /* 引用详情拉取失败不阻断强制删除确认 */ }
+            showConfirm(
+              t('files.delete_error', { error: data.error }) + refDetail + '\n' + t('files.force_delete_confirm'),
+              '',
+              async () => {
+                // 真正强制删除：带 force=true，服务端跳过引用检查并解除 feed_files 关联
+                const forceRes = await fetch(`${endpoint}/files/${file.id}?force=true`, {
                   method: 'DELETE',
                   headers: headersWithAuth(),
                 });
-                const forceData = await forceRes.json();
+                const forceData = await forceRes.json().catch(() => ({}));
                 if (!forceRes.ok || forceData.error) {
-                        showToast(t('files.delete_error', { error: forceData.error || forceRes.status }), 'error');
+                  showToast(t('files.delete_error', { error: forceData.error || forceRes.status }), 'error');
                 } else {
                   setSelectedFiles(prev => prev.filter(f => f.id !== file.id));
+                  showToast(t('files.delete_success'), 'info');
                   refreshFiles();
                 }
               }
-                  );
-            } else {
-                  showToast(t('files.delete_error', { error: data.error }), 'error');
-            }
+            );
           } else if (!res.ok || data.error) {
             showToast(t('files.delete_error', { error: data.error || res.status }), 'error');
           } else {
@@ -586,7 +590,7 @@ export function FileManager({
         } else {
           setSyncDetailOpen(true);
         }
-        refreshFiles(true); // 同步后自动刷新
+        refreshFiles(); // 同步后只失效列表缓存刷新，不整页 reload，结果弹窗保留可看
       } else {
         const errorMessage = t('files.sync_failed', { error: data.error || res.status });
         setSyncResult(errorMessage);
@@ -866,7 +870,7 @@ export function FileManager({
         {Array.from({ length: itemsPerPage }, (_, i) => (
           <div
             key={i}
-            className="flex flex-row p-1.5 sm:p-2 md:p-3 rounded-lg sm:rounded-xl border border-gray-300 dark:border-gray-600 animate-pulse"
+            className="flex flex-row p-1.5 sm:p-2 md:p-3 rounded-lg sm:rounded-xl border border-line animate-pulse"
           >
             {/* 左侧图标骨架 */}
             <div className="flex-shrink-0 mr-3">
@@ -915,7 +919,7 @@ export function FileManager({
                 hover:shadow-md hover:scale-[1.005]
                 ${selectedFiles.some(f => f.id === file.id)
                   ? 'border-theme ring-2 ring-theme/20 bg-theme/5'
-                  : 'border-gray-300 dark:border-gray-600 hover:border-theme/70'
+                  : 'border-line hover:border-theme/70'
                 }
               `}
               onClick={() => handleFileClick(file)}
@@ -1073,8 +1077,8 @@ export function FileManager({
     // 直接渲染后端分页数据，无需slice
     return (
       <div className="overflow-x-auto w-full">
-        <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-          <thead className="border-b border-gray-300 dark:border-gray-600">
+        <table className="min-w-full divide-y divide-line-subtle">
+          <thead className="border-b border-line">
             <tr>
               {showSelector && multipleState && (
                 <th scope="col" className="px-4 py-3 w-10"></th>
@@ -1118,7 +1122,7 @@ export function FileManager({
               <th scope="col" className="px-4 py-3 w-32"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-300 dark:divide-gray-600">
+          <tbody className="divide-y divide-line">
             {displayFiles.map(file => (
               <tr 
                 key={file.id}
@@ -1140,7 +1144,7 @@ export function FileManager({
                             : [...prev, file];
                         });
                       }}
-                      className="rounded border-gray-300 text-theme focus:ring-theme cursor-pointer"
+                      className="rounded border-gray-300 text-brand-text focus:ring-theme cursor-pointer"
                     />
                   </td>
                 )}
@@ -1246,7 +1250,7 @@ export function FileManager({
               }}
               className={`h-10 px-3 rounded transition-all duration-200 whitespace-nowrap ${
                 index === breadcrumbs.length - 1
-                  ? 'font-medium text-theme bg-theme/10'
+                  ? 'font-medium text-brand-text bg-theme/10'
                   : 'text-gray-600 dark:text-gray-300 hover:bg-white/50 dark:hover:bg-gray-800/50'
               } text-sm flex items-center`}
               style={{ minWidth: 44 }}
@@ -1362,12 +1366,12 @@ export function FileManager({
             <div className="text-center space-y-4">
               {/* 上传图标 */}
               <div className="w-16 h-16 mx-auto rounded-full bg-theme/20 flex items-center justify-center animate-bounce">
-                <i className="ri-upload-cloud-2-line text-3xl text-theme"></i>
+                <i className="ri-upload-cloud-2-line text-3xl text-brand-text"></i>
               </div>
 
               {/* 提示文字 */}
               <div className="space-y-2">
-                <h3 className="text-xl font-semibold text-theme">
+                <h3 className="text-xl font-semibold text-brand-text">
                   {t('files.drag_to_upload', { defaultValue: '松开上传文件' })}
                 </h3>
                 <p className="text-sm text-gray-600 dark:text-gray-300 max-w-xs mx-auto">
@@ -1386,7 +1390,7 @@ export function FileManager({
         </div>
       )}
       {/* 简化工具栏 - 完全透明融合背景，移动端紧凑 */}
-      <div className="border-b border-gray-200/60 dark:border-gray-700/60 px-2 py-1.5 sm:px-3 sm:py-2">
+      <div className="border-b border-line-subtle/60 px-2 py-1.5 sm:px-3 sm:py-2">
         {/* 移动端面包屑 - 紧凑间距 */}
         <div className="block sm:hidden mb-1.5">
           {renderBreadcrumbs()}
@@ -1404,7 +1408,7 @@ export function FileManager({
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <i className={`transition-all duration-200 ${
                 search !== debouncedSearch
-                  ? 'ri-loader-4-line animate-spin text-theme'
+                  ? 'ri-loader-4-line animate-spin text-brand-text'
                   : 'ri-search-line text-gray-400 dark:text-gray-500'
               }`}></i>
             </div>
@@ -1415,7 +1419,7 @@ export function FileManager({
               placeholder={t('files.search_placeholder')}
               className={`
                 block w-full pl-10 pr-10 py-2.5
-                border border-gray-300 dark:border-gray-600
+                border border-line
                 rounded-lg bg-transparent
                 text-gray-900 dark:text-white
                 placeholder-gray-500 dark:placeholder-gray-400
@@ -1446,7 +1450,7 @@ export function FileManager({
                   setCurrentPage(1);
                 }}
                 className={`
-                  h-10 px-3 border border-gray-300 dark:border-gray-600
+                  h-10 px-3 border border-line
                   rounded-lg bg-transparent
                   text-gray-900 dark:text-white
                   focus:ring-2 focus:ring-theme/20 focus:border-theme
@@ -1474,7 +1478,7 @@ export function FileManager({
                   setCurrentPage(1);
                 }}
                 className={`
-                  h-10 px-3 border border-gray-300 dark:border-gray-600
+                  h-10 px-3 border border-line
                   rounded-lg bg-transparent
                   text-gray-900 dark:text-white
                   focus:ring-2 focus:ring-theme/20 focus:border-theme
@@ -1492,7 +1496,7 @@ export function FileManager({
 
             {/* 视图切换按钮组 - 统一样式 */}
             <div className={`
-              flex rounded-lg border border-gray-300 dark:border-gray-600
+              flex rounded-lg border border-line
               overflow-hidden
               transition-all duration-200
             `}>
@@ -1583,7 +1587,7 @@ export function FileManager({
                         } else {
                           setSyncDetailOpen(true);
                         }
-                        refreshFiles(true);
+                        refreshFiles(); // 同上：不整页刷新，保留同步结果
                       } else {
                         setSyncResult(t('files.r2sync_failed', { error: data.error || res.status }));
                         setSyncDetailOpen(true);
@@ -1641,7 +1645,7 @@ export function FileManager({
             <div className="flex items-center justify-center gap-2">
               <button
                 onClick={handleBatchDownload}
-                className="flex items-center justify-center w-8 h-8 border border-gray-300 dark:border-gray-600 text-green-700 dark:text-green-400 rounded-md transition-all hover:border-green-400 dark:hover:border-green-500 hover:text-green-800 dark:hover:text-green-300"
+                className="flex items-center justify-center w-8 h-8 border border-line text-green-700 dark:text-green-400 rounded-md transition-all hover:border-green-400 dark:hover:border-green-500 hover:text-green-800 dark:hover:text-green-300"
                 title={t('files.download')}
               >
                 <i className="ri-download-2-line text-sm"></i>
@@ -1649,7 +1653,7 @@ export function FileManager({
 
               <button
                 onClick={handleBatchMove}
-                className="flex items-center justify-center w-8 h-8 border border-gray-300 dark:border-gray-600 text-purple-700 dark:text-purple-400 rounded-md transition-all hover:border-purple-400 dark:hover:border-purple-500 hover:text-purple-800 dark:hover:text-purple-300"
+                className="flex items-center justify-center w-8 h-8 border border-line text-purple-700 dark:text-purple-400 rounded-md transition-all hover:border-purple-400 dark:hover:border-purple-500 hover:text-purple-800 dark:hover:text-purple-300"
                 title={t('files.move')}
               >
                 <i className="ri-folder-transfer-line text-sm"></i>
@@ -1657,7 +1661,7 @@ export function FileManager({
 
               <button
                 onClick={handleBatchDelete}
-                className="flex items-center justify-center w-8 h-8 border border-gray-300 dark:border-gray-600 text-red-700 dark:text-red-400 rounded-md transition-all hover:border-red-400 dark:hover:border-red-500 hover:text-red-800 dark:hover:text-red-300"
+                className="flex items-center justify-center w-8 h-8 border border-line text-red-700 dark:text-red-400 rounded-md transition-all hover:border-red-400 dark:hover:border-red-500 hover:text-red-800 dark:hover:text-red-300"
                 title={t('files.delete')}
               >
                 <i className="ri-delete-bin-line text-sm"></i>
@@ -1666,7 +1670,7 @@ export function FileManager({
               {showSelector && (
                 <button
                   onClick={handleConfirmSelection}
-                  className="flex items-center justify-center w-8 h-8 border border-gray-300 dark:border-gray-600 text-theme rounded-md transition-all hover:border-theme hover:text-theme font-medium"
+                  className="flex items-center justify-center w-8 h-8 border border-line text-brand-text rounded-md transition-all hover:border-theme hover:text-brand-text font-medium"
                   title={t('files.confirm_selection')}
                 >
                   <i className="ri-check-line text-sm"></i>
@@ -1679,7 +1683,7 @@ export function FileManager({
           <div className="hidden sm:flex items-center justify-center gap-3 px-3 py-2">
             {/* 选择计数 - 图标化显示 */}
             <div className="flex items-center gap-2 text-sm font-medium text-gray-600 dark:text-gray-400">
-              <i className="ri-checkbox-multiple-line text-theme"></i>
+              <i className="ri-checkbox-multiple-line text-brand-text"></i>
               <span>{selectedFiles.length}</span>
             </div>
 
@@ -1690,7 +1694,7 @@ export function FileManager({
             <div className="flex items-center gap-2">
               <button
                 onClick={handleBatchDownload}
-                className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 text-green-700 dark:text-green-400 rounded-md transition-all hover:border-green-400 dark:hover:border-green-500 hover:text-green-800 dark:hover:text-green-300"
+                className="px-2 py-1 text-sm border border-line text-green-700 dark:text-green-400 rounded-md transition-all hover:border-green-400 dark:hover:border-green-500 hover:text-green-800 dark:hover:text-green-300"
                 title={t('files.download')}
               >
                 <i className="ri-download-2-line mr-1"></i>
@@ -1699,7 +1703,7 @@ export function FileManager({
 
               <button
                 onClick={handleBatchMove}
-                className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 text-purple-700 dark:text-purple-400 rounded-md transition-all hover:border-purple-400 dark:hover:border-purple-500 hover:text-purple-800 dark:hover:text-purple-300"
+                className="px-2 py-1 text-sm border border-line text-purple-700 dark:text-purple-400 rounded-md transition-all hover:border-purple-400 dark:hover:border-purple-500 hover:text-purple-800 dark:hover:text-purple-300"
                 title={t('files.move')}
               >
                 <i className="ri-folder-transfer-line mr-1"></i>
@@ -1708,7 +1712,7 @@ export function FileManager({
 
               <button
                 onClick={handleBatchDelete}
-                className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 text-red-700 dark:text-red-400 rounded-md transition-all hover:border-red-400 dark:hover:border-red-500 hover:text-red-800 dark:hover:text-red-300"
+                className="px-2 py-1 text-sm border border-line text-red-700 dark:text-red-400 rounded-md transition-all hover:border-red-400 dark:hover:border-red-500 hover:text-red-800 dark:hover:text-red-300"
                 title={t('files.delete')}
               >
                 <i className="ri-delete-bin-line mr-1"></i>
@@ -1718,7 +1722,7 @@ export function FileManager({
               {showSelector && (
                 <button
                   onClick={handleConfirmSelection}
-                  className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 text-theme rounded-md transition-all hover:border-theme hover:text-theme font-medium"
+                  className="px-2 py-1 text-sm border border-line text-brand-text rounded-md transition-all hover:border-theme hover:text-brand-text font-medium"
                   title={t('files.confirm_selection')}
                 >
                   <i className="ri-check-line mr-1"></i>

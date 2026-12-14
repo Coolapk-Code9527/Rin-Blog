@@ -49,10 +49,10 @@ export function TOCHeader({ TOC }: { TOC: () => JSX.Element }) {
         }}
         onRequestClose={() => setIsOpened(false)}
       >
-        <div className={`w-[85vw] sm:w-[60vw] lg:w-[40vw] overflow-hidden relative t-primary ${glassClass} rounded-2xl p-5 max-h-[70vh] overflow-y-auto shadow-enhanced-xl border border-neutral-200/60 dark:border-neutral-700/60`}>
+        <div className={`w-[85vw] sm:w-[60vw] lg:w-[40vw] overflow-hidden relative t-primary ${glassClass} rounded-2xl p-5 max-h-[70vh] overflow-y-auto shadow-enhanced-xl border border-line-subtle/60`}>
           <div className="flex justify-between items-center mb-2 pb-2 border-b border-gray-100 dark:border-gray-700">
             <h3 className="font-medium flex items-center gap-2">
-              <i className="ri-list-unordered text-theme"></i>
+              <i className="ri-list-unordered text-brand-text"></i>
               {t("toc.title", { defaultValue: "目录" })}
             </h3>
             <IconButton

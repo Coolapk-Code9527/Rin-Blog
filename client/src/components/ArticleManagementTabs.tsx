@@ -160,7 +160,7 @@ export function ArticleManagementTabs({
       {/* 标签页容器 - 窄屏单行横向滚动（文字常显，不再只剩图标/折两行），sm 以上恢复网格 */}
       <div className={`
         ${glassClass}
-        border border-neutral-200/60 dark:border-neutral-700/60
+        border border-line-subtle/60
         rounded-xl p-2 sm:p-3
         flex sm:grid gap-1.5 sm:gap-2
         w-full min-w-0 max-w-full
@@ -189,7 +189,7 @@ export function ArticleManagementTabs({
                   bg-transparent text-neutral-600 dark:text-neutral-300
                   border border-neutral-300/70 dark:border-neutral-600/70
                   hover:bg-neutral-50/80 dark:hover:bg-neutral-750/80
-                  hover:text-theme dark:hover:text-theme
+                  hover:text-brand-text dark:hover:text-brand-text
                   hover:border-theme/50 dark:hover:border-theme/50
                   shadow-sm hover:shadow-md
                   min-h-[36px] sm:min-h-[44px] w-auto shrink-0 sm:w-full
@@ -216,8 +216,8 @@ export function ArticleManagementTabs({
                 hover:scale-[0.98] active:scale-[0.96]
                 min-h-[36px] sm:min-h-[44px] w-auto shrink-0 sm:w-full
                 ${tab.active
-                  ? 'bg-transparent text-theme shadow-md border-2 border-theme/60 dark:border-theme/50'
-                  : 'bg-transparent text-neutral-600 dark:text-neutral-300 border border-neutral-300/70 dark:border-neutral-600/70 hover:bg-neutral-50/80 dark:hover:bg-neutral-750/80 hover:text-theme dark:hover:text-theme hover:border-theme/50 dark:hover:border-theme/50 shadow-sm hover:shadow-md'
+                  ? 'bg-transparent text-brand-text shadow-md border-2 border-theme/60 dark:border-theme/50'
+                  : 'bg-transparent text-neutral-600 dark:text-neutral-300 border border-neutral-300/70 dark:border-neutral-600/70 hover:bg-neutral-50/80 dark:hover:bg-neutral-750/80 hover:text-brand-text dark:hover:text-brand-text hover:border-theme/50 dark:hover:border-theme/50 shadow-sm hover:shadow-md'
                 }
               `}
               title={tab.title}

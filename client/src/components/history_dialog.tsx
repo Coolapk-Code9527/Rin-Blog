@@ -41,7 +41,7 @@ export function HistoryDialog({
       style={{ zIndex: MODAL_Z_INDEX.MODAL }}
     >
       <div className={`${MODAL_CONTAINER_CLASSES.large} w-full max-w-3xl`}>
-        <div className="flex justify-between items-center border-b border-gray-200 dark:border-gray-700 p-4">
+        <div className="flex justify-between items-center border-b border-line-subtle p-4">
           <h3 className="font-medium text-lg">{t('history.title')}</h3>
           <div className="flex items-center gap-2">
             <button
@@ -57,7 +57,7 @@ export function HistoryDialog({
         </div>
         
         {showConfirm && (
-          <div className="p-4 bg-red-50 dark:bg-red-900/20 border-b border-gray-200 dark:border-gray-700">
+          <div className="p-4 bg-red-50 dark:bg-red-900/20 border-b border-line-subtle">
             <p className="text-sm text-red-600 dark:text-red-400 mb-2">{t('history.confirm_clear')}</p>
             <div className="flex justify-end gap-2">
               <button 
@@ -67,7 +67,7 @@ export function HistoryDialog({
                 {t('cancel')}
               </button>
               <button 
-                className="px-3 py-1 bg-red-500 text-white rounded text-sm"
+                className="px-3 py-1 bg-danger hover:bg-danger-hover text-white rounded text-sm"
                 onClick={() => {
                   onClear();
                   setShowConfirm(false);
@@ -86,7 +86,7 @@ export function HistoryDialog({
               <p>{t('history.empty')}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 divide-y divide-gray-200 dark:divide-gray-700">
+            <div className="grid grid-cols-1 divide-y divide-line-subtle">
               {history.map((item) => {
                 const date = new Date(item.timestamp);
                 const isSelected = selectedItem === item.id;
@@ -145,7 +145,7 @@ export function HistoryDialog({
           )}
         </div>
         
-        <div className="border-t border-gray-200 dark:border-gray-700 p-4 flex justify-end">
+        <div className="border-t border-line-subtle p-4 flex justify-end">
           <button
             className="px-4 py-2 bg-theme text-white rounded-md"
             onClick={onClose}

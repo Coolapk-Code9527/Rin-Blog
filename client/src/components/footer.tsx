@@ -86,7 +86,7 @@ function Footer() {
                 {/* 标签式页脚信息 */}
                 <div className="flex flex-wrap justify-center items-center gap-2">
                     {/* 版权和Powered by合并标签 */}
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 text-white text-xs font-medium rounded-md shadow-sm">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-success text-white text-xs font-medium rounded-md shadow-sm">
                         <i className="ri-copyright-line"></i>
                         <span
                             onDoubleClick={() => {
@@ -127,7 +127,7 @@ function Footer() {
                             position="top center"
                             arrow={false}
                             closeOnDocumentClick>
-                            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-enhanced-lg border border-neutral-200/60 dark:border-neutral-700/60 p-4 min-w-[200px]">
+                            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-enhanced-lg border border-line-subtle/60 p-4 min-w-[200px]">
                                 <div className="flex items-center gap-2 mb-3">
                                     <i className="ri-rss-fill text-orange-500"></i>
                                     <p className='font-semibold text-gray-900 dark:text-gray-100'>
@@ -137,21 +137,21 @@ function Footer() {
                                 <div className="space-y-2">
                                     <a
                                         href='/sub/rss.xml'
-                                        className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-theme dark:hover:text-theme hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
+                                        className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
                                     >
                                         <i className="ri-file-text-line"></i>
                                         RSS
                                     </a>
                                     <a
                                         href='/sub/atom.xml'
-                                        className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-theme dark:hover:text-theme hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
+                                        className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
                                     >
                                         <i className="ri-file-code-line"></i>
                                         Atom
                                     </a>
                                     <a
                                         href='/sub/rss.json'
-                                        className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-theme dark:hover:text-theme hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
+                                        className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-lg transition-colors duration-200"
                                     >
                                         <i className="ri-file-code-line"></i>
                                         JSON

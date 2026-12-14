@@ -163,7 +163,7 @@ export function StandardPageLayout({
       ${getTitleHeightClass(finalConfig.title.height)}
       ${finalConfig.title.background ? 'bg-gray-50/50 dark:bg-gray-800/50' : ''}
       flex items-center justify-between px-6
-      ${finalConfig.title.showDivider ? 'border-b border-gray-200/60 dark:border-gray-700/60' : ''}
+      ${finalConfig.title.showDivider ? 'border-b border-line-subtle/60' : ''}
     `}>
       <div className="flex-1 min-w-0">
         {title}
@@ -182,7 +182,7 @@ export function StandardPageLayout({
       ${getActionsHeightClass(finalConfig.actions.height)}
       ${finalConfig.actions.background ? 'bg-gray-50/50 dark:bg-gray-800/50' : ''}
       flex items-center justify-between px-6
-      border-t border-gray-200/60 dark:border-gray-700/60
+      border-t border-line-subtle/60
     `}>
       {actions}
     </div>
@@ -224,7 +224,7 @@ export function StandardPageLayout({
             ${getActionsHeightClass(finalConfig.actions.height)}
             ${finalConfig.actions.background ? 'bg-gray-50/50 dark:bg-gray-800/50' : ''}
             flex items-center justify-between px-6
-            border-b border-gray-200/60 dark:border-gray-700/60
+            border-b border-line-subtle/60
           `}>
             {topActions}
           </div>

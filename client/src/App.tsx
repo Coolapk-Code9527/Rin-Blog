@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 // 本仓 React 类型声明缺 lazy/Suspense 具名导出，走 React 命名空间
 const { lazy, Suspense } = React as any
 import { Helmet } from 'react-helmet-async'
-import { getCookie } from 'typescript-cookie'
+import { getCookie, removeCookie } from 'typescript-cookie'
 import { DefaultParams, PathPattern, Route, Switch, useRoute } from 'wouter'
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import Footer from './components/footer'
@@ -142,6 +142,10 @@ function App() {
   const ref = useRef(false)
   const { t } = useTranslation()
   const [profile, setProfile] = useState<Profile | undefined>()
+  // profile 加载失败/超时/token 过期：写作/文件/设置页以「有 token 且无 profile」判加载中，
+  // 失败若不处置会无限转圈。失败时清掉失效 token 并给出错误态横幅（重试/重新登录）。
+  const [profileError, setProfileError] = useState<'expired' | 'failed' | null>(null)
+  const [profileRetrying, setProfileRetrying] = useState(false)
 
   // 立即同步读取sessionStorage配置，避免使用默认配置导致的闪现
   const [config, setConfig] = useState<ConfigWrapper>(() => {
@@ -245,6 +249,54 @@ function App() {
     loadConfigFromServer();
   }
 
+  // 加载登录用户信息：8 秒超时；401/403 视为 token 过期并清除（否则受保护页无限转圈），
+  // 网络失败保留 token 给重试机会，但同样亮出错误态而不是静默转圈。
+  const loadProfile = () => {
+    if (!getCookie('token')) return;
+    let settled = false;
+    const fail = (kind: 'expired' | 'failed') => {
+      if (settled) return;
+      settled = true;
+      if (kind === 'expired') removeCookie('token');
+      setProfileError(kind);
+      setProfileRetrying(false);
+    };
+    const timer = setTimeout(() => fail('failed'), 8000);
+    client.user.profile.get({
+      headers: headersWithAuth()
+    }).then(({ data, error }) => {
+      clearTimeout(timer);
+      if (data && typeof data !== 'string' && (data as any).id !== undefined) {
+        settled = true;
+        setProfile({
+          id: data.id,
+          avatar: data.avatar || '',
+          permission: data.permission,
+          name: data.username
+        });
+        setProfileError(null);
+        setProfileRetrying(false);
+      } else {
+        const status = (error as any)?.status;
+        fail(status === 401 || status === 403 ? 'expired' : 'failed');
+      }
+    }).catch((error) => {
+      clearTimeout(timer);
+      console.warn('Failed to load user profile:', error);
+      fail('failed');
+    });
+  }
+
+  const retryProfile = () => {
+    // token 已被清（过期）时重试无意义，直接刷新走未登录态（受保护页显示登录入口）
+    if (!getCookie('token')) {
+      window.location.reload();
+      return;
+    }
+    setProfileRetrying(true);
+    loadProfile();
+  }
+
   useEffect(() => {
     if (ref.current) return
 
@@ -253,26 +305,8 @@ function App() {
       // 第一优先级：配置API（关键路径）
       loadConfig(true);
 
-      // 延迟100ms后加载用户信息（优化：添加错误处理）
-      setTimeout(() => {
-        if (getCookie('token')?.length ?? 0 > 0) {
-          client.user.profile.get({
-            headers: headersWithAuth()
-          }).then(({ data }) => {
-            if (data && typeof data !== 'string') {
-              setProfile({
-                id: data.id,
-                avatar: data.avatar || '',
-                permission: data.permission,
-                name: data.username
-              })
-            }
-          }).catch((error) => {
-            console.warn('Failed to load user profile:', error);
-            // 用户信息加载失败不影响主要功能
-          })
-        }
-      }, 100);
+      // 延迟100ms后加载用户信息（带超时/错误态，见 loadProfile）
+      setTimeout(() => { loadProfile(); }, 100);
 
       // 过期缓存清理现在由SimpleCacheManager自动处理
     };
@@ -372,18 +406,18 @@ function App() {
 
 
                 <RouteMe path="/writing">
-                  <WritingPage />
+                  <WritingPage key="new" />
                 </RouteMe>
 
                 <RouteMe path="/writing/:id">
                   {({ id }) => {
-                    // 如果id是"new"，则不传递id参数，保持与/writing路由一致
+                    // 按文章 id 加 key 强制重挂，避免 /writing/1 → /writing/2 串内容
                     if (id === "new") {
-                      return <WritingPage />
+                      return <WritingPage key="new" />
                     }
                     const id_num = tryInt(0, id)
                     return (
-                      <WritingPage id={id_num} />
+                      <WritingPage key={id_num} id={id_num} />
                     )
                   }}
                 </RouteMe>
@@ -437,6 +471,37 @@ function App() {
               </Switch>
               <BackToTop />
               <GlobalMusicPlayer />
+              {profileError && (
+                <div
+                  role="alert"
+                  className="fixed left-4 right-20 sm:right-auto sm:max-w-sm bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-xl border border-red-300/70 dark:border-red-700/60 bg-red-50/95 dark:bg-red-950/90 px-4 py-3 shadow-enhanced-lg backdrop-blur"
+                >
+                  <i className="ri-user-unfollow-line text-red-500 text-lg shrink-0" aria-hidden="true"></i>
+                  <p className="text-xs text-red-800 dark:text-red-200 flex-1">
+                    {profileError === 'expired'
+                      ? t('profile.session_expired', { defaultValue: '登录已过期，请重新登录。' })
+                      : t('profile.load_failed', { defaultValue: '用户信息加载失败，写作/文件/设置页可能无法打开。' })}
+                  </p>
+                  <button
+                    onClick={retryProfile}
+                    disabled={profileRetrying}
+                    className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-theme text-white hover:bg-theme-hover transition-colors duration-200 disabled:opacity-50"
+                  >
+                    {profileRetrying
+                      ? t('config.retrying', { defaultValue: '重试中…' })
+                      : profileError === 'expired'
+                        ? t('profile.relogin', { defaultValue: '重新登录' })
+                        : t('config.retry', { defaultValue: '重试' })}
+                  </button>
+                  <button
+                    onClick={() => setProfileError(null)}
+                    aria-label={t('close', { defaultValue: '关闭' })}
+                    className="shrink-0 p-1 rounded-md text-red-600 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors duration-200"
+                  >
+                    <i className="ri-close-line" aria-hidden="true"></i>
+                  </button>
+                </div>
+              )}
               {configError && (
                 <div
                   role="alert"

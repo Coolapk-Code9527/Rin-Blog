@@ -1209,5 +1209,9 @@
   "oauth": {
     "processing": "Processing login..."
   },
-  "delete_error": "Cannot delete system folder"
+  "delete_error": "Cannot delete system folder",
+  "states": {
+    "empty": "Nothing here yet",
+    "error": "Failed to load"
+  }
 }

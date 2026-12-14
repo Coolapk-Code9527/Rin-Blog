@@ -182,7 +182,7 @@ export const NotFoundErrorBoundary = ({ children }: { children: React.ReactNode 
       fallback={
         <div className="flex flex-col items-center justify-center">
           {/* 静态404显示 */}
-          <div className="mb-6 text-8xl font-bold text-theme">
+          <div className="mb-6 text-8xl font-bold text-brand-text">
             404
           </div>
           <div className="text-gray-500 dark:text-gray-400 text-sm">

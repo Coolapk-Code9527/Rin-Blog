@@ -31,6 +31,18 @@ import { configUpdateManager } from "../utils/ConfigUpdateManager";
 import type { ViewMode } from "../components/view_toggle";
 
 
+
+// 错误对象转可渲染字符串，禁止直接渲染 Error 对象
+function errorToMessage(error: unknown): string {
+    if (!error) return '';
+    if (typeof error === 'string') return error;
+    if (error instanceof Error) return error.message;
+    if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
+        return (error as { message: string }).message;
+    }
+    return '';
+}
+
 // 定义设置标签页类型
 interface SettingsTab {
     id: string;
@@ -54,8 +66,8 @@ export function Settings() {
     const [msg, setMsg] = useState('');
     const [msgList, setMsgList] = useState<{ title: string, reason: string }[]>([]);
     // 使用缓存Hook替代直接API调用
-    const { data: clientConfigData, loading: clientLoading, invalidate: invalidateClientCache } = useConfigCache('client');
-    const { data: serverConfigData, loading: serverLoading, invalidate: invalidateServerCache } = useConfigCache('server');
+    const { data: clientConfigData, loading: clientLoading, error: clientConfigError, invalidate: invalidateClientCache } = useConfigCache('client');
+    const { data: serverConfigData, loading: serverLoading, error: serverConfigError, invalidate: invalidateServerCache } = useConfigCache('server');
 
     const [clientConfig, setClientConfig] = useState<ConfigWrapper>(defaultClientConfigWrapper);
     const [serverConfig, setServerConfig] = useState<ConfigWrapper>(defaultServerConfigWrapper);
@@ -367,6 +379,36 @@ export function Settings() {
         );
     }
 
+    // 配置拉取失败/无数据时禁止渲染可编辑默认值、禁止保存，只给错误与重试
+    const configUnavailable =
+        (!clientLoading && !clientConfigData) || (!serverLoading && !serverConfigData);
+    if (configUnavailable) {
+        const configError = clientConfigError || serverConfigError;
+        return (
+            <div className="flex flex-col justify-center items-center">
+                <PageContainer>
+                    <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl">
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <div className="flex items-center min-w-0">
+                                <i className="ri-error-warning-line text-red-500 mr-2 flex-shrink-0"></i>
+                                <span className="text-red-700 dark:text-red-300 break-words">
+                                    {t('settings.load_failed', { defaultValue: '配置加载失败，已禁止编辑以免覆盖现有配置' })}
+                                    {configError ? `: ${errorToMessage(configError) || t('error.network', { defaultValue: '网络错误，请重试' })}` : ''}
+                                </span>
+                            </div>
+                            <button
+                                onClick={() => { invalidateClientCache(); invalidateServerCache(); }}
+                                className="px-3 py-1 text-sm bg-red-100 dark:bg-red-800 text-red-700 dark:text-red-300 rounded-lg hover:bg-red-200 dark:hover:bg-red-700 transition-colors flex-shrink-0"
+                            >
+                                {t('retry', { defaultValue: '重试' })}
+                            </button>
+                        </div>
+                    </div>
+                </PageContainer>
+            </div>
+        );
+    }
+
     return (
         <div className="flex flex-col justify-center items-center">
             {/* @ts-ignore - 忽略Provider的类型检查 */}
@@ -390,14 +432,14 @@ export function Settings() {
 
                         {/* 标签页导航 */}
                         <div className="w-full mb-8">
-                            <div className="flex flex-wrap gap-2 p-1 bg-neutral-100/50 dark:bg-neutral-800/50 rounded-xl backdrop-blur-sm border border-neutral-200/60 dark:border-neutral-700/60">
+                            <div className="flex flex-wrap gap-2 p-1 bg-neutral-100/50 dark:bg-neutral-800/50 rounded-xl backdrop-blur-sm border border-line-subtle/60">
                                 {getSettingsTabs(t).map((tab) => (
                                     <button
                                         key={tab.id}
                                         onClick={() => setActiveTab(tab.id)}
                                         className={`flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium transition-all duration-200 ${
                                             activeTab === tab.id
-                                                ? 'bg-white dark:bg-neutral-700 text-theme shadow-sm'
+                                                ? 'bg-white dark:bg-neutral-700 text-brand-text shadow-sm'
                                                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 hover:bg-white/50 dark:hover:bg-neutral-700/50'
                                         }`}
                                     >
@@ -441,7 +483,7 @@ export function Settings() {
                     }
                 }}
             >
-                <div className="flex flex-col items-start p-6 bg-white/75 dark:bg-gray-800/75 backdrop-blur-md rounded-2xl shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60">
+                <div className="flex flex-col items-start p-6 bg-white/75 dark:bg-gray-800/75 backdrop-blur-md rounded-2xl shadow-enhanced border border-line-subtle/60">
                     <h1 className="text-2xl font-bold t-primary mb-4">
                         {t('settings.import_result')}
                     </h1>
@@ -542,11 +584,11 @@ function ItemSwitch({ title, description, type, configKey }: { title: string, de
     }
     
     return (
-        <div className={`flex flex-col w-full h-full ${glassClass} rounded-2xl p-5 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-neutral-200/60 dark:border-neutral-700/60 group`}>
+        <div className={`flex flex-col w-full h-full ${glassClass} rounded-2xl p-5 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60 group`}>
             <div className="flex flex-col h-full">
                 <div className="flex-1">
                     <div className="flex items-start justify-between mb-3">
-                        <h3 className="text-lg font-semibold t-primary group-hover:text-theme transition-colors duration-200">
+                        <h3 className="text-lg font-semibold t-primary group-hover:text-brand-text transition-colors duration-200">
                             {title}
                         </h3>
                         <div className="flex items-center space-x-2 ml-3">
@@ -619,11 +661,11 @@ function ItemInput({ title, configKeyTitle, description, type, configKey }: { ti
     }
     
     return (
-        <div className={`flex flex-col w-full h-full ${glassClass} rounded-2xl p-5 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-neutral-200/60 dark:border-neutral-700/60 group`}>
+        <div className={`flex flex-col w-full h-full ${glassClass} rounded-2xl p-5 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60 group`}>
             <div className="flex flex-col h-full">
                 <div className="flex-1">
                     <div className="flex items-start justify-between mb-3">
-                        <h3 className="text-lg font-semibold t-primary group-hover:text-theme transition-colors duration-200">
+                        <h3 className="text-lg font-semibold t-primary group-hover:text-brand-text transition-colors duration-200">
                             {title}
                         </h3>
                         <div className="flex items-center space-x-2 ml-3">
@@ -689,11 +731,11 @@ function ItemButton({
     const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
 
     return (
-        <div className={`flex flex-col w-full h-full ${glassClass} rounded-2xl p-5 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-neutral-200/60 dark:border-neutral-700/60 group`}>
+        <div className={`flex flex-col w-full h-full ${glassClass} rounded-2xl p-5 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60 group`}>
             <div className="flex flex-col h-full">
                 <div className="flex-1">
                     <div className="flex items-start justify-between mb-3">
-                        <h3 className="text-lg font-semibold t-primary group-hover:text-theme transition-colors duration-200">
+                        <h3 className="text-lg font-semibold t-primary group-hover:text-brand-text transition-colors duration-200">
                             {title}
                         </h3>
                         <div className="flex items-center ml-3">
@@ -739,11 +781,11 @@ function ItemWithUpload({
     };
 
     return (
-        <div className={`flex flex-col w-full h-full ${glassClass} rounded-2xl p-5 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-neutral-200/60 dark:border-neutral-700/60 group`}>
+        <div className={`flex flex-col w-full h-full ${glassClass} rounded-2xl p-5 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60 group`}>
             <div className="flex flex-col h-full">
                 <div className="flex-1">
                     <div className="flex items-start justify-between mb-3">
-                        <h3 className="text-lg font-semibold t-primary group-hover:text-theme transition-colors duration-200">
+                        <h3 className="text-lg font-semibold t-primary group-hover:text-brand-text transition-colors duration-200">
                             {title}
                         </h3>
                         <div className="flex items-center space-x-2 ml-3">
@@ -857,7 +899,7 @@ function ItemViewModeConfig({ title, description }: { title: string, description
     ];
 
     return (
-        <div className={`${glassClass} rounded-2xl shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden`}>
+        <div className={`${glassClass} rounded-2xl shadow-enhanced border border-line-subtle/60 overflow-hidden`}>
             <div className="p-4">
                 <div className="flex flex-col space-y-3">
                     <div className="flex items-start justify-between">
@@ -887,8 +929,8 @@ function ItemViewModeConfig({ title, description }: { title: string, description
                                     flex-1 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200
                                     flex items-center justify-center gap-2 border
                                     ${currentMode === option.key
-                                        ? 'bg-theme/10 text-theme border-theme/30 shadow-sm'
-                                        : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-750'
+                                        ? 'bg-theme/10 text-brand-text border-theme/30 shadow-sm'
+                                        : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border-line-subtle hover:bg-neutral-100 dark:hover:bg-neutral-750'
                                     }
                                     disabled:opacity-50 disabled:cursor-not-allowed
                                 `}

@@ -17,16 +17,16 @@ export function HashTag({ name }: { name: string }) {
     // 根据标签名称生成一致但不同的鲜艳颜色（与TagCloud保持一致）
     const getTagColor = (tagName: string) => {
         const colors = [
-            'bg-red-500 text-white hover:bg-red-600',
-            'bg-emerald-500 text-white hover:bg-emerald-600',
-            'bg-yellow-500 text-white hover:bg-yellow-600',
-            'bg-blue-500 text-white hover:bg-blue-600',
-            'bg-purple-500 text-white hover:bg-purple-600',
-            'bg-pink-500 text-white hover:bg-pink-600',
-            'bg-indigo-500 text-white hover:bg-indigo-600',
-            'bg-teal-500 text-white hover:bg-teal-600',
-            'bg-orange-500 text-white hover:bg-orange-600',
-            'bg-cyan-500 text-white hover:bg-cyan-600',
+            'bg-red-700 text-white hover:bg-red-800',
+            'bg-emerald-700 text-white hover:bg-emerald-800',
+            'bg-yellow-700 text-white hover:bg-yellow-800',
+            'bg-blue-700 text-white hover:bg-blue-800',
+            'bg-purple-700 text-white hover:bg-purple-800',
+            'bg-pink-700 text-white hover:bg-pink-800',
+            'bg-indigo-700 text-white hover:bg-indigo-800',
+            'bg-teal-700 text-white hover:bg-teal-800',
+            'bg-orange-700 text-white hover:bg-orange-800',
+            'bg-cyan-700 text-white hover:bg-cyan-800',
         ];
 
         // 使用标签名生成哈希值来选择颜色

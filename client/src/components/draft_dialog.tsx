@@ -64,7 +64,7 @@ export function DraftDialog({
       style={{ zIndex: MODAL_Z_INDEX.MODAL }}
     >
       <div className={`${MODAL_CONTAINER_CLASSES.large} w-full max-w-4xl h-3/4`}>
-        <div className="flex justify-between items-center border-b border-gray-200 dark:border-gray-700 p-4">
+        <div className="flex justify-between items-center border-b border-line-subtle p-4">
           <div className="flex items-center">
             <h3 className="font-medium text-lg">{t('drafts.title')}</h3>
             <span className="ml-2 px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded-full text-xs">
@@ -73,7 +73,7 @@ export function DraftDialog({
           </div>
           <div className="flex items-center gap-3">
             <button
-              className="text-theme hover:text-theme-dark text-sm"
+              className="text-brand-text hover:text-theme-dark text-sm"
               onClick={onSaveCurrent}
               title={t('drafts.save_current')}
             >
@@ -99,7 +99,7 @@ export function DraftDialog({
         </div>
         
         {showConfirm && (
-          <div className="p-4 bg-red-50 dark:bg-red-900/20 border-b border-gray-200 dark:border-gray-700">
+          <div className="p-4 bg-red-50 dark:bg-red-900/20 border-b border-line-subtle">
             <p className="text-sm text-red-600 dark:text-red-400 mb-2">{t('drafts.confirm_clear')}</p>
             <div className="flex justify-end gap-2">
               <button 
@@ -109,7 +109,7 @@ export function DraftDialog({
                 {t('cancel')}
               </button>
               <button 
-                className="px-3 py-1 bg-red-500 text-white rounded text-sm"
+                className="px-3 py-1 bg-danger hover:bg-danger-hover text-white rounded text-sm"
                 onClick={() => {
                   onClear();
                   setShowConfirm(false);
@@ -121,7 +121,7 @@ export function DraftDialog({
           </div>
         )}
         
-        <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+        <div className="p-4 border-b border-line-subtle">
           <div className="relative">
             <input
               type="text"
@@ -149,7 +149,7 @@ export function DraftDialog({
               <p>{searchTerm ? t('drafts.no_results') : t('drafts.empty')}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 divide-y divide-gray-200 dark:divide-gray-700">
+            <div className="grid grid-cols-1 divide-y divide-line-subtle">
               {filteredDrafts.map((draft) => {
                 const isSelected = selectedDraft === draft.id;
                 
@@ -172,7 +172,7 @@ export function DraftDialog({
                             {formatDate(draft.lastEditTime)}
                           </p>
                           {draft.tags && (
-                            <p className="text-xs text-theme">
+                            <p className="text-xs text-brand-text">
                               <i className="ri-price-tag-3-line mr-1" />
                               {draft.tags}
                             </p>
@@ -220,7 +220,7 @@ export function DraftDialog({
           )}
         </div>
         
-        <div className="border-t border-gray-200 dark:border-gray-700 p-4 flex justify-end">
+        <div className="border-t border-line-subtle p-4 flex justify-end">
           <button
             className="px-4 py-2 bg-theme text-white rounded-md"
             onClick={onClose}

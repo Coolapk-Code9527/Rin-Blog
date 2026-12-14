@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { getCurrentColorMode } from '../utils/darkModeUtils';
+import { TOKENS } from '../lib/tokens';
 
 /**
  * 主题信息接口
@@ -67,8 +68,8 @@ export const useThemeOptimization = () => {
     colorMode: 'light',
     isDark: false,
     isLight: true,
-    themeColor: '#007AFF',
-    themeColorRGB: '0, 122, 255'
+    themeColor: TOKENS.brand,
+    themeColorRGB: '0, 111, 206'
   });
 
   /**
@@ -82,11 +83,11 @@ export const useThemeOptimization = () => {
     // 获取CSS变量中的主题色
     const themeColor = getComputedStyle(document.documentElement)
       .getPropertyValue('--primary')
-      .trim() || '#007AFF';
+      .trim() || TOKENS.brand;
 
     const themeColorRGB = getComputedStyle(document.documentElement)
       .getPropertyValue('--theme-rgb')
-      .trim() || '0, 122, 255';
+      .trim() || '0, 111, 206';
 
     setThemeInfo({
       colorMode,

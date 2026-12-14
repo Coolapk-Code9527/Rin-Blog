@@ -4,6 +4,8 @@
  * 为Rin博客系统提供完整的点击特效类型支持
  */
 
+import { TOKENS } from '../../../lib/tokens';
+
 /**
  * 粒子对象接口
  */
@@ -155,7 +157,7 @@ export const DEFAULT_CLICK_EFFECT_CONFIG: ClickEffectConfig = {
  */
 export const MACOS_THEME_COLORS: ThemeColors = {
   light: [
-    '#007AFF', // 系统蓝
+    TOKENS.brand, // 品牌蓝（token）
     '#34C759', // 系统绿
     '#FF9F0A', // 系统橙
     '#FF3B30', // 系统红

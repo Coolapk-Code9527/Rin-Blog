@@ -81,7 +81,7 @@ export const TypewriterText = ({
   const getColorClasses = () => {
     switch (colorTheme) {
       case 'theme':
-        return 'text-theme';
+        return 'text-brand-text';
       case 'error':
         return 'text-red-500 dark:text-red-400';
       case 'success':
@@ -97,7 +97,7 @@ export const TypewriterText = ({
   const getCursorColorClasses = () => {
     switch (colorTheme) {
       case 'theme':
-        return 'text-theme';
+        return 'text-brand-text';
       case 'error':
         return 'text-red-500 dark:text-red-400';
       case 'success':

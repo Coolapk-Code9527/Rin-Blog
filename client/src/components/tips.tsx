@@ -44,7 +44,7 @@ export function TipsPage({ children }: { children: React.ReactNode }) {
 
     return (
         <div className="w-full flex flex-row justify-center ani-show">
-            <div className={`flex flex-col wauto rounded-2xl ${glassClass} m-2 p-6 items-center justify-center space-y-2 shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60`}>
+            <div className={`flex flex-col wauto rounded-2xl ${glassClass} m-2 p-6 items-center justify-center space-y-2 shadow-enhanced border border-line-subtle/60`}>
                 <h1 className="text-xl font-bold t-primary"> Oops! </h1>
                 {children}
                 <Button

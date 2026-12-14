@@ -108,7 +108,7 @@ export const AnimatedRobot = ({
   const getColors = () => {
     const defaultColors = {
       head: 'bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-800',
-      border: 'border-gray-300 dark:border-gray-600',
+      border: 'border-line',
       shadow: 'shadow-lg',
       accent: 'bg-theme'
     };

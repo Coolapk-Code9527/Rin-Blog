@@ -176,7 +176,7 @@ export function ResponsiveModal({
 
         {/* 标题栏 */}
         {(title || showCloseButton) && (
-          <div className="flex items-center justify-between p-4 border-b border-gray-200/60 dark:border-gray-700/60">
+          <div className="flex items-center justify-between p-4 border-b border-line-subtle/60">
             {title && (
               <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 truncate">
                 {title}

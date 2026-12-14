@@ -96,7 +96,7 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }): JSX
             <MacOSModalContainer>
                 <div className="flex flex-col items-center text-center space-y-6">
                     <div className="w-16 h-16 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
-                        <i className="ri-information-line text-2xl text-theme"></i>
+                        <i className="ri-information-line text-2xl text-brand-text"></i>
                     </div>
                     <div className="space-y-2">
                         <h1 className="text-xl font-semibold t-primary">{t("alert")}</h1>

@@ -45,7 +45,7 @@ export function SidebarSkeleton({ className = '' }: SidebarSkeletonProps) {
  */
 function ProfileCardSkeleton({ glassClass }: { glassClass: string }) {
   return (
-    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden animate-pulse`}>
+    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden animate-pulse`}>
       <div className="p-3">
         {/* 头像和基本信息 */}
         <div className="flex flex-col items-center text-center mb-3">
@@ -82,9 +82,9 @@ function ProfileCardSkeleton({ glassClass }: { glassClass: string }) {
  */
 function AnnouncementCardSkeleton({ glassClass }: { glassClass: string }) {
   return (
-    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden animate-pulse`}>
+    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden animate-pulse`}>
       {/* 标题栏 */}
-      <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className="px-4 py-3 border-b border-line-subtle/60">
         <div className="h-6 bg-neutral-200 dark:bg-neutral-700 rounded w-20"></div>
       </div>
       
@@ -113,9 +113,9 @@ function AnnouncementCardSkeleton({ glassClass }: { glassClass: string }) {
  */
 function MusicPlayerSkeleton({ glassClass }: { glassClass: string }) {
   return (
-    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden animate-pulse`}>
+    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden animate-pulse`}>
       {/* 标题栏 */}
-      <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className="px-4 py-3 border-b border-line-subtle/60">
         <div className="h-6 bg-neutral-200 dark:bg-neutral-700 rounded w-16"></div>
       </div>
       
@@ -162,9 +162,9 @@ function MusicPlayerSkeleton({ glassClass }: { glassClass: string }) {
  */
 function TagCloudSkeleton({ glassClass }: { glassClass: string }) {
   return (
-    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden animate-pulse`}>
+    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden animate-pulse`}>
       {/* 标题栏 */}
-      <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className="px-4 py-3 border-b border-line-subtle/60">
         <div className="h-6 bg-neutral-200 dark:bg-neutral-700 rounded w-24"></div>
       </div>
       
@@ -195,7 +195,7 @@ export function SimpleSidebarSkeleton({ className = '' }: SidebarSkeletonProps) 
       {Array.from({ length: 4 }).map((_, i) => (
         <div
           key={i}
-          className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 p-4 animate-pulse`}
+          className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 p-4 animate-pulse`}
         >
           <div className="space-y-3">
             <div className="h-4 bg-neutral-200 dark:bg-neutral-700 rounded w-3/4"></div>

@@ -1,7 +1,6 @@
 import React, { useEffect } from "react"
 import {Helmet} from 'react-helmet-async'
 import {useLocation} from "wouter"
-import {Waiting} from "../components/loading"
 import {siteName} from "../utils/constants"
 import {useTranslation} from "react-i18next";
 import { PageContainer } from "../components/container";
@@ -20,6 +19,18 @@ if (!Object.groupBy) {
         }
         return result;
     } as any;
+}
+
+
+// 错误对象转可渲染字符串，禁止直接渲染 Error 对象（会整页崩溃）
+function errorToMessage(error: unknown): string {
+    if (!error) return '';
+    if (typeof error === 'string') return error;
+    if (error instanceof Error) return error.message;
+    if (typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
+        return (error as { message: string }).message;
+    }
+    return '';
 }
 
 export function TimelinePage() {
@@ -56,7 +67,6 @@ export function TimelinePage() {
                 <meta property="og:type" content="article" />
                 <meta property="og:url" content={document.URL} />
             </Helmet>
-            <Waiting for={feeds}>
                 <main className="w-full flex flex-col justify-center items-center ani-show">
                     <PageContainer>
                         {/* 页面标题区域 - 与文章列表页面保持一致 */}
@@ -68,9 +78,9 @@ export function TimelinePage() {
                                         {t('timeline.title')}
                                         <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-theme group-hover:w-full transition-all duration-300"></span>
                                     </h1>
-                                    <div className={`py-1.5 px-2.5 sm:px-3 ${tagGlassClass} rounded-lg text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 flex items-center font-medium border border-neutral-200/60 dark:border-neutral-700/60 flex-shrink-0`}>
-                                        <i className="ri-time-line text-theme text-xs sm:text-sm"></i>
-                                        <span className="ml-1 sm:ml-1.5">{t('article.total$count', { count: length })}</span>
+                                    <div className={`py-1.5 px-2.5 sm:px-3 ${tagGlassClass} rounded-lg text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 flex items-center font-medium border border-line-subtle/60 flex-shrink-0`}>
+                                        <i className="ri-time-line text-brand-text text-xs sm:text-sm"></i>
+                                        <span className="ml-1 sm:ml-1.5">{loading && length === 0 ? t('loading', { defaultValue: '加载中' }) : t('article.total$count', { count: length })}</span>
                                     </div>
                                 </div>
                             </div>
@@ -83,7 +93,7 @@ export function TimelinePage() {
 
                         {error && (
                           <div className="mt-2 mb-4 flex flex-col items-start">
-                            <span className="text-red-500 text-sm mb-2">{error}</span>
+                            <span className="text-red-500 text-sm mb-2 break-words">{errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' })}</span>
                             <button
                               onClick={refetch}
                               className="px-4 py-2.5 bg-theme text-white rounded-xl hover:bg-theme-hover active:bg-theme-active focus:outline-none focus:ring-2 focus:ring-theme/30 focus:ring-offset-2 dark:focus:ring-offset-gray-900 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none"
@@ -103,13 +113,21 @@ export function TimelinePage() {
                             </button>
                           </div>
                         )}
-                        {/* 使用SimpleTimeline组件渲染简洁时间轴，性能优化版 */}
-                        <SimpleTimeline feeds={feeds} t={t} />
+                        {loading && length === 0 && !error ? (
+                            <div className="flex flex-col items-center justify-center py-12 text-gray-400 dark:text-gray-500">
+                                <svg className="animate-spin h-6 w-6 mb-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                <span className="text-sm">{t('loading', { defaultValue: '加载中' })}</span>
+                            </div>
+                        ) : error && length === 0 ? null : (
+                            <SimpleTimeline feeds={feeds} t={t} />
+                        )}
 
 
                     </PageContainer>
                 </main>
-            </Waiting>
         </>
     );
 }

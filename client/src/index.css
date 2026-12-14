@@ -21,47 +21,93 @@
   /* 日文字体 */
   --font-jp: 'Hiragino Kaku Gothic Pro', 'Hiragino Sans', Meiryo, 'MS PGothic', 'Noto Sans JP', sans-serif;
 
-  /* 主品牌色系 - 基于苹果系统蓝 */
-  --primary: #007AFF;
-  --primary-hover: #0056CC;
-  --primary-active: #004499;
+  /* ===== 设计 Token（单一事实源）=====
+   * 规则：RGB 通道变量是唯一源，Tailwind config 全部引用变量
+   * （rgb(var(--x-rgb) / <alpha-value>)）；深色模式只改变量值。
+   * 下方 hex 别名（--primary 等）为旧代码兼容镜像，改色时与 RGB 同步。
+   * 对比度（WCAG AA 正文 4.5:1）：填充色配白字均 >=4.67；
+   * *-text 文字色在对应底色上均 >=4.83（浅）/ >=6.13（深）。 */
+
+  /* 品牌色：原 #007AFF/#3b82f6/#007ACC 三版收敛为一个填充色。
+     #007AFF 白字仅 4.02 不达 AA，故填充色加深至 #006FCE（白字 5.04）；
+     深色下文字改用 --brand-text-rgb 亮版（深底 7.21），填充色不变。 */
+  --brand-rgb: 0 111 206;            /* #006FCE 填充/边框/色调 */
+  --brand-hover-rgb: 0 95 176;       /* #005FB0 白字 6.43 */
+  --brand-active-rgb: 0 80 146;      /* #005092 白字 8.20 */
+  --brand-light-rgb: 51 159 255;     /* #339FFF 仅装饰/渐变，勿配白字 */
+  --brand-dark-rgb: 0 80 146;        /* #005092 */
+  --brand-text-rgb: 0 111 206;       /* 浅色文字版 = 填充色（白底 5.04） */
+  --brand-text-hover-rgb: 0 95 176;  /* 浅色文字 hover（白底 6.43） */
+  --brand: #006FCE;
+  --primary: #006FCE;
+  --primary-hover: #005FB0;
+  --primary-active: #005092;
   --primary-light: #339FFF;
-  --primary-dark: #0056CC;
+  --primary-dark: #005092;
+  --theme-color: #006FCE;
+  /* 旧 rgba(var(--theme-rgb), a) 逗号格式兼容，值与 --brand-rgb 同步 */
+  --theme-rgb: 0, 111, 206;
 
-  /* 主题色RGB值 - 用于rgba函数 */
-  --theme-rgb: 0, 122, 255;
+  /* 语义色：填充色配白字达 AA；*-text 随深浅切换；*-light 仅装饰/底纹 */
+  --success-rgb: 30 122 52;          /* #1E7A34 白字 5.40（原 #34C759 仅 2.22） */
+  --success-hover-rgb: 25 102 44;    /* #19662C */
+  --success-active-rgb: 20 82 36;    /* #145224 */
+  --success-light-rgb: 93 216 122;   /* #5DD87A 装饰 */
+  --success-dark-rgb: 20 82 36;
+  --success-text-rgb: 30 122 52;
+  --warning-rgb: 178 94 0;           /* #B25E00 白字 4.67（原 #FF9F0A 仅 2.06） */
+  --warning-hover-rgb: 150 80 0;     /* #965000 */
+  --warning-active-rgb: 122 66 0;    /* #7A4200 */
+  --warning-light-rgb: 255 179 64;   /* #FFB340 装饰 */
+  --warning-dark-rgb: 122 66 0;
+  --warning-text-rgb: 178 94 0;
+  --error-rgb: 215 0 21;             /* #D70015 白字 5.38（原 #FF3B30 仅 3.55） */
+  --error-hover-rgb: 184 0 18;       /* #B80012 */
+  --error-active-rgb: 153 0 15;      /* #99000F */
+  --error-light-rgb: 255 107 91;     /* #FF6B5B 装饰 */
+  --error-dark-rgb: 153 0 15;
+  --error-text-rgb: 215 0 21;
+  --info-rgb: 88 86 214;             /* #5856D6 白字 5.65 */
+  --info-hover-rgb: 70 68 184;       /* #4644B8 */
+  --info-active-rgb: 54 52 163;      /* #3634A3 */
+  --info-light-rgb: 125 122 255;     /* #7D7AFF 装饰 */
+  --info-dark-rgb: 54 52 163;
+  --info-text-rgb: 88 86 214;
+  /* hex 兼容镜像 */
+  --success: #1E7A34; --success-light: #5DD87A; --success-dark: #145224;
+  --warning: #B25E00; --warning-light: #FFB340; --warning-dark: #7A4200;
+  --error: #D70015; --error-light: #FF6B5B; --error-dark: #99000F;
+  --info: #5856D6; --info-light: #7D7AFF; --info-dark: #3634A3;
+  --success-green: #1E7A34;
 
-  /* 语义化颜色 - 遵循苹果 HIG */
-  --success: #34C759;
-  --success-light: #5DD87A;
-  --success-dark: #248A3D;
-  --warning: #FF9F0A;
-  --warning-light: #FFB340;
-  --warning-dark: #D17A00;
-  --error: #FF3B30;
-  --error-light: #FF6B5B;
-  --error-dark: #D70015;
-  --info: #5856D6;
-  --info-light: #7D7AFF;
-  --info-dark: #3634A3;
-
-  /* 背景色系 - macOS 风格 */
+  /* 表面 / 文字 / 边框（深色只改这里的值，逐步消灭 dark: 双写） */
+  --surface-rgb: 255 255 255;
+  --surface-secondary-rgb: 242 242 247;  /* #F2F2F7 */
+  --surface-elevated-rgb: 255 255 255;
+  --surface-overlay-rgb: 255 255 255;
+  --text-1-rgb: 0 0 0;
+  --text-2-rgb: 60 60 67;            /* #3C3C43 白底 10.94 */
+  --text-3-rgb: 107 114 128;         /* #6B7280 白底 4.83（原 60% 透明约 2.5 不达标） */
+  --text-disabled-rgb: 156 163 175;  /* #9CA3AF 仅禁用态 */
+  /* 边框：收编复制 81 次的 border-neutral-200/60 dark:border-neutral-700/60
+     与 border-gray-300 dark:border-gray-600 两串（值逐字相同） */
+  --line-subtle-rgb: 229 231 235;    /* #E5E7EB = neutral/gray-200 */
+  --line-rgb: 209 213 219;           /* #D1D5DB = neutral/gray-300 */
+  /* 玻璃拟态底色（保留身份；具体玻璃类仍在下方，逐步引用此变量） */
+  --glass-rgb: 255 255 255;
+  /* hex 兼容镜像 */
   --bg-primary: #FFFFFF;
   --bg-secondary: #F2F2F7;
   --bg-tertiary: #FFFFFF;
   --bg-elevated: #FFFFFF;
-
-  /* 文本颜色 - macOS 风格 */
   --text-primary: #000000;
   --text-secondary: #3C3C43;
-  --text-tertiary: #3C3C4399;
-  --text-quaternary: #3C3C4360;
-
-  /* 分隔线和边框 */
+  --text-tertiary: #6B7280;
+  --text-quaternary: #9CA3AF;
   --separator: #3C3C4329;
   --separator-opaque: #C6C6C8;
 
-  /* 中性色系 */
+  /* 中性色阶（保留，供未迁移处引用） */
   --neutral-50: #F9FAFB;
   --neutral-100: #F3F4F6;
   --neutral-200: #E5E7EB;
@@ -73,9 +119,49 @@
   --neutral-800: #1F2937;
   --neutral-900: #111827;
 
-  /* 弹窗系统z-index变量 */
-  --modal-z-index: 10300;
-  --lightbox-z-index: 10800;
+  /* 圆角：control 8 / card 12 / modal 16 / pill 全圆 */
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-modal: 16px;
+  --radius-pill: 9999px;
+
+  /* 阴影四档（enhanced 系；Tailwind boxShadow 引用，hover: 变体可用） */
+  --shadow-enhanced: 0 2px 8px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --shadow-enhanced-lg: 0 8px 16px rgba(0, 0, 0, 0.10), 0 4px 8px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --shadow-enhanced-xl: 0 16px 32px rgba(0, 0, 0, 0.12), 0 8px 16px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --shadow-enhanced-2xl: 0 24px 48px rgba(0, 0, 0, 0.16), 0 12px 24px rgba(0, 0, 0, 0.10), 0 0 0 1px rgba(0, 0, 0, 0.06);
+
+  /* 间距与触控 */
+  --space-page: 1rem;
+  --space-card: 1rem;
+  --space-control-x: 1rem;
+  --space-control-y: 0.5rem;
+  --touch-min: 44px;
+
+  /* 动效时长三档 */
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 300ms;
+
+  /* z 标尺（唯一一套；移动端在下方媒体查询整体缩放变量值） */
+  --z-raised: 10;
+  --z-sticky: 100;
+  --z-header: 10050;
+  --z-toast: 10100;
+  --z-dropdown: 10200;
+  --z-modal: 10300;
+  --z-dialog: 10400;
+  --z-mobile-menu: 10450;
+  --z-mobile-menu-panel: 10451;
+  --z-drawer: 10500;
+  --z-nested-dialog: 10600;
+  --z-preview: 10700;
+  --z-lightbox: 10800;
+  --z-loading: 10900;
+  --z-critical: 11000;
+  /* 旧变量名兼容 */
+  --modal-z-index: var(--z-modal);
+  --lightbox-z-index: var(--z-lightbox);
 }
 
 /* 深色模式颜色 - 遵循苹果深色模式指南 */
@@ -95,6 +181,29 @@
   /* 分隔线和边框 - 深色模式 */
   --separator: #30363D;
   --separator-opaque: #21262D;
+
+  /* Token 深色值：只改变量，组件类名不变 */
+  --brand-text-rgb: 77 163 255;        /* #4DA3FF 深底 7.21 */
+  --brand-text-hover-rgb: 102 178 255; /* #66B2FF 深底 8.45 */
+  --success-text-rgb: 74 222 128;      /* #4ADE80 深底 10.86 */
+  --warning-text-rgb: 255 179 64;      /* #FFB340 深底 10.61 */
+  --error-text-rgb: 255 105 97;        /* #FF6961 深底 6.71 */
+  --info-text-rgb: 165 163 255;        /* #A5A3FF 深底 8.37 */
+  --surface-rgb: 13 17 23;             /* #0D1117 */
+  --surface-secondary-rgb: 22 27 34;   /* #161B22 */
+  --surface-elevated-rgb: 28 33 40;    /* #1C2128 */
+  --surface-overlay-rgb: 33 38 45;     /* #21262D */
+  --text-1-rgb: 240 246 252;           /* #F0F6FC */
+  --text-2-rgb: 201 209 217;           /* #C9D1D9 深底 12.26 */
+  --text-3-rgb: 139 148 158;           /* #8B949E 深底 6.15 */
+  --text-disabled-rgb: 110 118 129;    /* #6E7681 */
+  --line-subtle-rgb: 55 65 81;         /* #374151 = neutral/gray-700 */
+  --line-rgb: 75 85 99;                /* #4B5563 = neutral/gray-600 */
+  --glass-rgb: 13 17 23;
+  --shadow-enhanced: 0 1px 3px rgba(0, 0, 0, 0.30), 0 1px 2px rgba(0, 0, 0, 0.40);
+  --shadow-enhanced-lg: 0 4px 6px rgba(0, 0, 0, 0.20), 0 1px 3px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --shadow-enhanced-xl: 0 10px 25px rgba(0, 0, 0, 0.30), 0 4px 10px rgba(0, 0, 0, 0.20), 0 0 0 1px rgba(255, 255, 255, 0.10);
+  --shadow-enhanced-2xl: 0 20px 40px rgba(0, 0, 0, 0.45), 0 8px 16px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.10);
 }
 
 body {
@@ -130,48 +239,7 @@ body {
   -webkit-backdrop-filter: blur(40px) saturate(220%) brightness(1.15);
 }
 
-/* 增强阴影效果 */
-.shadow-enhanced {
-  box-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.08),
-    0 1px 4px rgba(0, 0, 0, 0.06),
-    0 0 0 1px rgba(0, 0, 0, 0.04);
-}
-
-.shadow-enhanced-lg {
-  box-shadow:
-    0 8px 16px rgba(0, 0, 0, 0.1),
-    0 4px 8px rgba(0, 0, 0, 0.06),
-    0 0 0 1px rgba(0, 0, 0, 0.04);
-}
-
-.shadow-enhanced-xl {
-  box-shadow:
-    0 16px 32px rgba(0, 0, 0, 0.12),
-    0 8px 16px rgba(0, 0, 0, 0.08),
-    0 0 0 1px rgba(0, 0, 0, 0.06);
-}
-
-/* 深色模式下的阴影 */
-[data-color-mode="dark"] .shadow-enhanced {
-  box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.3),
-    0 1px 2px rgba(0, 0, 0, 0.4);
-}
-
-[data-color-mode="dark"] .shadow-enhanced-lg {
-  box-shadow:
-    0 4px 6px rgba(0, 0, 0, 0.2),
-    0 1px 3px rgba(0, 0, 0, 0.15),
-    0 0 0 1px rgba(255, 255, 255, 0.05);
-}
-
-[data-color-mode="dark"] .shadow-enhanced-xl {
-  box-shadow:
-    0 10px 25px rgba(0, 0, 0, 0.3),
-    0 4px 10px rgba(0, 0, 0, 0.2),
-    0 0 0 1px rgba(255, 255, 255, 0.1);
-}
+/* shadow-enhanced 四档已迁至 token：--shadow-enhanced* 变量 + tailwind.config boxShadow（支持 hover: 变体） */
 
 /* 统一的毛玻璃卡片效果 - 基础层级 */
 .glass-card {
@@ -273,13 +341,13 @@ html.dark body .nav-glass,
 
 .glow-on-hover:hover {
   box-shadow:
-    0 0 20px rgba(0, 122, 255, 0.3),
+    0 0 20px rgba(var(--theme-rgb), 0.3),
     0 4px 20px rgba(0, 0, 0, 0.1);
 }
 
 [data-color-mode="dark"] .glow-on-hover:hover {
   box-shadow:
-    0 0 20px rgba(0, 122, 255, 0.4),
+    0 0 20px rgba(var(--theme-rgb), 0.4),
     0 4px 20px rgba(0, 0, 0, 0.3);
 }
 
@@ -574,7 +642,7 @@ html.dark body .glass-file-card,
   -webkit-overflow-scrolling: touch;
   /* 滚动条样式 */
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 122, 255, 0.2) transparent;
+  scrollbar-color: rgba(var(--theme-rgb), 0.2) transparent;
 }
 
 .mobile-sidebar-scroll::-webkit-scrollbar {
@@ -586,12 +654,12 @@ html.dark body .glass-file-card,
 }
 
 .mobile-sidebar-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 122, 255, 0.3);
+  background-color: rgba(var(--theme-rgb), 0.3);
   border-radius: 2px;
 }
 
 .mobile-sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 122, 255, 0.5);
+  background-color: rgba(var(--theme-rgb), 0.5);
 }
 
 /* 移动端侧边栏滚动指示器 */
@@ -686,7 +754,7 @@ html.dark body .glass-file-card,
 /* 移动端侧边栏触摸优化 */
 .mobile-sidebar-touch-optimized {
   /* 增强触摸反馈 */
-  -webkit-tap-highlight-color: rgba(0, 122, 255, 0.1);
+  -webkit-tap-highlight-color: rgba(var(--theme-rgb), 0.1);
   /* 防止长按选择 */
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -724,7 +792,7 @@ html.dark body .glass-file-card,
 
 .mobile-sidebar-link:active {
   transform: scale(0.99);
-  background-color: rgba(0, 122, 255, 0.1);
+  background-color: rgba(var(--theme-rgb), 0.1);
 }
 
 /* 移动端侧边栏性能优化 */
@@ -745,7 +813,7 @@ html.dark body .glass-file-card,
 }
 
 .mobile-sidebar-accessible:focus {
-  outline: 2px solid rgba(0, 122, 255, 0.6);
+  outline: 2px solid rgba(var(--theme-rgb), 0.6);
   outline-offset: 2px;
 }
 
@@ -754,7 +822,7 @@ html.dark body .glass-file-card,
 }
 
 .mobile-sidebar-accessible:focus-visible {
-  outline: 2px solid rgba(0, 122, 255, 0.8);
+  outline: 2px solid rgba(var(--theme-rgb), 0.8);
   outline-offset: 2px;
 }
 
@@ -848,80 +916,19 @@ html.dark body .glass-file-card,
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* 统一的层级管理CSS类 */
-.z-header {
-  z-index: 10050; /* HEADER层级 */
-}
-
-.z-dropdown {
-  z-index: 10200; /* DROPDOWN层级 */
-}
-
-.z-mobile-menu {
-  z-index: 10450; /* MOBILE_MENU层级 */
-}
-
-.z-mobile-menu-panel {
-  z-index: 10451; /* MOBILE_MENU_PANEL层级，高于背景遮罩 */
-}
-
-.z-drawer {
-  z-index: 10500; /* DRAWER层级 */
-}
-
-.z-modal {
-  z-index: 10300; /* MODAL层级 */
-}
-
-.z-toast {
-  z-index: 10100; /* TOAST层级 */
-}
-
-.z-loading {
-  z-index: 10900; /* LOADING层级 */
-}
-
-.z-critical {
-  z-index: 11000; /* CRITICAL层级 */
-}
-
-/* 响应式层级管理 - 移动端优化 */
+/* z 标尺：类名（z-header/z-modal 等）由 tailwind.config zIndex token 生成，
+   值引用 --z-* 变量；移动端只缩放变量，不再手写两套类。 */
 @media (max-width: 767px) {
-  /* 移动端使用较低的z-index值以优化性能 */
-  .z-header {
-    z-index: 1000; /* 移动端HEADER层级 */
-  }
-
-  .z-dropdown {
-    z-index: 1100; /* 移动端DROPDOWN层级 */
-  }
-
-  .z-mobile-menu {
-    z-index: 1200; /* 移动端MOBILE_MENU层级 */
-  }
-
-  .z-mobile-menu-panel {
-    z-index: 1201; /* 移动端MOBILE_MENU_PANEL层级，高于背景遮罩 */
-  }
-
-  .z-drawer {
-    z-index: 1300; /* 移动端DRAWER层级 */
-  }
-
-  .z-modal {
-    z-index: 1400; /* 移动端MODAL层级 */
-  }
-
-  .z-toast {
-    z-index: 1500; /* 移动端TOAST层级 */
-  }
-
-  .z-loading {
-    z-index: 1600; /* 移动端LOADING层级 */
-  }
-
-  .z-critical {
-    z-index: 1700; /* 移动端CRITICAL层级 */
+  :root {
+    --z-header: 1000;
+    --z-dropdown: 1100;
+    --z-mobile-menu: 1200;
+    --z-mobile-menu-panel: 1201;
+    --z-drawer: 1300;
+    --z-modal: 1400;
+    --z-toast: 1500;
+    --z-loading: 1600;
+    --z-critical: 1700;
   }
 
   /* 移动端性能优化：遵循glassmorphism-system.md规范 */
@@ -929,7 +936,7 @@ html.dark body .glass-file-card,
     background: rgba(0, 0, 0, 0.5) !important; /* 移动端50%透明度 */
     backdrop-filter: blur(1px) !important; /* 移动端1px模糊，性能优化 */
     -webkit-backdrop-filter: blur(1px) !important;
-    z-index: 1200; /* 使用移动端MOBILE_MENU层级 */
+    z-index: var(--z-mobile-menu);
     /* 移动端增强滚动锁定 */
     touch-action: none !important;
     -webkit-touch-callout: none !important;
@@ -937,20 +944,17 @@ html.dark body .glass-file-card,
     user-select: none !important;
   }
 
-  /* 移动端硬编码z-index修复 */
   .template-panel {
-    z-index: 1400; /* 移动端MODAL层级 */
+    z-index: var(--z-modal);
   }
 
   .modal-content {
-    z-index: 1400 !important; /* 移动端MODAL层级 */
+    z-index: var(--z-modal) !important;
   }
 
   .fixed[aria-modal="true"] .relative .max-h-60 {
-    z-index: 1450; /* 移动端高于MODAL的层级 */
+    z-index: calc(var(--z-modal) + 50); /* 高于MODAL的层级 */
   }
-
-
 }
 
 /* 英文内容字体 */
@@ -1015,7 +1019,7 @@ textarea:focus {
   border-radius: 0.5em;
   width: 0.36em;
   height: 1em;
-  background: #3b82f6; /* 蓝色 */
+  background: var(--brand); /* 蓝色 */
   transition: background 0.3s;
 }
 .toc-content h1:hover .title-bar, .markdown-body h1:hover .title-bar, .wmde-markdown h1:hover .title-bar {
@@ -1423,9 +1427,9 @@ ul {
 }
 
 .search-container input:focus {
-  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.2),
+  box-shadow: 0 0 0 3px rgba(var(--theme-rgb), 0.2),
               0 4px 12px rgba(0, 0, 0, 0.08);
-  border-color: rgba(0, 122, 255, 0.5);
+  border-color: rgba(var(--theme-rgb), 0.5);
   background-image: none;
 }
 
@@ -1438,13 +1442,13 @@ ul {
 #mobile-search-history,
 #search-history-dropdown {
   border-radius: 16px;
-  box-shadow: 0 8px 24px rgba(0, 122, 255, 0.1), 0 2px 8px rgba(0, 0, 0, 0.06);
-  border-color: rgba(0, 122, 255, 0.15);
+  box-shadow: 0 8px 24px rgba(var(--theme-rgb), 0.1), 0 2px 8px rgba(0, 0, 0, 0.06);
+  border-color: rgba(var(--theme-rgb), 0.15);
   border-width: 1px;
   max-height: min(320px, calc(100vh - 180px));
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 122, 255, 0.15) transparent;
+  scrollbar-color: rgba(var(--theme-rgb), 0.15) transparent;
 }
 
 #mobile-search-history::-webkit-scrollbar,
@@ -1459,13 +1463,13 @@ ul {
 
 #mobile-search-history::-webkit-scrollbar-thumb,
 #search-history-dropdown::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 122, 255, 0.3);
+  background-color: rgba(var(--theme-rgb), 0.3);
   border-radius: 4px;
 }
 
 #mobile-search-history::-webkit-scrollbar-thumb:hover,
 #search-history-dropdown::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 122, 255, 0.5);
+  background-color: rgba(var(--theme-rgb), 0.5);
 }
 
 /* 搜索历史项样式增强 */
@@ -1801,8 +1805,8 @@ button[role="option"] > * {
   border: 2px solid transparent;
   border-top: 2px solid var(--primary);
   border-right: 2px solid var(--primary);
-  border-bottom: 2px solid rgba(0, 122, 255, 0.3);
-  border-left: 2px solid rgba(0, 122, 255, 0.1);
+  border-bottom: 2px solid rgba(var(--theme-rgb), 0.3);
+  border-left: 2px solid rgba(var(--theme-rgb), 0.1);
   animation: macosSpinnerRotate 1s linear infinite;
   position: relative;
 }
@@ -1840,8 +1844,8 @@ button[role="option"] > * {
   bottom: -1px;
   border-radius: 50%;
   border: 1px solid transparent;
-  border-top: 1px solid rgba(0, 122, 255, 0.6);
-  border-right: 1px solid rgba(0, 122, 255, 0.4);
+  border-top: 1px solid rgba(var(--theme-rgb), 0.6);
+  border-right: 1px solid rgba(var(--theme-rgb), 0.4);
   animation: macosSpinnerGlow 1s linear infinite reverse;
 }
 
@@ -2368,7 +2372,7 @@ i[class^="ri-"]::before, i[class*=" ri-"]::before {
   overflow-x: auto;
   display: block;
   border-radius: 1em;
-  box-shadow: 0 2px 8px 0 rgba(59,130,246,0.08);
+  box-shadow: 0 2px 8px 0 rgba(var(--theme-rgb),0.08);
 }
 .markdown-body thead, .wmde-markdown thead {
   position: sticky;
@@ -2487,13 +2491,48 @@ i[class^="ri-"]::before, i[class*=" ri-"]::before {
 }
 
 .wmde-markdown pre, .toc-content pre, .markdown-body pre {
-  @apply my-6 rounded-lg overflow-hidden bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700;
+  @apply my-6 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700;
+  /* 窄屏长代码横向滚动不截断（此前 overflow-hidden 直接裁掉） */
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
 }
 
 .wmde-markdown pre code, .toc-content pre code, .markdown-body pre code {
-  @apply block p-4 overflow-x-auto text-sm bg-transparent border-0 text-gray-800 dark:text-gray-200;
+  @apply block p-4 text-sm bg-transparent border-0 text-gray-800 dark:text-gray-200;
   /* 已优化：不再强制 color，保留高亮库色彩 */
+  /* 宽度随最长行撑开，由外层 pre 横向滚动；行号与代码同行对齐不折行 */
+  width: max-content;
+  min-width: 100%;
+  white-space: pre;
+}
+
+/* typography prose 变量对齐 token（strong/body/headings/links 深浅自动切换） */
+.prose {
+  --tw-prose-body: rgb(var(--text-2-rgb));
+  --tw-prose-headings: rgb(var(--text-1-rgb));
+  --tw-prose-bold: rgb(var(--text-1-rgb));
+  --tw-prose-links: rgb(var(--brand-text-rgb));
+  --tw-prose-invert-body: rgb(var(--text-2-rgb));
+  --tw-prose-invert-headings: rgb(var(--text-1-rgb));
+  --tw-prose-invert-bold: rgb(var(--text-1-rgb));
+  --tw-prose-invert-links: rgb(var(--brand-text-rgb));
+}
+.prose pre {
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+/* react-syntax-highlighter 行号对齐（不折行时与代码行一一对应） */
+.react-syntax-highlighter-line-number {
+  display: inline-block;
+  min-width: 2.5em;
+  padding-right: 1em;
+  text-align: right;
+  user-select: none;
+  vertical-align: top;
 }
 
 .wmde-markdown pre.language-mermaid, .toc-content pre.language-mermaid, .markdown-body pre.language-mermaid {
@@ -2892,9 +2931,9 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 }
 
 .search-container input:focus {
-  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.2),
+  box-shadow: 0 0 0 3px rgba(var(--theme-rgb), 0.2),
               0 4px 12px rgba(0, 0, 0, 0.08);
-  border-color: rgba(0, 122, 255, 0.5);
+  border-color: rgba(var(--theme-rgb), 0.5);
   background-image: none;
 }
 
@@ -3002,13 +3041,13 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 /* 特殊动画效果：输入时的波纹 */
 @keyframes searchPulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(0, 122, 255, 0.4);
+    box-shadow: 0 0 0 0 rgba(var(--theme-rgb), 0.4);
   }
   70% {
-    box-shadow: 0 0 0 6px rgba(0, 122, 255, 0);
+    box-shadow: 0 0 0 6px rgba(var(--theme-rgb), 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(0, 122, 255, 0);
+    box-shadow: 0 0 0 0 rgba(var(--theme-rgb), 0);
   }
 }
 
@@ -3088,7 +3127,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   position: relative;
 }
 .toc-content h2 > span, .markdown-body h2 > span, .wmde-markdown h2 > span {
-  left: 0; top: 2px; background: #3b82f6; /* 蓝色 */
+  left: 0; top: 2px; background: var(--brand); /* 蓝色 */
 }
 .toc-content h3 > span, .markdown-body h3 > span, .wmde-markdown h3 > span {
   left: 0; top: 2px; background: #22c55e; /* 绿色 */
@@ -3116,8 +3155,8 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 }
 .toc-content ul > li::before, .markdown-body ul > li::before, .wmde-markdown ul > li::before {
   /* 一级圆点 */
-  background: linear-gradient(135deg, #3b82f6 60%, #a78bfa 100%);
-  box-shadow: 0 1px 4px 0 rgba(59,130,246,0.12);
+  background: linear-gradient(135deg, var(--brand) 60%, #a78bfa 100%);
+  box-shadow: 0 1px 4px 0 rgba(var(--theme-rgb),0.12);
   animation: listDotIn 0.4s cubic-bezier(0.38, 0.1, 0.36, 0.9);
 }
 .toc-content ul ul > li::before, .markdown-body ul ul > li::before, .wmde-markdown ul ul > li::before {
@@ -3161,7 +3200,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   left: 0.1em;
   top: 0.1em;
   min-width: 1.2em;
-  color: #3b82f6;
+  color: var(--brand);
   font-weight: 700;
   font-size: 1em;
   text-align: right;
@@ -3177,18 +3216,18 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   color: #60a5fa;
 }
 [data-color-mode="dark"] .toc-content ol > li:hover::before, [data-color-mode="dark"] .markdown-body ol > li:hover::before, [data-color-mode="dark"] .wmde-markdown ol > li:hover::before {
-  color: #3b82f6;
+  color: var(--brand);
 }
 
 /* 引用块彩色竖线与渐变 */
 .toc-content blockquote, .markdown-body blockquote, .wmde-markdown blockquote {
   border-left-width: 8px;
-  border-image: linear-gradient(180deg, #3b82f6 0%, #a78bfa 100%) 1;
+  border-image: linear-gradient(180deg, var(--brand) 0%, #a78bfa 100%) 1;
   background: linear-gradient(90deg, #f0f6ff 80%, transparent 100%);
   color: #374151;
   font-style: italic;
   border-radius: 0.75rem;
-  box-shadow: 0 2px 8px 0 rgba(59,130,246,0.04);
+  box-shadow: 0 2px 8px 0 rgba(var(--theme-rgb),0.04);
   padding-left: 1.5rem;
   margin: 1.5rem 0;
   transition: border-color 0.3s;
@@ -3231,14 +3270,16 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   border-radius: 0.5em;
   padding: 0.2em 0.5em;
   font-weight: 600;
-  box-shadow: 0 1px 4px 0 rgba(59,130,246,0.06);
+  box-shadow: 0 1px 4px 0 rgba(var(--theme-rgb),0.06);
   transition: box-shadow 0.2s;
 }
 .toc-content code:hover, .markdown-body code:hover, .wmde-markdown code:hover {
-  box-shadow: 0 2px 8px 0 rgba(59,130,246,0.12);
+  box-shadow: 0 2px 8px 0 rgba(var(--theme-rgb),0.12);
 }
+/* 粗体颜色走 --text-1-rgb token（深色自动切换），修复深色黑字压黑底：
+   此前此处无条件 #1a1a1a，覆盖了前段 dark:text-white */
 .toc-content strong, .markdown-body strong, .wmde-markdown strong {
-  color: #1a1a1a;
+  color: rgb(var(--text-1-rgb));
   font-weight: 700;
 }
 .toc-content mark, .markdown-body mark, .wmde-markdown mark {
@@ -3251,29 +3292,29 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 
 /* 链接优化 */
 .toc-content a, .markdown-body a, .wmde-markdown a {
-  color: #2563eb;
+  color: rgb(var(--brand-text-rgb));
   text-decoration: none;
-  border-bottom: 1.5px solid #2563eb22;
+  border-bottom: 1.5px solid rgb(var(--brand-text-rgb) / 0.13);
   transition: color 0.2s, border-color 0.2s;
   position: relative;
 }
 .toc-content a:hover, .markdown-body a:hover, .wmde-markdown a:hover {
-  color: #1d4ed8;
-  border-bottom: 2px solid #2563eb;
+  color: rgb(var(--brand-text-hover-rgb));
+  border-bottom: 2px solid rgb(var(--brand-text-rgb));
 }
 .toc-content a:visited, .markdown-body a:visited, .wmde-markdown a:visited {
   color: #64748b;
   border-bottom: 1.5px solid #64748b44;
 }
 .toc-content a:focus, .markdown-body a:focus, .wmde-markdown a:focus {
-  outline: 2px solid #2563eb88;
+  outline: 2px solid rgb(var(--brand-text-rgb) / 0.53);
   outline-offset: 2px;
 }
 
 /* 图片优化 */
 .toc-content img, .markdown-body img, .wmde-markdown img {
   border-radius: 1rem;
-  box-shadow: 0 6px 32px 0 rgba(59,130,246,0.10);
+  box-shadow: 0 6px 32px 0 rgba(var(--theme-rgb),0.10);
   transition: box-shadow 0.3s, transform 0.3s;
   max-width: 100%;
   height: auto;
@@ -3281,7 +3322,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   display: block;
 }
 .toc-content img:hover, .markdown-body img:hover, .wmde-markdown img:hover {
-  box-shadow: 0 12px 48px 0 rgba(59,130,246,0.18);
+  box-shadow: 0 12px 48px 0 rgba(var(--theme-rgb),0.18);
   transform: scale(1.025);
 }
 
@@ -3290,7 +3331,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   height: 2px;
   border: none;
   border-radius: 1em;
-  background: linear-gradient(90deg, #e0e7ef 0%, #3b82f6 50%, #e0e7ef 100%);
+  background: linear-gradient(90deg, #e0e7ef 0%, var(--brand) 50%, #e0e7ef 100%);
   margin: 3rem 0;
   opacity: 0.8;
   animation: fadeIn 0.6s;
@@ -3327,7 +3368,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 }
 
 .toc-content a:focus-visible, .markdown-body a:focus-visible, .wmde-markdown a:focus-visible {
-  outline: 2px solid #2563eb88;
+  outline: 2px solid rgb(var(--brand-text-rgb) / 0.53);
   outline-offset: 2px;
 }
 
@@ -3393,13 +3434,13 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 .toc-content var, .markdown-body var, .wmde-markdown var {
   font-family: var(--font-mono);
   font-style: italic;
-  color: #007AFF;
+  color: var(--brand);
   background: none;
 }
 
 /* abbr 缩写点下划线，悬停全称 */
 .toc-content abbr, .markdown-body abbr, .wmde-markdown abbr {
-  border-bottom: 1px dotted #007AFF;
+  border-bottom: 1px dotted var(--brand);
   cursor: help;
   text-decoration: none;
   position: relative;
@@ -3431,7 +3472,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 }
 .toc-content details[open], .markdown-body details[open], .wmde-markdown details[open] {
   max-height: 100vh;
-  box-shadow: 0 4px 16px 0 rgba(59,130,246,0.10);
+  box-shadow: 0 4px 16px 0 rgba(var(--theme-rgb),0.10);
   padding-bottom: 1.2em;
 }
 .toc-content summary, .markdown-body summary, .wmde-markdown summary {
@@ -3449,7 +3490,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   left: 0;
   top: 0.1em;
   font-size: 1em;
-  color: #007AFF;
+  color: var(--brand);
   transition: transform 0.2s;
 }
 .toc-content details[open] summary::before, .markdown-body details[open] summary::before, .wmde-markdown details[open] summary::before {
@@ -3489,9 +3530,9 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 
 /* u 下划线优化 */
 .toc-content u, .markdown-body u, .wmde-markdown u {
-  text-decoration: underline 1.5px solid #007AFF;
+  text-decoration: underline 1.5px solid var(--brand);
   text-underline-offset: 2px;
-  color: #007AFF;
+  color: var(--brand);
 }
 
 /* 兼容深色模式下的高亮、插入、删除等 */
@@ -3532,9 +3573,9 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 .toc-content sup.footnote-ref, .markdown-body sup.footnote-ref, .wmde-markdown sup.footnote-ref {
   font-size: 0.75em;
   vertical-align: super;
-  color: #007AFF;
+  color: var(--brand);
   cursor: pointer;
-  text-decoration: underline dotted #007AFF 1.5px;
+  text-decoration: underline dotted var(--brand) 1.5px;
   transition: color 0.2s;
 }
 .toc-content sup.footnote-ref:hover, .markdown-body sup.footnote-ref:hover, .wmde-markdown sup.footnote-ref:hover {
@@ -3552,7 +3593,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 }
 
 .toc-content summary:focus, .markdown-body summary:focus, .wmde-markdown summary:focus {
-  outline: 2px solid #007AFF;
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
   background: #e6f0ff;
 }
@@ -3571,8 +3612,8 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 /* 列表符号动画和辅助色彩 */
 .toc-content ul > li::before, .markdown-body ul > li::before, .wmde-markdown ul > li::before {
   animation: listDotIn 0.4s cubic-bezier(0.38, 0.1, 0.36, 0.9);
-  background: linear-gradient(135deg, #3b82f6 60%, #a78bfa 100%);
-  box-shadow: 0 1px 4px 0 rgba(59,130,246,0.12);
+  background: linear-gradient(135deg, var(--brand) 60%, #a78bfa 100%);
+  box-shadow: 0 1px 4px 0 rgba(var(--theme-rgb),0.12);
 }
 @keyframes listDotIn {
   0% { transform: scale(0.5); opacity: 0; }
@@ -3580,29 +3621,29 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 }
 .toc-content ul > li:hover::before, .markdown-body ul > li:hover::before, .wmde-markdown ul > li:hover::before {
   background: linear-gradient(135deg, #2563eb 60%, #f472b6 100%);
-  box-shadow: 0 2px 8px 0 rgba(59,130,246,0.18);
+  box-shadow: 0 2px 8px 0 rgba(var(--theme-rgb),0.18);
 }
 
 /* 引用块竖线渐变动画 */
 .toc-content blockquote, .markdown-body blockquote, .wmde-markdown blockquote {
   border-left-width: 8px;
-  border-image: linear-gradient(180deg, #3b82f6 0%, #a78bfa 100%) 1;
+  border-image: linear-gradient(180deg, var(--brand) 0%, #a78bfa 100%) 1;
   background: linear-gradient(90deg, #f0f6ff 80%, transparent 100%);
   transition: border-image 0.4s, background 0.3s, box-shadow 0.3s;
 }
 .toc-content blockquote:hover, .markdown-body blockquote:hover, .wmde-markdown blockquote:hover {
   border-image: linear-gradient(180deg, #2563eb 0%, #f472b6 100%) 1;
   background: linear-gradient(90deg, #e0e7ef 80%, transparent 100%);
-  box-shadow: 0 4px 16px 0 rgba(59,130,246,0.16);
+  box-shadow: 0 4px 16px 0 rgba(var(--theme-rgb),0.16);
 }
 
 /* 强调元素阴影和高亮动画 */
 .toc-content code, .markdown-body code, .wmde-markdown code {
-  box-shadow: 0 1px 6px 0 rgba(59,130,246,0.10);
+  box-shadow: 0 1px 6px 0 rgba(var(--theme-rgb),0.10);
   transition: box-shadow 0.2s, background 0.2s;
 }
 .toc-content code:hover, .markdown-body code:hover, .wmde-markdown code:hover {
-  box-shadow: 0 2px 12px 0 rgba(59,130,246,0.18);
+  box-shadow: 0 2px 12px 0 rgba(var(--theme-rgb),0.18);
   background: #e0e7ef;
 }
 .toc-content mark, .markdown-body mark, .wmde-markdown mark {
@@ -3624,12 +3665,12 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 
 /* 图片阴影和hover动画增强 */
 .toc-content img, .markdown-body img, .wmde-markdown img {
-  box-shadow: 0 6px 32px 0 rgba(59,130,246,0.12);
+  box-shadow: 0 6px 32px 0 rgba(var(--theme-rgb),0.12);
   transition: box-shadow 0.3s, transform 0.3s, filter 0.3s;
   filter: brightness(0.98) saturate(1.08);
 }
 .toc-content img:hover, .markdown-body img:hover, .wmde-markdown img:hover {
-  box-shadow: 0 16px 64px 0 rgba(59,130,246,0.22);
+  box-shadow: 0 16px 64px 0 rgba(var(--theme-rgb),0.22);
   transform: scale(1.035) rotate(-0.2deg);
   filter: brightness(1.01) saturate(1.12);
 }
@@ -3649,7 +3690,7 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   background: linear-gradient(135deg, #60a5fa 60%, #c4b5fd 100%);
 }
 [data-color-mode="dark"] .toc-content ul > li:hover::before, [data-color-mode="dark"] .markdown-body ul > li:hover::before, [data-color-mode="dark"] .wmde-markdown ul > li:hover::before {
-  background: linear-gradient(135deg, #3b82f6 60%, #f472b6 100%);
+  background: linear-gradient(135deg, var(--brand) 60%, #f472b6 100%);
 }
 [data-color-mode="dark"] .toc-content blockquote, [data-color-mode="dark"] .markdown-body blockquote, [data-color-mode="dark"] .wmde-markdown blockquote {
   background: linear-gradient(90deg, #1e293b 80%, transparent 100%);
@@ -3688,12 +3729,12 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   background: #fff;
   border: 1.5px solid #e5e7eb;
   padding: 0.5rem;
-  box-shadow: 0 2px 8px 0 rgba(59,130,246,0.08);
+  box-shadow: 0 2px 8px 0 rgba(var(--theme-rgb),0.08);
   transition: box-shadow 0.2s, border-color 0.2s;
 }
 .toc-content img[src$='.svg']:hover, .markdown-body img[src$='.svg']:hover, .wmde-markdown img[src$='.svg']:hover {
-  box-shadow: 0 6px 24px 0 rgba(59,130,246,0.18);
-  border-color: #3b82f6;
+  box-shadow: 0 6px 24px 0 rgba(var(--theme-rgb),0.18);
+  border-color: var(--brand);
 }
 [data-color-mode="dark"] .toc-content img[src$='.svg'], [data-color-mode="dark"] .markdown-body img[src$='.svg'], [data-color-mode="dark"] .wmde-markdown img[src$='.svg'] {
   background: #18181b;
@@ -3732,8 +3773,8 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   width: 0.7em;
   height: 0.7em;
   border-radius: 50%;
-  background: linear-gradient(135deg, #3b82f6 60%, #a78bfa 100%);
-  box-shadow: 0 1px 4px 0 rgba(59,130,246,0.12);
+  background: linear-gradient(135deg, var(--brand) 60%, #a78bfa 100%);
+  box-shadow: 0 1px 4px 0 rgba(var(--theme-rgb),0.12);
   animation: listDotIn 0.4s cubic-bezier(0.38, 0.1, 0.36, 0.9);
   z-index: 1;
 }
@@ -3776,8 +3817,8 @@ div[aria-modal="true"] a[aria-current="page"]::before {
   width: 0.7em;
   height: 0.7em;
   border-radius: 50%;
-  background: linear-gradient(135deg, #3b82f6 60%, #a78bfa 100%);
-  box-shadow: 0 1px 4px 0 rgba(59,130,246,0.12);
+  background: linear-gradient(135deg, var(--brand) 60%, #a78bfa 100%);
+  box-shadow: 0 1px 4px 0 rgba(var(--theme-rgb),0.12);
   z-index: 1;
 }
 .toc-content ul ul > li::before, .markdown-body ul ul > li::before, .wmde-markdown ul ul > li::before {
@@ -3827,11 +3868,11 @@ div[aria-modal="true"] a[aria-current="page"]::before {
 }
 .wmde-markdown pre:hover, .toc-content pre:hover, .markdown-body pre:hover {
   background: #e6ecf5 !important; /* 浅色模式下hover背景加深 */
-  box-shadow: 0 4px 24px 0 rgba(59,130,246,0.13);
+  box-shadow: 0 4px 24px 0 rgba(var(--theme-rgb),0.13);
 }
 [data-color-mode="dark"] .wmde-markdown pre:hover, [data-color-mode="dark"] .toc-content pre:hover, [data-color-mode="dark"] .markdown-body pre:hover {
   background: #232b36 !important; /* 深色模式下hover背景加亮 */
-  box-shadow: 0 4px 24px 0 rgba(59,130,246,0.18);
+  box-shadow: 0 4px 24px 0 rgba(var(--theme-rgb),0.18);
 }
 /* 代码块内文字颜色适配hover，排除按钮悬停时 */
 .wmde-markdown pre:hover code, .toc-content pre:hover code, .markdown-body pre:hover code {
@@ -4071,7 +4112,7 @@ main h1, [role="complementary"] h3, aside h3 {
 }
 
 .timeline-card .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--primary, #007AFF);
+  background: var(--primary, var(--brand));
   border-radius: 2px;
   opacity: 0.6;
 }
@@ -4081,7 +4122,7 @@ main h1, [role="complementary"] h3, aside h3 {
 }
 
 [data-color-mode="dark"] .timeline-card .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--primary, #007AFF);
+  background: var(--primary, var(--brand));
   opacity: 0.7;
 }
 

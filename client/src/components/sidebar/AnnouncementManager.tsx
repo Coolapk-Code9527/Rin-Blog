@@ -190,17 +190,17 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
   };
 
   return (
-    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden ${className}`}>
+    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden ${className}`}>
       {/* 头部 */}
-      <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className="px-4 py-3 border-b border-line-subtle/60">
         <h3 className="text-lg font-bold flex items-center gap-2 mt-0 mb-0">
-          <i className="ri-megaphone-line text-theme"></i>
+          <i className="ri-megaphone-line text-brand-text"></i>
           {t('announcements.manager.title', { defaultValue: '公告管理' })}
         </h3>
       </div>
 
       {/* 添加/编辑表单 */}
-      <div className="p-4 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className="p-4 border-b border-line-subtle/60">
         <div className="space-y-3">
           <div>
             <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
@@ -210,7 +210,7 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
               type="text"
               value={formData.title}
               onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent"
+              className="w-full px-3 py-2 border border-line rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent"
               placeholder={t('announcements.titlePlaceholder', { defaultValue: '请输入公告标题' })}
             />
           </div>
@@ -223,7 +223,7 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
               value={formData.content}
               onChange={(e) => setFormData({ ...formData, content: e.target.value })}
               rows={3}
-              className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent resize-none"
+              className="w-full px-3 py-2 border border-line rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent resize-none"
               placeholder={t('announcements.contentPlaceholder', { defaultValue: '请输入公告内容' })}
             />
           </div>
@@ -236,7 +236,7 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
               <select
                 value={formData.priority}
                 onChange={(e) => setFormData({ ...formData, priority: e.target.value as 'normal' | 'important' })}
-                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent"
+                className="w-full px-3 py-2 border border-line rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent"
               >
                 <option value="normal">{t('announcements.normal', { defaultValue: '普通' })}</option>
                 <option value="important">{t('announcements.important', { defaultValue: '重要' })}</option>
@@ -251,7 +251,7 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
                 type="datetime-local"
                 value={formData.expiresAt}
                 onChange={(e) => setFormData({ ...formData, expiresAt: e.target.value })}
-                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent"
+                className="w-full px-3 py-2 border border-line rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-theme focus:border-transparent"
               />
             </div>
           </div>
@@ -285,7 +285,7 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
             {t('announcements.empty', { defaultValue: '暂无公告' })}
           </div>
         ) : (
-          <div className="divide-y divide-neutral-200/60 dark:divide-neutral-700/60">
+          <div className="divide-y divide-line-subtle/60">
             {announcements.map((announcement) => (
               <div key={announcement.id} className="p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -315,7 +315,7 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
                   <div className="flex gap-1">
                     <button
                       onClick={() => handleEditAnnouncement(announcement.id)}
-                      className="p-1.5 text-neutral-500 hover:text-theme hover:bg-theme/10 rounded transition-colors duration-200"
+                      className="p-1.5 text-neutral-500 hover:text-brand-text hover:bg-theme/10 rounded transition-colors duration-200"
                       title={t('edit', { defaultValue: '编辑' })}
                     >
                       <i className="ri-edit-line text-sm"></i>

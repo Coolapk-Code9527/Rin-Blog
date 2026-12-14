@@ -17,6 +17,7 @@ import { ClientConfigContext } from "../state/config"
 import { getSidebarConfig } from "../utils/sidebarConfig"
 import { useSmartGrid } from "../hooks/useSmartGrid"
 import { useFeedsCache, FeedType } from "../hooks/useQueries"
+import { getCookie } from "typescript-cookie"
 
 import { generateGradient } from '../utils/placeholderUtils';
 import { ErrorBoundary } from "../components/ErrorBoundary"
@@ -227,9 +228,30 @@ export function FeedsPage() {
     const [listState, _setListState] = React.useState<FeedType>(getStoredListState)
     const [sortType, setSortType] = React.useState<SortType>(getStoredSortType)
 
+    // 非管理员（含退出登录、profile 尚未加载）一律按 normal 请求/渲染，
+    // 避免管理员在草稿箱退出后首页仍请求草稿且无入口切回
+    const isAdmin = !!profile?.permission;
+    const effectiveListState: FeedType = isAdmin ? listState : 'normal';
+
+
     // 统一的分页配置管理 - 不持久化页码，每次访问都从第一页开始
     const [page, setPage] = React.useState(1)
     const limit = Math.max(1, Math.min(50, tryInt(10, null, process.env.PAGE_SIZE) || 10)) // 服务端分页每页数量，钳制 1..50
+
+    // 已确认非管理员（无 token，或 profile 已加载且无权限）时清理持久化的草稿/未列出状态；
+    // 有 token 但 profile 未加载完时只靠 effective 兜底，不误删管理员偏好
+    React.useEffect(() => {
+        const confirmedNonAdmin = !getCookie('token') || (!!profile && !profile.permission);
+        if (confirmedNonAdmin && listState !== 'normal') {
+            _setListState('normal');
+            setPage(1);
+            try {
+                localStorage.removeItem('feeds-list-state');
+            } catch (error) {
+                console.warn('Failed to clear list state from localStorage:', error);
+            }
+        }
+    }, [profile, listState]);
 
     // 服务端分页：只请求当前页（排序 latest/oldest/popular 均由服务端完成，置顶始终优先），
     // 不再 limit=9999 一次拉全量后前端排序分页
@@ -238,7 +260,7 @@ export function FeedsPage() {
         loading,
         error
     } = useFeedsCache({
-        type: listState as FeedType,
+        type: effectiveListState,
         page,
         limit,
         sort: sortType,
@@ -249,12 +271,14 @@ export function FeedsPage() {
 
     // 保存用户偏好到localStorage
     React.useEffect(() => {
+        // 非管理员的草稿/未列出状态不落盘，防止退出登录后锁死
+        if (!isAdmin && listState !== 'normal') return;
         try {
             localStorage.setItem('feeds-list-state', listState);
         } catch (error) {
             console.warn('Failed to save list state to localStorage:', error);
         }
-    }, [listState]);
+    }, [listState, isAdmin]);
 
     React.useEffect(() => {
         try {
@@ -285,6 +309,8 @@ export function FeedsPage() {
 
     // 列表状态切换处理函数
     const handleListStateChange = React.useCallback((newState: ListState) => {
+        // 非管理员只能看 normal
+        if (!isAdmin && newState !== 'normal') return;
         // 验证状态值的有效性
         if (newState === 'normal' || newState === 'draft' || newState === 'unlisted') {
             _setListState(newState as FeedType);
@@ -293,7 +319,7 @@ export function FeedsPage() {
         } else {
             console.warn('Invalid list state:', newState);
         }
-    }, [setPage]);
+    }, [setPage, isAdmin]);
 
     // 服务端已按 sortType 排序并分页，当前页数据直接渲染
     const paginatedFeeds = feedsData?.data || [];
@@ -354,15 +380,15 @@ export function FeedsPage() {
                         {/* 标题行 */}
                         <div className="flex flex-row items-center gap-2 sm:gap-3 py-2">
                             <h1 className="text-2xl font-bold text-gray-800 dark:text-white relative group flex-shrink-0">
-                                {listState === 'draft' ? t('draft_bin') : listState === 'normal' ? t('article.title') : t('unlisted')}
+                                {effectiveListState === 'draft' ? t('draft_bin') : effectiveListState === 'normal' ? t('article.title') : t('unlisted')}
                                 <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-theme group-hover:w-full transition-all duration-300"></span>
                             </h1>
-                            <div className={`py-1.5 px-2.5 sm:px-3 ${tagGlassClass} rounded-lg text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 flex items-center font-medium border border-neutral-200/60 dark:border-neutral-700/60 flex-shrink-0`}>
-                                <i className="ri-article-line text-theme text-xs sm:text-sm"></i>
+                            <div className={`py-1.5 px-2.5 sm:px-3 ${tagGlassClass} rounded-lg text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 flex items-center font-medium border border-line-subtle/60 flex-shrink-0`}>
+                                <i className="ri-article-line text-brand-text text-xs sm:text-sm"></i>
                                 <span className="ml-1 sm:ml-1.5">
                                     {t('article.total$count', { count: feedsData?.size || 0 })}
-                                    {listState === 'draft' && t('error.draft_only_visible')}
-                                    {listState === 'unlisted' && t('error.unlisted_link_access')}
+                                    {effectiveListState === 'draft' && t('error.draft_only_visible')}
+                                    {effectiveListState === 'unlisted' && t('error.unlisted_link_access')}
                                 </span>
                             </div>
                         </div>
@@ -371,7 +397,7 @@ export function FeedsPage() {
                         <>
                                 <div className="w-full min-w-0 max-w-full">
                                     <ArticleManagementTabs
-                                        listState={listState as ListState}
+                                        listState={effectiveListState as ListState}
                                         viewMode={viewMode}
                                         sortType={sortType}
                                         onListStateChange={handleListStateChange}
@@ -494,16 +520,16 @@ export function FeedsPage() {
                         </div>
                     ) : (
                         // 空状态 - 添加创建文章按钮，使用毛玻璃效果
-                        <div className={`w-full py-14 sm:py-20 flex flex-col items-center justify-center text-center space-y-5 border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-2xl ${glassClass} shadow-enhanced`}>
+                        <div className={`w-full py-14 sm:py-20 flex flex-col items-center justify-center text-center space-y-5 border-2 border-dashed border-line-subtle rounded-2xl ${glassClass} shadow-enhanced`}>
                             <div className="text-6xl text-gray-300 dark:text-gray-600">
                                 <i className="ri-inbox-2-line"></i>
                             </div>
                             <div className="max-w-md px-4">
                                 <h3 className="text-2xl font-bold text-gray-600 dark:text-gray-300 mb-2">{t('empty_list')}</h3>
                                 <p className="text-base text-gray-500 dark:text-gray-400">
-                                    {listState === 'draft'
+                                    {effectiveListState === 'draft'
                                         ? t('empty_draft_description')
-                                        : listState === 'unlisted'
+                                        : effectiveListState === 'unlisted'
                                             ? t('empty_unlisted_description')
                                             : t('empty_article_description')
                                     }

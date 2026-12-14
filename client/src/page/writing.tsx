@@ -562,16 +562,16 @@ function TagManager({ tags, setTags }: {
 
   // 标签颜色配置（与其他页面保持一致的鲜艳颜色）
   const tagColors = useMemo(() => [
-    'bg-red-500 text-white border-red-500',
-    'bg-emerald-500 text-white border-emerald-500',
-    'bg-yellow-500 text-white border-yellow-500',
-    'bg-blue-500 text-white border-blue-500',
-    'bg-purple-500 text-white border-purple-500',
-    'bg-pink-500 text-white border-pink-500',
-    'bg-indigo-500 text-white border-indigo-500',
-    'bg-teal-500 text-white border-teal-500',
-    'bg-orange-500 text-white border-orange-500',
-    'bg-cyan-500 text-white border-cyan-500',
+    'bg-red-700 text-white border-red-700',
+    'bg-emerald-700 text-white border-emerald-700',
+    'bg-yellow-700 text-white border-yellow-700',
+    'bg-blue-700 text-white border-blue-700',
+    'bg-purple-700 text-white border-purple-700',
+    'bg-pink-700 text-white border-pink-700',
+    'bg-indigo-700 text-white border-indigo-700',
+    'bg-teal-700 text-white border-teal-700',
+    'bg-orange-700 text-white border-orange-700',
+    'bg-cyan-700 text-white border-cyan-700',
   ], []);
 
   // 根据标签内容生成颜色索引
@@ -792,10 +792,10 @@ const ContentTemplates = React.memo(({ editor, onClose }: { editor?: MonacoEdito
       
       {isOpen && (
         <div
-          className="absolute mt-2 w-64 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md rounded-md shadow-enhanced-lg border border-neutral-200/60 dark:border-neutral-700/60"
+          className="absolute mt-2 w-64 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md rounded-md shadow-enhanced-lg border border-line-subtle/60"
           style={{ zIndex: MODAL_Z_INDEX.DROPDOWN }}
         >
-          <div className="p-2 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
+          <div className="p-2 border-b border-line-subtle flex justify-between items-center">
             <h3 className="font-medium text-sm">{t('templates.templates')}</h3>
             <button 
               onClick={() => setShowSaveForm(!showSaveForm)}
@@ -806,18 +806,18 @@ const ContentTemplates = React.memo(({ editor, onClose }: { editor?: MonacoEdito
           </div>
           
           {showSaveForm && (
-            <div className="p-2 border-b border-gray-200 dark:border-gray-700">
+            <div className="p-2 border-b border-line-subtle">
               <input
                 type="text"
                 placeholder={t('templates.template_name')}
-                className="w-full p-1 text-sm border border-gray-300 dark:border-gray-600 rounded mb-2 bg-white dark:bg-gray-700"
+                className="w-full p-1 text-sm border border-line rounded mb-2 bg-white dark:bg-gray-700"
                 value={templateName}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTemplateName(e.target.value)}
               />
               <div className="flex justify-end">
                 <button
                   onClick={saveCustomTemplate}
-                  className="text-xs bg-blue-500 text-white px-2 py-1 rounded hover:bg-blue-600"
+                  className="text-xs bg-blue-700 text-white px-2 py-1 rounded hover:bg-blue-800"
                   disabled={!templateName.trim()}
                 >
                   {t('templates.save')}
@@ -841,7 +841,7 @@ const ContentTemplates = React.memo(({ editor, onClose }: { editor?: MonacoEdito
             </div>
             
             {customTemplates.length > 0 && (
-              <div className="p-1 border-t border-gray-200 dark:border-gray-700">
+              <div className="p-1 border-t border-line-subtle">
                 <p className="text-xs text-gray-500 mb-1 px-2">{t('templates.custom')}</p>
                 {customTemplates.map((template: Template, index: number) => (
                   <div 
@@ -2231,9 +2231,6 @@ export function WritingPage({ id }: { id?: number }) {
       createdAt,
     }, {
       onSuccess: (data) => {
-        setPublishing(false)
-        setIsPublishing(false); // 重置发布状态
-
         // 获取文章ID - 类型安全的方式
         const feedId = typeof id === 'number' && id > 0
           ? id
@@ -2242,12 +2239,16 @@ export function WritingPage({ id }: { id?: number }) {
             : null;
 
         if (!feedId) {
+          setPublishing(false)
+          setIsPublishing(false); // 重置发布状态
           showAlert(t("notification.save_failed"));
           return;
         }
 
-        // 清理缓存并跳转
-        Cache.with().set("content", content); // 将当前内容写入缓存，避免beforeunload触发
+        // 清理编辑缓存并跳转：当前文章命名空间（cache，含编辑已有文章的 id/<key>）
+        // 与新文章命名空间都要清，否则旧版缓存会在下次打开时复活覆盖已发布内容。
+        // 不重置 isPublishing，跳转时 beforeunload 仍被抑制，不弹离开提醒。
+        cache.clear();
         Cache.with().clear();
 
         // 跳转到文章页面
@@ -2458,13 +2459,13 @@ export function WritingPage({ id }: { id?: number }) {
                 <div className="px-4 py-1.5" style={{ gridRow: '1' }}>
 
                   {/* 超紧凑顶部状态栏 - 移动端优化，遵循PageContainer间距 */}
-                  <div className="flex items-center justify-between py-1 border-b border-neutral-200/60 dark:border-neutral-700/60 mobile-top-toolbar">
+                  <div className="flex items-center justify-between py-1 border-b border-line-subtle/60 mobile-top-toolbar">
                     {/* 左侧：预览模式切换 - 统一按钮样式 */}
                     <div className="flex items-center space-x-0.5 mobile-preview-buttons">
                       <button
                         className={`px-1.5 py-1 rounded-md text-xs font-medium transition-all duration-200 mobile-preview-button min-h-[32px] touch-manipulation ${
                           preview === 'edit'
-                            ? 'bg-theme/10 dark:bg-theme/20 text-theme dark:text-theme-light'
+                            ? 'bg-theme/10 dark:bg-theme/20 text-brand-text dark:text-theme-light'
                             : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
                         }`}
                         onClick={() => setPreview('edit')}
@@ -2553,7 +2554,7 @@ export function WritingPage({ id }: { id?: number }) {
                     display: focusMode ? 'none' : 'block'
                   }}
                 >
-                  <div className="pb-0 border-b border-neutral-200/60 dark:border-neutral-700/60">
+                  <div className="pb-0 border-b border-line-subtle/60">
                     {editorLoaded && editorRef.current ? (
                       <MarkdownToolbar editor={editorRef.current} />
                     ) : (
@@ -2566,7 +2567,7 @@ export function WritingPage({ id }: { id?: number }) {
 
                 {/* 区域3：标签区域 - Grid第3行，减小高度和间距 */}
                 <div className="px-4 py-0" style={{ gridRow: '3' }}>
-                  <div className="flex items-center gap-1 sm:gap-2 pb-0 border-b border-neutral-200/60 dark:border-neutral-700/60 min-h-[32px]">
+                  <div className="flex items-center gap-1 sm:gap-2 pb-0 border-b border-line-subtle/60 min-h-[32px]">
                     <TagManager tags={tags} setTags={setTags} />
                   </div>
                 </div>
@@ -2731,7 +2732,7 @@ export function WritingPage({ id }: { id?: number }) {
 
                   {/* 预览区域 */}
                   {preview !== 'edit' && (
-                    <div className={`${preview === 'comparison' ? "w-1/2 border-l border-neutral-200/60 dark:border-neutral-700/60" : "w-full"} h-full`}>
+                    <div className={`${preview === 'comparison' ? "w-1/2 border-l border-line-subtle/60" : "w-full"} h-full`}>
                       <div
                         ref={previewRef}
                         onScroll={handlePreviewScroll}
@@ -2747,7 +2748,7 @@ export function WritingPage({ id }: { id?: number }) {
 
             {/* 右侧功能面板 - 与其他页面侧边栏样式统一 */}
             <div className="w-full lg:w-[280px] lg:flex-shrink-0 writing-sidebar">
-              <div className={`${sidebarGlassClass} rounded-2xl shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden flex flex-col mobile-function-panel`}
+              <div className={`${sidebarGlassClass} rounded-2xl shadow-enhanced border border-line-subtle/60 overflow-hidden flex flex-col mobile-function-panel`}
                 style={{
                   height: 'calc(100vh - 200px)', // 与左侧编辑器完全相同的高度
                   minHeight: '400px', // 移动端最小高度调整
@@ -2755,7 +2756,7 @@ export function WritingPage({ id }: { id?: number }) {
                 }}
               >
                 {/* 高级工具区域 - 移除背景颜色 */}
-                <div className="p-2.5 sm:p-3 flex-shrink-0 border-b border-neutral-200/60 dark:border-neutral-700/60">
+                <div className="p-2.5 sm:p-3 flex-shrink-0 border-b border-line-subtle/60">
                   <div className="flex items-center mb-2 sm:mb-3">
                     <div className="w-5 h-5 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center mr-1.5 shadow-sm">
                       <i className="ri-tools-fill text-xs text-blue-600 dark:text-blue-400"></i>
@@ -2899,7 +2900,7 @@ export function WritingPage({ id }: { id?: number }) {
                         <button
                           onClick={publishButton}
                           disabled={publishing}
-                          className="w-full bg-blue-500 hover:bg-blue-600 active:bg-blue-700 disabled:bg-gray-400 text-white py-2.5 sm:py-3 rounded-lg font-medium transition-all duration-200 flex items-center justify-center space-x-2 text-sm sm:text-base mobile-publish-button min-h-[48px] touch-manipulation shadow-sm hover:shadow-md"
+                          className="w-full bg-blue-700 hover:bg-blue-800 active:bg-blue-700 disabled:bg-gray-400 text-white py-2.5 sm:py-3 rounded-lg font-medium transition-all duration-200 flex items-center justify-center space-x-2 text-sm sm:text-base mobile-publish-button min-h-[48px] touch-manipulation shadow-sm hover:shadow-md"
                         >
                           {publishing ? (
                             <>
@@ -2963,7 +2964,7 @@ export function WritingPage({ id }: { id?: number }) {
               <div className="flex items-center space-x-3">
                 <button
                   onClick={() => setShowSaveTemplateForm(!showSaveTemplateForm)}
-                  className="px-3 py-1.5 text-sm bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+                  className="px-3 py-1.5 text-sm bg-blue-700 text-white rounded-lg hover:bg-blue-800 transition-colors"
                 >
                   <i className="ri-add-line mr-1"></i>
                   保存模板
@@ -2987,12 +2988,12 @@ export function WritingPage({ id }: { id?: number }) {
                     value={newTemplateName}
                     onChange={(e) => setNewTemplateName(e.target.value)}
                     placeholder={t('writing.template_name_placeholder')}
-                    className="flex-1 px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="flex-1 px-3 py-2 text-sm border border-line rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   />
                   <button
                     onClick={saveCustomTemplate}
                     disabled={!newTemplateName.trim()}
-                    className="px-4 py-2 text-sm bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+                    className="px-4 py-2 text-sm bg-blue-700 text-white rounded-lg hover:bg-blue-800 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
                   >
                     保存
                   </button>

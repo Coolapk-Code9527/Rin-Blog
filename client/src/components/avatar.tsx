@@ -20,23 +20,26 @@ export function AvatarWithFallback({
     () =>
       Array.from(
         new Set(
-          [src, config.get<string>("author.avatar"), process.env.AVATAR].filter(
-            (s): s is string => !!s
-          )
+          [src, config.get<string>("author.avatar"), process.env.AVATAR]
+            .map((s) => (typeof s === "string" ? s.trim() : s))
+            .filter((s): s is string => !!s)
         )
       ),
     [src, config]
   );
   const [index, setIndex] = React.useState(0);
+  // 候选链变化就从头试：配置异步加载后 author.avatar 才进来，
+  // 若只盯 src，旧 index 可能已越界，头像会一直停在首字母占位（空白感来源之一）
+  const candidatesKey = candidates.join("\n");
   React.useEffect(() => {
     setIndex(0);
-  }, [src]);
+  }, [candidatesKey]);
 
   const current = candidates[index];
   if (!current) {
     return (
       <div
-        className={`${className} flex items-center justify-center bg-theme/15 text-theme font-bold select-none`}
+        className={`${className} flex items-center justify-center bg-theme/15 text-brand-text font-bold select-none`}
         aria-label={name}
         role="img"
       >
@@ -50,6 +53,10 @@ export function AvatarWithFallback({
       alt={name || ""}
       className={`${className} object-cover`}
       onError={() => setIndex((i) => i + 1)}
+      onLoad={(e) => {
+        // 返回 200 但内容为空/损坏时 onError 不触发，靠 naturalWidth 识别并降级
+        if (e.currentTarget.naturalWidth === 0) setIndex((i) => i + 1);
+      }}
     />
   );
 }

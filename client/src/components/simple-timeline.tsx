@@ -33,7 +33,7 @@ export function UnifiedTimelineItem({ item, onToggleItem, t }: UnifiedTimelineIt
         return (
           <button
             onClick={() => onToggleItem?.(data.id)}
-            className="flex items-center gap-3 hover:text-theme transition-colors duration-200"
+            className="flex items-center gap-3 hover:text-brand-text transition-colors duration-200"
           >
             <div className="text-2xl font-bold text-gray-900 dark:text-gray-100">
               {data.year}{t('timeline.year_suffix')}
@@ -49,7 +49,7 @@ export function UnifiedTimelineItem({ item, onToggleItem, t }: UnifiedTimelineIt
         return (
           <button
             onClick={() => onToggleItem?.(data.id)}
-            className="flex items-center gap-2 hover:text-theme transition-colors duration-200"
+            className="flex items-center gap-2 hover:text-brand-text transition-colors duration-200"
           >
             <div className="text-lg font-semibold text-gray-700 dark:text-gray-300">
               {data.month}
@@ -68,7 +68,7 @@ export function UnifiedTimelineItem({ item, onToggleItem, t }: UnifiedTimelineIt
         return (
           <div className="w-full">
             {/* 日期标签 */}
-            <time className="sm:absolute left-0 translate-y-0.5 inline-flex items-center justify-center text-xs font-semibold w-16 h-5 mb-2 sm:mb-0 text-theme bg-theme/10 rounded-full flex-shrink-0">
+            <time className="sm:absolute left-0 translate-y-0.5 inline-flex items-center justify-center text-xs font-semibold w-16 h-5 mb-2 sm:mb-0 text-brand-text bg-theme/10 rounded-full flex-shrink-0">
               {formattedDate}
             </time>
 
@@ -77,7 +77,7 @@ export function UnifiedTimelineItem({ item, onToggleItem, t }: UnifiedTimelineIt
               {/* 文章标题 - 移动端独占一行 */}
               <Link
                 href={`/feed/${data.id}`}
-                className="block text-sm font-medium text-gray-900 dark:text-gray-100 hover:text-theme transition-colors duration-200 line-clamp-2 mb-2 break-words"
+                className="block text-sm font-medium text-gray-900 dark:text-gray-100 hover:text-brand-text transition-colors duration-200 line-clamp-2 mb-2 break-words"
                 style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
               >
                 {data.title || t('unlisted')}
@@ -100,7 +100,7 @@ export function UnifiedTimelineItem({ item, onToggleItem, t }: UnifiedTimelineIt
               {/* 文章标题 - 桌面端与统计信息同行 */}
               <Link
                 href={`/feed/${data.id}`}
-                className="text-base font-medium text-gray-900 dark:text-gray-100 hover:text-theme transition-colors duration-200 line-clamp-1 break-words flex-1 min-w-0 mr-3"
+                className="text-base font-medium text-gray-900 dark:text-gray-100 hover:text-brand-text transition-colors duration-200 line-clamp-1 break-words flex-1 min-w-0 mr-3"
                 style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
               >
                 {data.title || t('unlisted')}

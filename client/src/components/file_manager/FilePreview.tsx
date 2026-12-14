@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FileItem } from '../../types/api';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -22,6 +22,38 @@ interface FilePreviewProps {
   onClose: () => void;
 }
 
+// HTML 预览清洗：无 DOMPurify 直接依赖（仅传递依赖，不可 import），
+// 用 DOMParser 做白名单式清洗——删危险元素、on* 事件属性与 javascript:/data: 等危险 URL，
+// 替代原先只删 <script> 的正则（<img onerror>、<a href=javascript:> 等可直接 XSS）。
+const DANGEROUS_TAGS = new Set([
+  'script', 'iframe', 'object', 'embed', 'form', 'link', 'meta', 'base',
+  'style', 'title', 'noscript', 'template', 'frame', 'frameset', 'applet',
+  'audio', 'video', 'source', 'track',
+]);
+const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 'poster', 'background', 'cite', 'data']);
+function safeHTML(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('*').forEach((el) => {
+    if (DANGEROUS_TAGS.has(el.tagName.toLowerCase())) {
+      el.remove();
+      return;
+    }
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const value = attr.value.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+      if (
+        name.startsWith('on') ||
+        name === 'srcdoc' ||
+        (URL_ATTRS.has(name) && /^(javascript:|vbscript:|data:text\/html|data:application\/xhtml)/.test(value)) ||
+        (name === 'style' && /(expression\s*\(|javascript:|vbscript:|-moz-binding)/.test(value))
+      ) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  });
+  return doc.body.innerHTML;
+}
+
 export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   const { t } = useTranslation();
   const [index, setIndex] = useState(current);
@@ -33,7 +65,8 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   useModalKeyboard(true, onClose);
   useModalBodyLock(true);
 
-  // 统一声明file变量
+  // 统一声明file变量（可能为 undefined：所有 hooks 必须在此之后、早退之前无条件调用，
+  // 原先 `if (!file) return` 夹在 hooks 中间，file 有无切换时 hooks 数量变化会直接崩）
   const file = files[index];
   const thumb = file?.thumbUrl || '';
   const orig = file?.url || '';
@@ -44,34 +77,25 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   const copyFormats = [
     { key: 'url', label: t('files.copy_original_link'), value: orig },
     { key: 'markdown', label: 'Markdown', value: `[${file?.name || ''}](${orig})` },
-    { key: 'html', label: 'HTML', value: `<a href=\"${orig}\">${file?.name || ''}</a>` },
+    { key: 'html', label: 'HTML', value: `<a href="${orig}">${file?.name || ''}</a>` },
     { key: 'bbcode', label: 'BBCode', value: `[url=${orig}]${file?.name || ''}[/url]` },
   ];
 
-  if (!file) return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black/40 glass-background-desktop animate-fadeIn" style={{ zIndex: MODAL_Z_INDEX.PREVIEW }} onClick={onClose}>
-      <div className="relative max-w-full max-h-full flex flex-col items-center justify-center select-none" onClick={e => e.stopPropagation()}>
-        <div className="flex flex-col items-center justify-center w-[min(90vw,600px)] h-[min(60vh,400px)] text-white/80 bg-error/80 glass-layer-1 rounded-2xl border border-error/40 p-6">
-          <i className="ri-file-3-line text-6xl mb-4 text-white"></i>
-          <div className="mb-4 text-center font-medium">{t('files.load_error', { error: 'File not found or index error' })}</div>
-          <button className="px-4 py-2 rounded-xl bg-white/20 hover:bg-white/30 transition-colors text-white font-medium" onClick={onClose} title={t('close')}>{t('close')}</button>
-        </div>
-      </div>
-    </div>
-  );
-  const isImage = file.mimeType.startsWith('image/');
-  const isVideo = file.mimeType.startsWith('video/');
-  const isAudio = file.mimeType.startsWith('audio/');
-  const isPDF = file.mimeType === 'application/pdf';
+  const mime = file?.mimeType || '';
+  const fname = file?.name || '';
+  const isImage = mime.startsWith('image/');
+  const isVideo = mime.startsWith('video/');
+  const isAudio = mime.startsWith('audio/');
+  const isPDF = mime === 'application/pdf';
   // 支持更多文本/配置/代码类型
-  const isText = file.mimeType.startsWith('text/') || file.mimeType === 'application/json' || file.mimeType === 'application/markdown' || /\.(md|markdown|yaml|yml|toml|ini|conf|txt)$/i.test(file.name);
-  const isExcel = /^(application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/vnd\.ms-excel|text\/csv|text\/tsv)$/.test(file.mimeType) || /\.(xlsx|xls|csv|tsv)$/i.test(file.name);
-  const isDocx = file.mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || file.mimeType === 'application/msword' || /\.(docx|doc)$/i.test(file.name);
-  const isPPT = file.mimeType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' || file.mimeType === 'application/vnd.ms-powerpoint' || /\.(pptx|ppt)$/i.test(file.name);
-  const isEPUB = file.mimeType === 'application/epub+zip' || /\.epub$/i.test(file.name);
-  const isCode = (file.mimeType.startsWith('text/') || /\.(md|markdown|yaml|yml|toml|ini|conf|js|ts|tsx|jsx|py|java|c|cpp|go|sh|json|css|scss|html)$/i.test(file.name)) && /\.(js|ts|tsx|jsx|py|java|c|cpp|go|sh|json|css|scss|html|md|yaml|yml|toml|ini|conf)$/i.test(file.name);
-  const isHTML = file.mimeType === 'text/html' || /\.html?$/i.test(file.name);
-  const isZip = file.mimeType === 'application/zip' || /\.zip$/i.test(file.name);
+  const isText = mime.startsWith('text/') || mime === 'application/json' || mime === 'application/markdown' || /\.(md|markdown|yaml|yml|toml|ini|conf|txt)$/i.test(fname);
+  const isExcel = /^(application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/vnd\.ms-excel|text\/csv|text\/tsv)$/.test(mime) || /\.(xlsx|xls|csv|tsv)$/i.test(fname);
+  const isDocx = mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || mime === 'application/msword' || /\.(docx|doc)$/i.test(fname);
+  const isPPT = mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' || mime === 'application/vnd.ms-powerpoint' || /\.(pptx|ppt)$/i.test(fname);
+  const isEPUB = mime === 'application/epub+zip' || /\.epub$/i.test(fname);
+  const isCode = (mime.startsWith('text/') || /\.(md|markdown|yaml|yml|toml|ini|conf|js|ts|tsx|jsx|py|java|c|cpp|go|sh|json|css|scss|html)$/i.test(fname)) && /\.(js|ts|tsx|jsx|py|java|c|cpp|go|sh|json|css|scss|html|md|yaml|yml|toml|ini|conf)$/i.test(fname);
+  const isHTML = mime === 'text/html' || /\.html?$/i.test(fname);
+  const isZip = mime === 'application/zip' || /\.zip$/i.test(fname);
 
   // 文本内容状态
   const [textContent, setTextContent] = useState<string>('');
@@ -81,7 +105,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   // 表格预览
   const [sheetData, setSheetData] = useState<any[][] | null>(null);
   useEffect(() => {
-    if (isExcel && file.url) {
+    if (isExcel && file?.url) {
       fetch(file.url)
         .then(r => r.arrayBuffer())
         .then(buf => {
@@ -100,7 +124,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   // docx预览
   const [docxHtml, setDocxHtml] = useState<string>('');
   useEffect(() => {
-    if (isDocx && file.url) {
+    if (isDocx && file?.url) {
       fetch(file.url)
         .then(r => r.arrayBuffer())
         .then(buf => mammoth.convertToHtml({ arrayBuffer: buf }))
@@ -115,7 +139,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   // epub预览
   const epubContainerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (isEPUB && file.url && epubContainerRef.current) {
+    if (isEPUB && file?.url && epubContainerRef.current) {
       epubContainerRef.current.innerHTML = '';
       const book = ePub(file.url);
       book.renderTo(epubContainerRef.current, { width: '100%', height: 500 });
@@ -126,15 +150,15 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   // zip预览
   const [zipFiles, setZipFiles] = useState<{name: string, blob: Blob}[] | null>(null);
   useEffect(() => {
-    if (isZip && file.url) {
+    if (isZip && file?.url) {
       fetch(file.url)
         .then(r => r.blob())
         .then(JSZip.loadAsync)
         .then(zip => Promise.all(
           Object.keys(zip.files).map(async name => {
-            const file = zip.files[name];
-            if (!file.dir) {
-              const blob = await file.async('blob');
+            const entry = zip.files[name];
+            if (!entry.dir) {
+              const blob = await entry.async('blob');
               return { name, blob };
             }
             return null;
@@ -152,12 +176,6 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
   const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   const codeTheme = prefersDark ? oneDark : oneLight;
 
-  // HTML安全渲染
-  function safeHTML(html: string) {
-    // 简单过滤script标签
-    return html.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '');
-  }
-
   useEffect(() => {
     if (files.length === 0) return;
     let safeIndex = current;
@@ -166,23 +184,22 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
     setIndex(safeIndex);
     setLoading(true);
     setError(false);
-
   }, [current, files]);
 
-  // 定义导航函数
-  const prev = () => {
+  // 定义导航函数（useCallback 稳定引用，避免键盘 effect 每渲染重订阅；空列表防 modulo NaN）
+  const prev = useCallback(() => {
+    if (files.length === 0) return;
     setIndex(i => (i - 1 + files.length) % files.length);
     setLoading(true);
     setError(false);
+  }, [files.length]);
 
-  };
-
-  const next = () => {
+  const next = useCallback(() => {
+    if (files.length === 0) return;
     setIndex(i => (i + 1) % files.length);
     setLoading(true);
     setError(false);
-
-  };
+  }, [files.length]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -190,7 +207,6 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
       if (document.querySelector('.ReactModal__Overlay')) {
         return;
       }
-
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -207,20 +223,20 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, prev, next]); // 添加依赖数组
+  }, [onClose, prev, next]);
 
   useEffect(() => {
-    if (isText && file.url) {
+    if (isText && file?.url) {
+      const target = file;
       setTextLoading(true);
       setTextError(false);
-      const file = files[index];
-      fetch(file.url)
+      fetch(target.url)
         .then(async r => {
           if (!r.ok) throw new Error('fetch failed');
           const txt = await r.text();
           // 仅非 html 类型才用 doctype 检查
           if (
-            file.mimeType !== 'text/html' &&
+            target.mimeType !== 'text/html' &&
             /<!DOCTYPE html>/i.test(txt)
           ) {
             setTextError(true);
@@ -233,12 +249,12 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
         .catch(async () => {
           // fallback 到后端管理员代理（仅自有域名）
           const { endpoint } = await import('../../main');
-          const proxyUrl = `${endpoint}/files/proxy?url=${encodeURIComponent(file.url)}`;
+          const proxyUrl = `${endpoint}/files/proxy?url=${encodeURIComponent(target.url)}`;
           fetch(proxyUrl, { headers: headersWithAuth() })
             .then(async r => {
               const txt = await r.text();
               if (
-                file.mimeType !== 'text/html' &&
+                target.mimeType !== 'text/html' &&
                 /<!DOCTYPE html>/i.test(txt)
               ) {
                 setTextError(true);
@@ -251,9 +267,21 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
             .catch(() => { setTextError(true); setTextLoading(false); });
         });
     }
+    // eslint-disable-next-line
   }, [index, files, isText]);
 
-
+  // hooks 全部声明完毕后才允许早退
+  if (!file) return (
+    <div className="fixed inset-0 flex items-center justify-center bg-black/40 glass-background-desktop animate-fadeIn" style={{ zIndex: MODAL_Z_INDEX.PREVIEW }} onClick={onClose}>
+      <div className="relative max-w-full max-h-full flex flex-col items-center justify-center select-none" onClick={e => e.stopPropagation()}>
+        <div className="flex flex-col items-center justify-center w-[min(90vw,600px)] h-[min(60vh,400px)] text-white/80 bg-error/80 glass-layer-1 rounded-2xl border border-error/40 p-6">
+          <i className="ri-file-3-line text-6xl mb-4 text-white"></i>
+          <div className="mb-4 text-center font-medium">{t('files.load_error', { error: 'File not found or index error' })}</div>
+          <button className="px-4 py-2 rounded-xl bg-white/20 hover:bg-white/30 transition-colors text-white font-medium" onClick={onClose} title={t('close')}>{t('close')}</button>
+        </div>
+      </div>
+    </div>
+  );
 
   // 下载原图
   const handleDownload = () => {
@@ -365,7 +393,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
           {/* 音频 */}
           {isAudio && (
             <div className="flex flex-col items-center justify-center bg-white/95 dark:bg-gray-800/95 glass-layer-1 rounded-2xl shadow-enhanced-2xl border border-white/20 p-8 w-[min(90vw,800px)] h-[min(80vh,600px)]">
-              <i className="ri-music-2-line text-6xl text-theme mb-4"></i>
+              <i className="ri-music-2-line text-6xl text-brand-text mb-4"></i>
               <h3 className="text-lg font-medium mb-6 text-center truncate max-w-full">{file.name}</h3>
               <audio
                 src={orig}
@@ -393,7 +421,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
                 <tbody>
                   {sheetData.map((row, i) => (
                     <tr key={i}>
-                      {row.map((cell, j) => <td key={j} className="border border-neutral-200/60 dark:border-neutral-700/60 px-2 py-1">{cell as any}</td>)}
+                      {row.map((cell, j) => <td key={j} className="border border-line-subtle/60 px-2 py-1">{cell as any}</td>)}
                     </tr>
                   ))}
                 </tbody>
@@ -406,7 +434,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
               <div className="overflow-auto bg-white/95 dark:bg-gray-800/95 glass-layer-1 rounded-2xl shadow-enhanced-2xl border border-white/20 p-6 w-[min(90vw,800px)] h-[min(80vh,600px)] prose dark:prose-invert" dangerouslySetInnerHTML={{ __html: safeHTML(docxHtml) }} />
             ) : (
               <div className="flex flex-col items-center justify-center w-[min(90vw,800px)] h-[min(80vh,600px)] text-white/80 bg-white/10 glass-layer-1 rounded-2xl border border-white/20 p-6">
-                <i className="ri-file-word-2-line text-6xl mb-4 text-theme"></i>
+                <i className="ri-file-word-2-line text-6xl mb-4 text-brand-text"></i>
                 <div className="mb-4 text-center">Word文档（doc/docx）暂仅支持docx在线预览，doc可下载或用文本方式查看</div>
                 <button className="px-4 py-2 rounded-xl bg-theme hover:bg-theme-hover transition-colors text-white font-medium shadow-enhanced flex items-center gap-2" onClick={handleDownload} title={t('files.download')}>
                   <i className="ri-download-2-line"></i> {t('files.download')}
@@ -450,7 +478,7 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
                 <div className="font-bold mb-4 text-lg">压缩包内容：</div>
                 <ul className="space-y-2">
                   {zipFiles.map(f => (
-                    <li key={f.name} className="flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800 rounded-xl border border-neutral-200/60 dark:border-neutral-700/60">
+                    <li key={f.name} className="flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800 rounded-xl border border-line-subtle/60">
                       <span className="truncate max-w-[60vw] font-medium">{f.name}</span>
                       <button className="ml-3 px-3 py-1.5 rounded-xl bg-theme hover:bg-theme-hover text-white text-sm font-medium transition-colors shadow-enhanced flex items-center gap-1.5" onClick={() => {
                         const url = URL.createObjectURL(f.blob);

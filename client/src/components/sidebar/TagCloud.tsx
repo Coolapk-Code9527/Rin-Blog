@@ -28,16 +28,16 @@ export function TagCloud({ className = '', maxTags = 10 }: TagCloudProps) {
   // 生成标签颜色（更鲜艳的颜色）
   const getTagColor = (index: number) => {
     const colors = [
-      'bg-red-500 text-white hover:bg-red-600 border-red-500',
-      'bg-emerald-500 text-white hover:bg-emerald-600 border-emerald-500',
-      'bg-yellow-500 text-white hover:bg-yellow-600 border-yellow-500',
-      'bg-blue-500 text-white hover:bg-blue-600 border-blue-500',
-      'bg-purple-500 text-white hover:bg-purple-600 border-purple-500',
-      'bg-pink-500 text-white hover:bg-pink-600 border-pink-500',
-      'bg-indigo-500 text-white hover:bg-indigo-600 border-indigo-500',
-      'bg-teal-500 text-white hover:bg-teal-600 border-teal-500',
-      'bg-orange-500 text-white hover:bg-orange-600 border-orange-500',
-      'bg-cyan-500 text-white hover:bg-cyan-600 border-cyan-500',
+      'bg-red-700 text-white hover:bg-red-800 border-red-700',
+      'bg-emerald-700 text-white hover:bg-emerald-800 border-emerald-700',
+      'bg-yellow-700 text-white hover:bg-yellow-800 border-yellow-700',
+      'bg-blue-700 text-white hover:bg-blue-800 border-blue-700',
+      'bg-purple-700 text-white hover:bg-purple-800 border-purple-700',
+      'bg-pink-700 text-white hover:bg-pink-800 border-pink-700',
+      'bg-indigo-700 text-white hover:bg-indigo-800 border-indigo-700',
+      'bg-teal-700 text-white hover:bg-teal-800 border-teal-700',
+      'bg-orange-700 text-white hover:bg-orange-800 border-orange-700',
+      'bg-cyan-700 text-white hover:bg-cyan-800 border-cyan-700',
     ];
     return colors[index % colors.length];
   };
@@ -48,10 +48,10 @@ export function TagCloud({ className = '', maxTags = 10 }: TagCloudProps) {
 
   if (error) {
     return (
-      <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden ${className}`}>
-        <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden ${className}`}>
+        <div className="px-4 py-3 border-b border-line-subtle/60">
           <h3 className="text-lg font-bold flex items-center gap-2 mt-0 mb-0">
-            <i className="ri-price-tag-3-line text-theme"></i>
+            <i className="ri-price-tag-3-line text-brand-text"></i>
             {t('tagCloud.title', { defaultValue: '热门标签' })}
           </h3>
         </div>
@@ -66,10 +66,10 @@ export function TagCloud({ className = '', maxTags = 10 }: TagCloudProps) {
 
   if (tags.length === 0) {
     return (
-      <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden ${className}`}>
-        <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden ${className}`}>
+        <div className="px-4 py-3 border-b border-line-subtle/60">
           <h3 className="text-lg font-bold flex items-center gap-2 mt-0 mb-0">
-            <i className="ri-price-tag-3-line text-theme"></i>
+            <i className="ri-price-tag-3-line text-brand-text"></i>
             {t('tagCloud.title', { defaultValue: '热门标签' })}
           </h3>
         </div>
@@ -85,11 +85,11 @@ export function TagCloud({ className = '', maxTags = 10 }: TagCloudProps) {
   const maxFeedCount = Math.max(...tags.map(tag => tag.feeds));
 
   return (
-    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden flex flex-col h-full ${className}`}>
+    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden flex flex-col h-full ${className}`}>
       {/* 头部 */}
-      <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className="px-4 py-3 border-b border-line-subtle/60">
         <h3 className="text-lg font-bold flex items-center gap-2 mt-0 mb-0">
-          <i className="ri-price-tag-3-line text-theme"></i>
+          <i className="ri-price-tag-3-line text-brand-text"></i>
           {t('tagCloud.title', { defaultValue: '热门标签' })}
         </h3>
       </div>
@@ -118,10 +118,10 @@ export function TagCloud({ className = '', maxTags = 10 }: TagCloudProps) {
         </div>
         
         {/* 查看更多链接 */}
-        <div className="mt-4 pt-3 border-t border-neutral-200/60 dark:border-neutral-700/60">
+        <div className="mt-4 pt-3 border-t border-line-subtle/60">
           <Link
             href="/hashtags"
-            className="text-sm text-theme hover:text-theme-dark transition-colors duration-200 flex items-center gap-1"
+            className="text-sm text-brand-text hover:text-theme-dark transition-colors duration-200 flex items-center gap-1"
           >
             <span>{t('tagCloud.viewAll', { defaultValue: '查看全部标签' })}</span>
             <i className="ri-arrow-right-s-line text-xs"></i>
@@ -137,8 +137,8 @@ function TagCloudSkeleton({ className = '' }: { className?: string }) {
   const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
   
   return (
-    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden animate-pulse ${className}`}>
-      <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden animate-pulse ${className}`}>
+      <div className="px-4 py-3 border-b border-line-subtle/60">
         <div className="h-6 bg-neutral-200 dark:bg-neutral-700 rounded w-24"></div>
       </div>
       <div className="p-4">

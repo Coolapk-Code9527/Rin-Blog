@@ -452,7 +452,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
               alt={props.alt}
               onClick={() => show(src)}
                   className={
-                    `${rounded ? "rounded-xl" : ""} ${isSVG ? "bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-2 transition-all duration-200 hover:shadow-lg" : ""} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`
+                    `${rounded ? "rounded-xl" : ""} ${isSVG ? "bg-white dark:bg-gray-900 border border-line-subtle p-2 transition-all duration-200 hover:shadow-lg" : ""} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`
                   }
                 style={{ cursor: 'pointer' }}
                   onLoad={() => setLoaded(true)}
@@ -555,11 +555,14 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
                 {/* 代码高亮区 */}
                 <div
                   ref={codeRef}
-                  className="rounded-b-xl"
+                  className="rounded-b-xl overflow-x-auto"
                   style={{
                     background: colorMode === 'dark' ? '#23272f' : '#f3f4f6',
                     maxHeight: shouldCollapse && collapsed ? 320 : 'none',
-                    overflow: shouldCollapse && collapsed ? 'hidden' : 'auto',
+                    // 横向始终可滚（窄屏长行不截断）；折叠只裁纵向
+                    overflowX: 'auto',
+                    overflowY: shouldCollapse && collapsed ? 'hidden' : 'auto',
+                    WebkitOverflowScrolling: 'touch',
                     transition: 'max-height 0.3s',
                   }}
                 >
@@ -568,14 +571,16 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
                     language={language || 'plaintext'}
                     className={codeClassName}
                     style={colorMode === "dark" ? oneDarkStyle : oneLightStyle}
-                    wrapLongLines={true}
+                    wrapLongLines={false}
                     showLineNumbers={true}
-                    lineNumberStyle={{ 
-                      minWidth: '2.5em', 
-                      paddingRight: '1em', 
-                      color: colorMode === 'dark' ? '#606366' : '#a5a5a5',
+                    lineNumberStyle={{
+                      display: 'inline-block',
+                      minWidth: '2.5em',
+                      paddingRight: '1em',
+                      color: colorMode === 'dark' ? '#8b949e' : '#6b7280',
                       textAlign: 'right',
-                      userSelect: 'none'
+                      userSelect: 'none',
+                      verticalAlign: 'top',
                     }}
                     customStyle={{
                       margin: '0', 
@@ -586,6 +591,8 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
                       boxShadow: 'none',
                       background: 'transparent',
                       overflow: 'visible',
+                      width: 'max-content',
+                      minWidth: '100%',
                       maxHeight: 'none',
                     }}
                     codeTagProps={{ 
@@ -622,7 +629,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
             return (
               <code
                 {...rest}
-                className={`font-mono text-sm px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-pink-600 dark:text-pink-400 border border-gray-200 dark:border-gray-700 shadow-md transition-all duration-200 animate-fadeIn ${className || ""}`}
+                className={`font-mono text-sm px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-pink-600 dark:text-pink-400 border border-line-subtle shadow-md transition-all duration-200 animate-fadeIn ${className || ""}`}
                 style={inlineCodeStyle}
               >
                 {children}
@@ -649,7 +656,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
         },
         th({ children, ...props }) {
           return (
-            <th className="px-4 py-3 font-bold text-gray-700 dark:text-gray-200 border-b border-gray-200 dark:border-gray-700 whitespace-nowrap" {...props}>
+            <th className="px-4 py-3 font-bold text-gray-700 dark:text-gray-200 border-b border-line-subtle whitespace-nowrap" {...props}>
               {children}
             </th>
           );
@@ -663,7 +670,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
         },
         td({ children, ...props }) {
           return (
-            <td className="px-4 py-3 whitespace-normal break-words border-b border-gray-200 dark:border-gray-700" {...props}>
+            <td className="px-4 py-3 whitespace-normal break-words border-b border-line-subtle" {...props}>
               {children}
             </td>
           );
@@ -826,7 +833,7 @@ export function Markdown({ content, onReady }: { content: string; onReady?: () =
           const id = slugify(text, idMap);
           return (
             <h1 id={id} {...props} style={{ position: 'relative', fontSize: '2.25rem', fontWeight: 800, margin: '2.5rem 0 1.5rem 0', display: 'flex', alignItems: 'center' }}>
-              <span className="title-bar mr-3" style={{ display: 'inline-block', width: '0.36em', height: '1em', background: '#3b82f6', borderRadius: '0.5em', verticalAlign: 'middle' }} aria-hidden="true"></span>
+              <span className="title-bar mr-3" style={{ display: 'inline-block', width: '0.36em', height: '1em', background: 'var(--brand)', borderRadius: '0.5em', verticalAlign: 'middle' }} aria-hidden="true"></span>
               {children}
             </h1>
           );

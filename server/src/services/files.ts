@@ -717,8 +717,8 @@ export function FileService() {
                     }
                 })
 
-                // 删除文件
-                .delete('/:id', async ({ params, admin, set }) => {
+                // 删除文件（被文章引用时默认 409 冲突；管理员带 ?force=true 才强制删除并解除引用）
+                .delete('/:id', async ({ params, query, admin, set }) => {
                     if (!admin) {
                         set.status = 403;
                         return { error: 'Unauthorized' };
@@ -737,6 +737,21 @@ export function FileService() {
                             return { error: 'File not found' };
                         }
                         const file = fileInfo[0];
+                        // 引用检查：force 仅管理员可用（本接口本身已要求 admin，非管理员在上方 403）
+                        const force = query?.force === 'true' || query?.force === '1';
+                        if (!force) {
+                            const refs = await db
+                                .select({ feedId: feedFiles.feedId })
+                                .from(feedFiles)
+                                .where(eq(feedFiles.fileId, fileId));
+                            if (refs.length > 0) {
+                                set.status = 409;
+                                return {
+                                    error: `File is referenced by ${refs.length} feed(s)`,
+                                    referenceCount: refs.length,
+                                };
+                            }
+                        }
                         const env = getEnv();
                         const s3 = createS3Client();
                         const bucket = env.S3_BUCKET;
@@ -776,12 +791,16 @@ export function FileService() {
                         set.headers['Pragma'] = 'no-cache';
                         set.headers['Expires'] = '0';
 
-                        return { success: true };
+                        return { success: true, forced: force };
                     } catch (error: any) {
                         console.error(error);
                         set.status = 500;
                         return { error: error.message };
                     }
+                }, {
+                    query: t.Object({
+                        force: t.Optional(t.String()),
+                    }),
                 })
 
                 // 更新文件信息

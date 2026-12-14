@@ -231,7 +231,7 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
         {feed && !error && (
           <main className="w-full mt-5">
             <article
-              className={`w-full rounded-2xl ${glassClass} pt-5 sm:pt-6 pb-5 sm:pb-6 px-4 sm:px-6 md:px-8 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-neutral-200/60 dark:border-neutral-700/60`}
+              className={`w-full rounded-2xl ${glassClass} pt-5 sm:pt-6 pb-5 sm:pb-6 px-4 sm:px-6 md:px-8 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60`}
               aria-label={feed.title ?? "Unnamed"}
             >
               <div className="relative mb-3">
@@ -391,7 +391,7 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                 </div>
 
                 {/* 作者信息卡片 */}
-                <div className="flex flex-col sm:flex-row items-center gap-4 py-6 px-6 bg-gradient-to-r from-gray-50/80 to-blue-50/80 dark:from-gray-800/80 dark:to-blue-900/30 rounded-xl border border-gray-200/60 dark:border-gray-700/60">
+                <div className="flex flex-col sm:flex-row items-center gap-4 py-6 px-6 bg-gradient-to-r from-gray-50/80 to-blue-50/80 dark:from-gray-800/80 dark:to-blue-900/30 rounded-xl border border-line-subtle/60">
                   <div className="relative flex-shrink-0">
                     <AvatarWithFallback
                       src={feed.user.avatar}
@@ -425,9 +425,9 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                 </div>
 
                 {/* 社交分享区域 - 移到最底部 */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-4 px-4 sm:px-6 bg-gray-50/50 dark:bg-gray-800/30 rounded-xl border border-gray-200/60 dark:border-gray-700/60">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-4 px-4 sm:px-6 bg-gray-50/50 dark:bg-gray-800/30 rounded-xl border border-line-subtle/60">
                   <div className="flex items-center gap-3">
-                    <i className="ri-share-line text-theme text-lg"></i>
+                    <i className="ri-share-line text-brand-text text-lg"></i>
                     <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('share.title')}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -508,10 +508,10 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
         {!error && (
           <aside className="hidden lg:flex flex-col w-[260px] flex-shrink-0 gap-6 mt-5">
             <section className="sticky top-[5.5rem] max-h-[calc(100vh-5.5rem)] flex flex-col overflow-hidden">
-              <div className={`flex-shrink-0 mb-6 rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden`}>
-                <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+              <div className={`flex-shrink-0 mb-6 rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden`}>
+                <div className="px-4 py-3 border-b border-line-subtle/60">
                   <h3 className="text-lg font-bold flex items-center gap-2 mt-0 mb-0">
-                    <i className="ri-list-unordered text-theme"></i>
+                    <i className="ri-list-unordered text-brand-text"></i>
                     {t('toc.title', { defaultValue: '目录' })}
                   </h3>
                 </div>
@@ -638,11 +638,11 @@ function CommentInput({
   }
   
   return (
-    <div className={`w-full ${compact ? 'bg-gray-50/50 dark:bg-gray-800/50 rounded-lg border border-gray-200/50 dark:border-gray-700/50' : `${glassClass} rounded-2xl shadow-enhanced hover:shadow-enhanced-lg border border-neutral-200/60 dark:border-neutral-700/60`} transition-all duration-300 overflow-hidden`}>
+    <div className={`w-full ${compact ? 'bg-gray-50/50 dark:bg-gray-800/50 rounded-lg border border-gray-200/50 dark:border-gray-700/50' : `${glassClass} rounded-2xl shadow-enhanced hover:shadow-enhanced-lg border border-line-subtle/60`} transition-all duration-300 overflow-hidden`}>
       {!compact && (
-        <div className="px-5 py-3.5 border-b border-neutral-200/60 dark:border-neutral-700/60 flex justify-between items-center">
+        <div className="px-5 py-3.5 border-b border-line-subtle/60 flex justify-between items-center">
         <h3 className="text-base font-medium flex items-center gap-2">
-          <i className={`${parentId ? "ri-reply-line" : "ri-chat-new-line"} text-theme`}></i>
+          <i className={`${parentId ? "ri-reply-line" : "ri-chat-new-line"} text-brand-text`}></i>
           {parentId ? `回复 ${replyTo}` : (isAnonymous ? t("comment.anonymous.title") : t("comment.title"))}
         </h3>
         
@@ -839,14 +839,14 @@ function Comments({ id }: { id: string }) {
           <CommentInput id={id} onRefresh={loadComments} />
           
           {loading ? (
-            <div className={`w-full ${glassClass} rounded-2xl p-8 flex justify-center shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-neutral-200/60 dark:border-neutral-700/60`}>
+            <div className={`w-full ${glassClass} rounded-2xl p-8 flex justify-center shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60`}>
               <div className="flex items-center space-x-3">
                 <MacOSSpinner size="small" />
                 <p className="text-gray-500 dark:text-gray-300 text-sm">{t("loading")}</p>
               </div>
             </div>
           ) : error ? (
-            <div className={`w-full rounded-2xl ${glassClass} p-6 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-neutral-200/60 dark:border-neutral-700/60`}>
+            <div className={`w-full rounded-2xl ${glassClass} p-6 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60`}>
               <div className="flex flex-col items-center">
                 <div className="w-12 h-12 bg-red-50 dark:bg-red-900/20 rounded-full flex items-center justify-center mb-3">
                   <i className="ri-error-warning-line text-xl text-red-500 dark:text-red-400"></i>
@@ -865,8 +865,8 @@ function Comments({ id }: { id: string }) {
             <>
               {comments.length > 0 ? (
                 <div className="w-full space-y-4">
-                  <div className="w-full bg-white/80 dark:bg-gray-800/80 rounded-2xl shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 overflow-hidden border border-neutral-200/60 dark:border-neutral-700/60">
-                    <div className="px-6 py-4 border-b border-neutral-200/60 dark:border-neutral-700/60">
+                  <div className="w-full bg-white/80 dark:bg-gray-800/80 rounded-2xl shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 overflow-hidden border border-line-subtle/60">
+                    <div className="px-6 py-4 border-b border-line-subtle/60">
                       <div className="flex justify-between items-center">
                         <h3 className="text-lg font-semibold flex items-center gap-2 text-gray-900 dark:text-gray-100">
                           <i className="ri-chat-3-line text-blue-600 dark:text-blue-400"></i>
@@ -909,7 +909,7 @@ function Comments({ id }: { id: string }) {
                   )}
                 </div>
               ) : (
-                <div className="w-full bg-white/80 dark:bg-gray-800/80 rounded-2xl p-8 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-neutral-200/60 dark:border-neutral-700/60">
+                <div className="w-full bg-white/80 dark:bg-gray-800/80 rounded-2xl p-8 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60">
                   <div className="flex flex-col items-center">
                     <div className="w-12 h-12 bg-gray-50 dark:bg-gray-700 rounded-full flex items-center justify-center mb-3">
                       <i className="ri-chat-1-line text-xl text-gray-400 dark:text-gray-500"></i>
@@ -1062,7 +1062,7 @@ function CommentItem({
   const getCommentStyles = () => {
     if (depth === 0) {
       return {
-        container: `${glassClass} rounded-xl border border-neutral-200/60 dark:border-neutral-700/60 shadow-enhanced hover:shadow-enhanced-lg hover:border-theme/30 transition-all duration-300`,
+        container: `${glassClass} rounded-xl border border-line-subtle/60 shadow-enhanced hover:shadow-enhanced-lg hover:border-theme/30 transition-all duration-300`,
         indent: '',
         padding: 'p-4 sm:p-6'
       };
@@ -1096,7 +1096,7 @@ function CommentItem({
 
     // 为深层回复添加微妙的视觉区分
     const containerClass = isDeepReply
-      ? `${glassClass} rounded-lg border-l-2 border-gray-300 dark:border-gray-600 bg-gray-50/30 dark:bg-gray-800/30`
+      ? `${glassClass} rounded-lg border-l-2 border-line bg-gray-50/30 dark:bg-gray-800/30`
       : `${config.bg} rounded-lg ${config.border}`;
 
     return {

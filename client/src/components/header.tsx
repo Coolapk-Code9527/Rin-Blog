@@ -10,6 +10,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
 import { MODAL_Z_INDEX } from "../utils/modal-config";
+import { AvatarWithFallback } from "./avatar";
 
 
 export function Header({ children }: { children?: React.ReactNode }) {
@@ -70,10 +71,10 @@ export function Header({ children }: { children?: React.ReactNode }) {
                         <img 
                             src={process.env.AVATAR} 
                             alt="Avatar" 
-                            className="w-10 h-10 rounded-xl border-2 border-gray-200 dark:border-gray-700 shadow-sm group-hover:shadow-md transition-all duration-200"
+                            className="w-10 h-10 rounded-xl border-2 border-line-subtle shadow-sm group-hover:shadow-md transition-all duration-200"
                         />
                         <div className="flex flex-col justify-center items-start ml-3">
-                            <p className="text-lg font-bold text-gray-800 dark:text-white group-hover:text-theme dark:group-hover:text-theme transition-colors duration-200">
+                            <p className="text-lg font-bold text-gray-800 dark:text-white group-hover:text-brand-text dark:group-hover:text-brand-text transition-colors duration-200">
                                 {process.env.NAME}
                             </p>
                             <p className="text-xs text-gray-500 dark:text-gray-400 hidden sm:block">
@@ -157,11 +158,11 @@ function NavItem({ menu, title, selected, href, when = true, onClick, iconKey }:
                         text-sm font-semibold rounded-xl transition-all duration-200 ease-out
                         ${selected
                             ? menu
-                                ? "text-theme dark:text-theme bg-theme/20 dark:bg-theme/25 font-bold shadow-sm"
-                                : "nav-item active text-theme dark:text-theme bg-theme/15 dark:bg-theme/20"
+                                ? "text-brand-text dark:text-brand-text bg-theme/20 dark:bg-theme/25 font-bold shadow-sm"
+                                : "nav-item active text-brand-text dark:text-brand-text bg-theme/15 dark:bg-theme/20"
                             : menu
-                                ? "text-gray-700 dark:text-gray-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-theme dark:hover:text-theme"
-                                : "nav-item text-gray-700 dark:text-gray-300 hover:text-theme dark:hover:text-theme hover:bg-neutral-100/80 dark:hover:bg-neutral-800/80"}
+                                ? "text-gray-700 dark:text-gray-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-brand-text dark:hover:text-brand-text"
+                                : "nav-item text-gray-700 dark:text-gray-300 hover:text-brand-text dark:hover:text-brand-text hover:bg-neutral-100/80 dark:hover:bg-neutral-800/80"}
                         transform hover:scale-[0.98] active:scale-[0.96]
                     `}
                     onClick={handleClick}
@@ -181,17 +182,8 @@ function NavItem({ menu, title, selected, href, when = true, onClick, iconKey }:
 function MobileMenu() {
     const profile = useContext(ProfileContext);
     const config = useContext(ClientConfigContext);
-    // 抽屉头像数据源与顶栏不一致：顶栏用站点头像 process.env.AVATAR，
-    // 抽屉原先只用登录 profile.avatar，未登录/头像为空时只剩灰色占位（空白感）。
-    // 按 登录头像 → 作者头像配置 → 站点头像 兜底，加载失败再逐级降级。
-    const avatarCandidates = Array.from(new Set([
-        profile?.avatar,
-        config.get<string>('author.avatar'),
-        process.env.AVATAR,
-    ].filter((src): src is string => !!src)));
-    const [avatarIndex, setAvatarIndex] = useState(0);
-    useEffect(() => { setAvatarIndex(0); }, [profile?.avatar]);
-    const drawerAvatar = avatarCandidates[avatarIndex];
+    // 抽屉头像走统一兜底链（AvatarWithFallback）：登录头像 → author.avatar → 站点头像 AVATAR → 首字母。
+    // 原手写链 index 只随 profile.avatar 重置，配置后加载时可能越界停在占位，故收敛到组件内处理。
     const drawerName = profile?.name || config.get<string>('author.name') || process.env.NAME;
     const { LoginModal, setIsOpened: setIsLoginModalOpened } = useLoginModal(onClose);
     const [isOpen, setOpen] = useState(false);
@@ -365,7 +357,7 @@ function MobileMenu() {
         <div className="md:hidden">
             <button 
                 onClick={onOpen}
-                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-theme dark:hover:text-theme focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200"
+                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200"
                 aria-label={t('menu')}
                 aria-expanded={isOpen}
                 aria-haspopup="true"
@@ -385,7 +377,7 @@ function MobileMenu() {
 
                     {/* 侧边面板 - Portal渲染，使用更高的层级 */}
                     <div
-                        className={`fixed top-0 right-0 w-[300px] max-w-[85vw] h-[100dvh] ${glassClass} z-mobile-menu-panel transition-all duration-300 ease-out overflow-hidden shadow-enhanced-xl border-l border-neutral-200/60 dark:border-neutral-700/60`}
+                        className={`fixed top-0 right-0 w-[300px] max-w-[85vw] h-[100dvh] ${glassClass} z-mobile-menu-panel transition-all duration-300 ease-out overflow-hidden shadow-enhanced-xl border-l border-line-subtle/60`}
                         onClick={handleMenuClick} // 阻止冒泡，防止点击菜单内容时关闭
                         aria-modal="true"
                         role="dialog"
@@ -403,7 +395,7 @@ function MobileMenu() {
                             {/* 关闭按钮 */}
                             <button 
                                 onClick={onClose} 
-                                className="absolute top-3 right-3 p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-theme dark:hover:text-theme focus:outline-none focus:ring-2 focus:ring-theme/30 z-10 transition-all duration-200"
+                                className="absolute top-3 right-3 p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 z-10 transition-all duration-200"
                                 aria-label={t('close')}
                             >
                                 <i className="ri-close-line text-xl"></i>
@@ -414,27 +406,20 @@ function MobileMenu() {
                                 <div className="mobile-sidebar-grid" role="navigation" aria-label={t('main_navigation')}>
                                 {/* 用户头像及认证区域 - 优化高度和间距 */}
                                 <div
-                                    className="p-3 border-b border-neutral-200/60 dark:border-neutral-700/60 flex flex-col items-center space-y-3 pt-16"
+                                    className="p-3 border-b border-line-subtle/60 flex flex-col items-center space-y-3 pt-16"
                                     style={{ gridArea: 'header' }}
                                 >
                                         {/* 头像/名称始终展示（站点兜底），登录态只决定绿点与登录/退出按钮 */}
-                                        {drawerAvatar ? (
-                                            <div className="relative">
-                                                <img
-                                                    src={drawerAvatar}
-                                                    alt={drawerName || t('user')}
-                                                    onError={() => setAvatarIndex(i => i + 1)}
-                                                    className="w-16 h-16 rounded-full object-cover border-2 border-gray-300 dark:border-gray-600 shadow-md transition-transform duration-200 hover:scale-105"
-                                                />
-                                                {profile && (
-                                                    <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white dark:border-gray-900 shadow-sm"></span>
-                                                )}
-                                            </div>
-                                        ) : (
-                                            <div className="w-16 h-16 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center border-2 border-gray-300 dark:border-gray-600 shadow-md">
-                                                <i className="ri-user-fill text-3xl text-gray-500 dark:text-gray-400"></i>
-                                            </div>
-                                        )}
+                                        <div className="relative">
+                                            <AvatarWithFallback
+                                                src={profile?.avatar}
+                                                name={drawerName || t('user')}
+                                                className="w-16 h-16 rounded-full border-2 border-line shadow-md transition-transform duration-200 hover:scale-105 text-xl"
+                                            />
+                                            {profile && (
+                                                <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white dark:border-gray-900 shadow-sm"></span>
+                                            )}
+                                        </div>
                                         <div className="text-center max-w-full">
                                             <p className="text-base font-medium text-gray-800 dark:text-gray-200 truncate">{drawerName}</p>
                                             <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
@@ -452,7 +437,7 @@ function MobileMenu() {
                                         ) : (
                                             <button
                                                 onClick={() => setIsLoginModalOpened(true)}
-                                                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-theme/10 hover:bg-theme/20 text-theme transition-all duration-200 font-medium shadow-enhanced hover:shadow-enhanced-lg hover:scale-[0.98] active:scale-[0.96]"
+                                                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-theme/10 hover:bg-theme/20 text-brand-text transition-all duration-200 font-medium shadow-enhanced hover:shadow-enhanced-lg hover:scale-[0.98] active:scale-[0.96]"
                                             >
                                                 <i className="ri-github-fill"></i>
                                                 <span>{t('github_login')}</span>
@@ -463,7 +448,7 @@ function MobileMenu() {
 
                                     {/* 搜索和语言区域 - 优化间距 */}
                                     <div
-                                        className="px-3 py-2 border-b border-neutral-200/60 dark:border-neutral-700/60"
+                                        className="px-3 py-2 border-b border-line-subtle/60"
                                         style={{ gridArea: 'search' }}
                                     >
                                         {/* 搜索栏 - 优化间距 */}
@@ -474,7 +459,7 @@ function MobileMenu() {
                                                     className={`flex items-center w-full p-2 text-xs text-gray-700 dark:text-gray-300 ${searchGlassClass} rounded-full border border-theme/30 dark:border-theme/40 hover:border-theme dark:hover:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200`}
                                                     aria-label={t('article.search.title')}
                                                 >
-                                                    <i className="ri-search-line text-theme/60 mr-2 text-sm"></i>
+                                                    <i className="ri-search-line text-brand-text/60 mr-2 text-sm"></i>
                                                     <span className="text-gray-500 dark:text-gray-400">
                                                         {t('article.search.placeholder')}
                                                     </span>
@@ -493,12 +478,12 @@ function MobileMenu() {
                                                         aria-expanded={isSearchExpanded}
                                                         autoComplete="off"
                                                     />
-                                                    <i className="ri-search-line absolute left-3 text-theme/60 text-sm"></i>
+                                                    <i className="ri-search-line absolute left-3 text-brand-text/60 text-sm"></i>
                                                     <div className="absolute right-2 flex space-x-1">
                                                         {searchValue.trim() && (
                                                             <button 
                                                                 onClick={() => setSearchValue('')}
-                                                                className="p-1 text-gray-400 hover:text-theme dark:hover:text-theme transition-colors duration-150"
+                                                                className="p-1 text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150"
                                                                 aria-label={t('clear')}
                                                                 type="button"
                                                             >
@@ -513,7 +498,7 @@ function MobileMenu() {
                                                                     setIsSearchExpanded(false);
                                                                 }
                                                             }}
-                                                            className="p-1 text-gray-500 dark:text-gray-400 hover:text-theme dark:hover:text-theme transition-colors duration-150"
+                                                            className="p-1 text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150"
                                                             aria-label={searchValue.trim() ? t('search') : t('close')}
                                                             type="button"
                                                         >
@@ -537,7 +522,7 @@ function MobileMenu() {
                                                     <div className="max-h-36 overflow-y-auto">
                                                         <div className="px-3 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-300 flex items-center justify-between sticky top-0 glass-dropdown z-10 border-b border-gray-100 dark:border-gray-700">
                                                             <span className="flex items-center">
-                                                                <i className="ri-history-line mr-1.5 text-theme/70"></i>
+                                                                <i className="ri-history-line mr-1.5 text-brand-text/70"></i>
                                                                 {t('article.search.history')}
                                                             </span>
                                                             <button 
@@ -573,7 +558,7 @@ function MobileMenu() {
                                                                     aria-selected={searchValue === term}
                                                                     type="button"
                                                                 >
-                                                                    <i className="ri-time-line mr-2 text-gray-400 group-hover:text-theme transition-colors duration-150"></i>
+                                                                    <i className="ri-time-line mr-2 text-gray-400 group-hover:text-brand-text transition-colors duration-150"></i>
                                                                     <span className="truncate flex-1">{term}</span>
                                                                     <span className="opacity-0 group-hover:opacity-100 text-xs text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded transition-opacity duration-150">
                                                                         {t('article.search.use') || '使用'}
@@ -603,12 +588,12 @@ function MobileMenu() {
                                             </button>
 
                                             <div className={`absolute top-full left-0 right-0 z-30 ${showLanguages ? 'block' : 'hidden'}`} style={{ maxHeight: '300px' }}>
-                                                <div className="glass-dropdown rounded-lg border border-neutral-200/60 dark:border-neutral-700/60 shadow-enhanced-lg overflow-hidden animate-slideDown mt-1">
+                                                <div className="glass-dropdown rounded-lg border border-line-subtle/60 shadow-enhanced-lg overflow-hidden animate-slideDown mt-1">
                                                     {languages.map(({ code, name, flag }) => (
                                                         <button 
                                                             key={code} 
                                                             onClick={() => changeLanguage(code)}
-                                                            className={`w-full flex items-center justify-between px-4 py-3 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-150 ${i18n.language === code ? 'bg-theme/10 text-theme font-medium' : 'text-gray-700 dark:text-gray-300'}`}
+                                                            className={`w-full flex items-center justify-between px-4 py-3 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-150 ${i18n.language === code ? 'bg-theme/10 text-brand-text font-medium' : 'text-gray-700 dark:text-gray-300'}`}
                                                         >
                                                             <div className="flex items-center">
                                                                 <span className="mr-3 text-lg">{flag}</span>
@@ -717,20 +702,20 @@ function LanguageSwitch({ className }: { className?: string }) {
                 aria-label={label}
                 aria-expanded={isOpen}
                 aria-haspopup="true"
-                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-theme dark:hover:text-theme focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
+                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
             >
                 <i className="ri-translate-2 text-xl"></i>
             </button>
             
             {isOpen && (
                 <div
-                    className={`absolute top-full right-0 mt-2 ${dropdownGlassClass} rounded-xl shadow-xl p-2 min-w-[200px] border border-gray-200/60 dark:border-gray-700/60 animate-slideDown z-dropdown max-h-[300px] overflow-y-auto`}
+                    className={`absolute top-full right-0 mt-2 ${dropdownGlassClass} rounded-xl shadow-xl p-2 min-w-[200px] border border-line-subtle/60 animate-slideDown z-dropdown max-h-[300px] overflow-y-auto`}
                     role="menu"
                     aria-orientation="vertical"
                     aria-labelledby="language-menu"
                 >
                     <p className='font-medium text-gray-800 dark:text-gray-200 mb-2 px-2 flex items-center'>
-                        <i className="ri-translate-2 mr-1.5 text-theme"></i>
+                        <i className="ri-translate-2 mr-1.5 text-brand-text"></i>
                         {t('languages')}
                     </p>
                     <div className="space-y-1">
@@ -740,7 +725,7 @@ function LanguageSwitch({ className }: { className?: string }) {
                                 onClick={() => changeLanguage(code)}
                                 className={`w-full text-left px-3 py-2.5 rounded-lg text-sm transition-all duration-150 flex items-center justify-between gap-2
                                     ${i18n.language === code 
-                                        ? 'bg-theme/10 text-theme font-medium' 
+                                        ? 'bg-theme/10 text-brand-text font-medium' 
                                         : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
                                 role="menuitem"
                             >
@@ -748,7 +733,7 @@ function LanguageSwitch({ className }: { className?: string }) {
                                     <span className="mr-2.5 text-lg">{flag}</span>
                                     <span>{name}</span>
                                 </div>
-                                {i18n.language === code && <i className="ri-check-line text-theme"></i>}
+                                {i18n.language === code && <i className="ri-check-line text-brand-text"></i>}
                             </button>
                         ))}
                     </div>
@@ -922,7 +907,7 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                     onClick={() => setIsExpanded(true)}
                     title={label}
                     aria-label={label}
-                    className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-theme dark:hover:text-theme focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
+                    className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
                 >
                     <i className="ri-search-line text-xl"></i>
                 </button>
@@ -942,12 +927,12 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                             aria-autocomplete="list"
                             aria-controls={searchHistory.length > 0 ? "search-history-dropdown" : undefined}
                         />
-                        <i className="ri-search-line absolute left-3 text-theme/60 text-sm"></i>
+                        <i className="ri-search-line absolute left-3 text-brand-text/60 text-sm"></i>
                         <div className="absolute right-2 flex space-x-1">
                             {value.trim() && (
                                 <button 
                                     onClick={() => setValue('')}
-                                    className="p-1 text-gray-400 hover:text-theme dark:hover:text-theme transition-colors duration-150"
+                                    className="p-1 text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150"
                                     aria-label={getTranslatedText('clear', '清除')}
                                     type="button"
                                 >
@@ -962,7 +947,7 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                                         setIsExpanded(false);
                                     }
                                 }}
-                                className="p-1 text-gray-500 dark:text-gray-400 hover:text-theme dark:hover:text-theme transition-colors duration-150"
+                                className="p-1 text-gray-500 dark:text-gray-400 hover:text-brand-text dark:hover:text-brand-text transition-colors duration-150"
                                 aria-label={value.trim() ? getTranslatedText('search', '搜索') : getTranslatedText('close', '关闭')}
                                 type="button"
                             >
@@ -985,7 +970,7 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                             <div className="max-h-48 overflow-y-auto">
                                 <div className={`px-3 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-300 flex items-center justify-between sticky top-0 ${dropdownGlassClass} z-10 border-b border-gray-100 dark:border-gray-700`}>
                                     <span className="flex items-center">
-                                        <i className="ri-history-line mr-1.5 text-theme/70"></i>
+                                        <i className="ri-history-line mr-1.5 text-brand-text/70"></i>
                                         {getTranslatedText('article.search.history', '搜索历史')}
                                     </span>
                                     <button 
@@ -1013,7 +998,7 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
                                             aria-selected={value === term}
                                             type="button"
                                         >
-                                            <i className="ri-time-line mr-2 text-gray-400 group-hover:text-theme transition-colors duration-150"></i>
+                                            <i className="ri-time-line mr-2 text-gray-400 group-hover:text-brand-text transition-colors duration-150"></i>
                                             <span className="truncate flex-1">{term}</span>
                                             <span className="opacity-0 group-hover:opacity-100 text-xs text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded transition-opacity duration-150">
                                                 {t('article.search.use') || '使用'}
@@ -1084,26 +1069,26 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
                         aria-expanded={isOpen}
                         aria-haspopup="true"
                     >
-                        <img 
-                            src={profile.avatar} 
-                            alt={profile.name || t('user')} 
-                            className="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-700 shadow-sm" 
+                        <AvatarWithFallback
+                            src={profile.avatar}
+                            name={profile.name || t('user')}
+                            className="w-8 h-8 rounded-full border border-line-subtle shadow-sm text-xs"
                         />
                         <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 rounded-full border-2 border-white dark:border-gray-900"></span>
                     </button>
                     
                     {isOpen && (
                         <div
-                            className={`absolute top-full right-0 mt-2 ${dropdownGlassClass} rounded-xl shadow-xl p-2 w-64 border border-gray-200/60 dark:border-gray-700/60 animate-slideDown z-dropdown`}
+                            className={`absolute top-full right-0 mt-2 ${dropdownGlassClass} rounded-xl shadow-xl p-2 w-64 border border-line-subtle/60 animate-slideDown z-dropdown`}
                             role="menu"
                             aria-orientation="vertical"
                             aria-labelledby="user-menu"
                         >
-                            <div className="p-3 border-b border-gray-200 dark:border-gray-700 flex items-center space-x-3">
-                                <img 
-                                    src={profile.avatar} 
-                                    alt={profile.name || t('user')} 
-                                    className="w-10 h-10 rounded-full border border-gray-200 dark:border-gray-700 shadow-sm"
+                            <div className="p-3 border-b border-line-subtle flex items-center space-x-3">
+                                <AvatarWithFallback
+                                    src={profile.avatar}
+                                    name={profile.name || t('user')}
+                                    className="w-10 h-10 rounded-full border border-line-subtle shadow-sm text-sm"
                                 />
                                 <div>
                                     <p className="font-medium text-gray-800 dark:text-gray-200">{profile.name}</p>
@@ -1129,7 +1114,7 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
                     onClick={() => setIsOpened(true)}
                     title={label}
                     aria-label={label}
-                    className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-theme dark:hover:text-theme focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
+                    className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
                 >
                     <i className="ri-user-line text-xl"></i>
                 </button>
@@ -1169,7 +1154,7 @@ function CollapsedMenu() {
         <div ref={menuRef}>
             <button
                 onClick={() => setIsOpen(!isOpen)}
-                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-theme dark:hover:text-theme focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
+                className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-theme/30 transition-all duration-200 transform hover:scale-105"
                 aria-expanded={isOpen}
                 aria-label={t('menu')}
             >
@@ -1178,7 +1163,7 @@ function CollapsedMenu() {
             
             {isOpen && (
                 <div
-                    className={`absolute right-0 mt-2 py-2 w-48 ${dropdownGlassClass} rounded-lg shadow-enhanced-lg border border-neutral-200/60 dark:border-neutral-700/60 animate-slideDown z-dropdown`}
+                    className={`absolute right-0 mt-2 py-2 w-48 ${dropdownGlassClass} rounded-lg shadow-enhanced-lg border border-line-subtle/60 animate-slideDown z-dropdown`}
                 >
                     <NavBar menu={true} onClick={() => setIsOpen(false)} />
                 </div>

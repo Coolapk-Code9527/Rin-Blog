@@ -52,7 +52,7 @@ export function FileSelectorDialog({
         {/* Header区域 - 紧凑的标题容器 */}
         {title && (
           <div className="flex items-center gap-2 px-4 py-2.5 border-b border-gray-200/50 dark:border-gray-700/50 bg-white/30 dark:bg-gray-800/30 backdrop-blur-sm">
-            <div className="flex items-center justify-center w-6 h-6 rounded-md bg-theme/10 text-theme">
+            <div className="flex items-center justify-center w-6 h-6 rounded-md bg-theme/10 text-brand-text">
               <i className="ri-folder-open-line text-sm"></i>
             </div>
             <h2 className="text-base font-medium text-gray-900 dark:text-white">{title}</h2>

@@ -94,7 +94,7 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
             style={{
                 ...cardStyle,
                 boxShadow: top === 1
-                    ? '0 4px 20px rgba(0, 122, 255, 0.1), 0 1px 3px rgba(0, 0, 0, 0.1)'
+                    ? '0 4px 20px rgba(var(--theme-rgb), 0.1), 0 1px 3px rgba(0, 0, 0, 0.1)'
                     : '0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06)',
             } as React.CSSProperties}
             replace={false}
@@ -167,7 +167,7 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
 
                 {/* 今日发布标识 */}
                 {isToday() && (
-                    <div className="absolute top-3 left-3 bg-emerald-500 text-white text-xs font-medium px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full shadow-md z-30 flex items-center justify-center gap-1">
+                    <div className="absolute top-3 left-3 bg-success text-white text-xs font-medium px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full shadow-md z-30 flex items-center justify-center gap-1">
                         <i className="ri-time-line"></i>
                         <span className="hidden xs:inline">{t('today')}</span>
                     </div>
@@ -182,11 +182,11 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                 {/* 文章标题 - 智能响应式截断优化 */}
                 <h2 id={`article-title-${id}`} className={
                     viewMode === 'list'
-                        ? `text-sm sm:text-base font-bold text-gray-800 dark:text-white overflow-hidden mb-1 leading-tight group-hover:text-theme dark:group-hover:text-theme transition-colors duration-300 ${
+                        ? `text-sm sm:text-base font-bold text-gray-800 dark:text-white overflow-hidden mb-1 leading-tight group-hover:text-brand-text dark:group-hover:text-brand-text transition-colors duration-300 ${
                             // 列表视图：统一单行截断，给摘要更多空间
                             'line-clamp-1'
                         } ${top === 1 ? 'pr-16 sm:pr-20' : ''}`  // 有置顶标识时预留右侧空间
-                        : `text-lg sm:text-xl font-bold text-gray-800 dark:text-white overflow-hidden mb-1 sm:mb-1.5 leading-tight group-hover:text-theme dark:group-hover:text-theme transition-colors duration-300 ${
+                        : `text-lg sm:text-xl font-bold text-gray-800 dark:text-white overflow-hidden mb-1 sm:mb-1.5 leading-tight group-hover:text-brand-text dark:group-hover:text-brand-text transition-colors duration-300 ${
                             // 网格视图：统一单行截断，给摘要更多空间
                             'line-clamp-1'
                         } ${top === 1 ? 'pr-12 sm:pr-16' : ''}`  // 有置顶标识时预留右侧空间
@@ -232,14 +232,14 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                     {/* 右侧状态显示 - 改进草稿和未列出标签样式 */}
                     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         {draft === 1 &&
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-theme/10 text-theme border border-theme/30 dark:bg-theme/20 dark:border-theme/20 shadow-sm">
-                                <i className="ri-draft-line mr-1 text-theme"></i>
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-theme/10 text-brand-text border border-theme/30 dark:bg-theme/20 dark:border-theme/20 shadow-sm">
+                                <i className="ri-draft-line mr-1 text-brand-text"></i>
                                 <span>{t("draft")}</span>
                             </span>
                         }
                         {listed === 0 &&
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-theme/10 text-theme border border-theme/30 dark:bg-theme/20 dark:border-theme/20 shadow-sm">
-                                <i className="ri-eye-off-line mr-1 text-theme"></i>
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-theme/10 text-brand-text border border-theme/30 dark:bg-theme/20 dark:border-theme/20 shadow-sm">
+                                <i className="ri-eye-off-line mr-1 text-brand-text"></i>
                                 <span>{t("unlisted")}</span>
                             </span>
                         }

@@ -140,10 +140,10 @@ export function MusicPlayer({ className = '' }: MusicPlayerProps) {
 
   if (error) {
     return (
-      <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden ${className}`}>
-        <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden ${className}`}>
+        <div className="px-4 py-3 border-b border-line-subtle/60">
           <h3 className="text-lg font-bold flex items-center gap-2 mt-0 mb-0">
-            <i className="ri-music-2-line text-theme"></i>
+            <i className="ri-music-2-line text-brand-text"></i>
             {t('musicPlayer.title', { defaultValue: '音乐播放器' })}
           </h3>
         </div>
@@ -155,14 +155,14 @@ export function MusicPlayer({ className = '' }: MusicPlayerProps) {
   }
 
   return (
-    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden ${className}`}>
+    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden ${className}`}>
       {/* 隐藏的音频元素 */}
       <audio ref={audioRef} preload="metadata" />
 
       {/* 头部 */}
-      <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className="px-4 py-3 border-b border-line-subtle/60">
         <h3 className="text-lg font-bold flex items-center gap-2 mt-0 mb-0">
-          <i className="ri-music-2-line text-theme"></i>
+          <i className="ri-music-2-line text-brand-text"></i>
           {t('musicPlayer.title', { defaultValue: '音乐播放器' })}
         </h3>
       </div>

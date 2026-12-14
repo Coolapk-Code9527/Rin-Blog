@@ -1209,5 +1209,9 @@
   "oauth": {
     "processing": "正在处理登录..."
   },
-  "delete_error": "不能删除系统目录"
+  "delete_error": "不能删除系统目录",
+  "states": {
+    "empty": "暂无内容",
+    "error": "加载失败"
+  }
 }

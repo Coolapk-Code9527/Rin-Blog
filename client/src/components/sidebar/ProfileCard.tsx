@@ -4,6 +4,7 @@ import { useGlassEffect, GLASS_LAYERS } from '../../hooks/useGlassEffect';
 import { ClientConfigContext } from '../../state/config';
 import { getAuthorConfig, getMusicConfig } from '../../utils/sidebarConfig';
 import { useMusic } from '../../context/MusicContext';
+import { AvatarWithFallback } from '../avatar';
 
 interface ProfileCardProps {
   className?: string;
@@ -80,50 +81,20 @@ export function ProfileCard({ className = '' }: ProfileCardProps) {
     }
   };
 
-  // 头像占位符生成
-  const getAvatarPlaceholder = (name: string) => {
-    const colors = [
-      'from-blue-400 to-blue-600',
-      'from-green-400 to-green-600',
-      'from-purple-400 to-purple-600',
-      'from-pink-400 to-pink-600',
-      'from-yellow-400 to-yellow-600',
-      'from-red-400 to-red-600',
-    ];
-    const colorIndex = name.charCodeAt(0) % colors.length;
-    return colors[colorIndex];
-  };
-
   return (
-    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden ${className}`}>
+    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden ${className}`}>
       {/* 内容区域 - 优化间距 */}
       <div className="p-3">
         {/* 头像和基本信息 */}
         <div className="flex flex-col items-center text-center mb-2">
           {/* 头像 */}
           <div className="relative mb-1.5">
-            {authorConfig.avatar ? (
-              <img
-                src={authorConfig.avatar}
-                alt={authorConfig.name}
-                className="w-20 h-20 rounded-full object-cover border-2 border-white/20 shadow-lg"
-                onError={(e) => {
-                  // 头像加载失败时显示占位符
-                  const target = e.target as HTMLImageElement;
-                  target.style.display = 'none';
-                  const placeholder = target.nextElementSibling as HTMLElement;
-                  if (placeholder) {
-                    placeholder.style.display = 'flex';
-                  }
-                }}
-              />
-            ) : null}
-            <div
-              className={`w-20 h-20 rounded-full bg-gradient-to-br ${getAvatarPlaceholder(authorConfig.name)} flex items-center justify-center text-white font-bold text-2xl shadow-lg ${authorConfig.avatar ? 'hidden' : 'flex'}`}
-              style={{ display: authorConfig.avatar ? 'none' : 'flex' }}
-            >
-              {authorConfig.name.charAt(0).toUpperCase()}
-            </div>
+            {/* 统一兜底链：author.avatar → 站点头像(AVATAR) → 首字母，不再因 author.avatar 未配而空白 */}
+            <AvatarWithFallback
+              src={authorConfig.avatar}
+              name={authorConfig.name}
+              className="w-20 h-20 rounded-full border-2 border-white/20 shadow-lg text-2xl"
+            />
           </div>
 
           {/* 姓名 */}
@@ -209,7 +180,7 @@ export function ProfileCard({ className = '' }: ProfileCardProps) {
 
         {/* 音乐播放器 */}
         {musicConfig.enabled && musicConfig.url && (
-          <div className={`border-t border-neutral-200/60 dark:border-neutral-700/60 pt-3 ${authorConfig.social && Object.keys(authorConfig.social).length > 0 ? 'mt-3' : ''}`}>
+          <div className={`border-t border-line-subtle/60 pt-3 ${authorConfig.social && Object.keys(authorConfig.social).length > 0 ? 'mt-3' : ''}`}>
             <div className="flex items-center gap-2">
               {/* 播放按钮 */}
               <button

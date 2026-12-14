@@ -134,8 +134,8 @@ export function ViewToggle({ currentView, onViewChange, className = '', showButt
                         flex-1 sm:flex-none px-3 sm:px-3.5 py-2.5 text-xs md:text-sm font-medium transition-all duration-200 ease-out flex items-center justify-center hover:-translate-y-0.5 active:translate-y-0
                         ${index === 0 ? 'rounded-l-xl' : index === viewOptions.length - 1 ? 'rounded-r-xl' : ''}
                         ${currentView === option.key
-                            ? 'bg-theme/25 text-theme border-2 border-theme/40 dark:bg-theme/30 dark:border-theme/35 shadow-enhanced-lg'
-                            : `${buttonGlassClass} text-neutral-600 dark:text-neutral-300 border border-neutral-200/60 dark:border-neutral-700/60 hover:bg-neutral-50 dark:hover:bg-neutral-750 hover:text-theme dark:hover:text-theme`
+                            ? 'bg-theme/25 text-brand-text border-2 border-theme/40 dark:bg-theme/30 dark:border-theme/35 shadow-enhanced-lg'
+                            : `${buttonGlassClass} text-neutral-600 dark:text-neutral-300 border border-line-subtle/60 hover:bg-neutral-50 dark:hover:bg-neutral-750 hover:text-brand-text dark:hover:text-brand-text`
                         }
                     `}
                     aria-label={option.label}

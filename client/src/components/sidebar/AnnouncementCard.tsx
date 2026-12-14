@@ -119,11 +119,11 @@ export function AnnouncementCard({ className = '', maxAnnouncements = 3 }: Annou
   };
 
   return (
-    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-neutral-200/60 dark:border-neutral-700/60 overflow-hidden ${className}`}>
+    <div className={`rounded-2xl ${glassClass} shadow-enhanced border border-line-subtle/60 overflow-hidden ${className}`}>
       {/* 头部 */}
-      <div className="px-4 py-3 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      <div className="px-4 py-3 border-b border-line-subtle/60">
         <h3 className="text-lg font-bold flex items-center gap-2 mt-0 mb-0">
-          <i className="ri-megaphone-line text-theme"></i>
+          <i className="ri-megaphone-line text-brand-text"></i>
           {t('announcements.title', { defaultValue: '公告通知' })}
         </h3>
       </div>
@@ -165,9 +165,9 @@ export function AnnouncementCard({ className = '', maxAnnouncements = 3 }: Annou
 
       {/* 底部操作区域（如果需要） */}
       {validAnnouncements.length >= maxAnnouncements && (
-        <div className="px-4 py-3 border-t border-neutral-200/60 dark:border-neutral-700/60 bg-neutral-50/50 dark:bg-neutral-800/50">
+        <div className="px-4 py-3 border-t border-line-subtle/60 bg-neutral-50/50 dark:bg-neutral-800/50">
           <button
-            className="text-sm text-theme hover:text-theme-dark transition-colors duration-200 flex items-center gap-1 w-full justify-center"
+            className="text-sm text-brand-text hover:text-theme-dark transition-colors duration-200 flex items-center gap-1 w-full justify-center"
             onClick={() => {
               // TODO: 实现查看更多公告的功能
               console.log('View more announcements');

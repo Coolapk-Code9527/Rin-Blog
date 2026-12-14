@@ -216,7 +216,7 @@ const useTableOfContents = (selector: string, contentReadySignal?: any, routeId?
         // 使用更精确的选择器和防抖优化
         const scrollTimeout = setTimeout(() => {
             const activeLi = tocListRef.current?.querySelector(`li[data-toc-id="${activeId}"]`) ||
-                            tocListRef.current?.querySelector('li.text-theme.font-medium');
+                            tocListRef.current?.querySelector('li.text-brand-text.font-medium');
 
             if (activeLi && typeof activeLi.scrollIntoView === 'function') {
                 requestAnimationFrame(() => {
@@ -289,9 +289,9 @@ const useTableOfContents = (selector: string, contentReadySignal?: any, routeId?
                                     group relative py-2 px-3 rounded-lg cursor-pointer transition-all duration-200 ease-in-out
                                     border-l-3 ${getHeadingColor(level)}
                                     ${isActive
-                                        ? 'bg-theme/15 text-theme font-semibold shadow-sm'
+                                        ? 'bg-theme/15 text-brand-text font-semibold shadow-sm'
                                         : hasActiveChild
-                                            ? 'bg-theme/8 text-theme/80 font-medium hover:bg-theme/12'
+                                            ? 'bg-theme/8 text-brand-text/80 font-medium hover:bg-theme/12'
                                             : 'hover:bg-gray-50 dark:hover:bg-gray-800/30 hover:shadow-sm'
                                     }
                                     ${level === 1 ? 'text-base' : level === 2 ? 'text-sm' : 'text-sm'}
@@ -320,7 +320,7 @@ const useTableOfContents = (selector: string, contentReadySignal?: any, routeId?
                             >
                                 <div className="flex items-center gap-2">
                                     <i className={`${getHeadingIcon(level)} text-xs flex-shrink-0 ${
-                                        isActive ? 'text-theme' : 'text-gray-400 dark:text-gray-500'
+                                        isActive ? 'text-brand-text' : 'text-gray-400 dark:text-gray-500'
                                     }`}></i>
                                     <span className="flex-1 min-w-0">
                                         {item.text}

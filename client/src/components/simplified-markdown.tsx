@@ -38,7 +38,7 @@ export function SimplifiedMarkdown({ content }: { content: string }) {
         },
         a({ children, href }) {
           return (
-            <span className="text-theme">
+            <span className="text-brand-text">
               {children}
             </span>
           );
