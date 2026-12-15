@@ -19,7 +19,9 @@ describe("P2 卡片密度/截断", () => {
   });
   test("摘要截断不倒挂（移动端不再比桌面多一行）", () => {
     expect(card).not.toContain("line-clamp-4 sm:line-clamp-3");
-    expect(card).toContain("line-clamp-3 break-words");
+    expect(card).toContain("line-clamp-2 sm:line-clamp-3");
+    expect(card).toContain("plainSummary");
+    expect(card).not.toContain("flex-wrap justify-between");
   });
   test("骨架屏尺寸与卡片一致", () => {
     const feeds = read("client/src/page/feeds.tsx");

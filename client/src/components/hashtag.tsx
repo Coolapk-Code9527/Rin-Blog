@@ -2,7 +2,7 @@ import { useLocation } from "wouter"
 import { useState, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 
-export function HashTag({ name }: { name: string }) {
+export function HashTag({ name, size = "md" }: { name: string; size?: "sm" | "md" }) {
     const { t } = useTranslation()
     const [_, setLocation] = useLocation()
     const [isHovered, setIsHovered] = useState(false)
@@ -68,7 +68,9 @@ export function HashTag({ name }: { name: string }) {
             onMouseLeave={() => setIsHovered(false)}
             onFocus={() => setIsHovered(true)}
             onBlur={() => setIsHovered(false)}
-            className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 [@media(pointer:coarse)]:min-h-[40px] rounded-lg text-xs sm:text-sm font-medium
+            className={`inline-flex items-center ${size === 'sm'
+                ? 'h-6 gap-0.5 px-1.5 rounded-md text-[11px] leading-none'
+                : 'gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 [@media(pointer:coarse)]:min-h-[40px] rounded-lg text-xs sm:text-sm'} font-medium max-w-full
                 transition-all duration-200 hover:scale-105 shadow-sm hover:shadow-md transform
                 ${tagColor}
                 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}
@@ -77,8 +79,8 @@ export function HashTag({ name }: { name: string }) {
             title={t("hashtag.view_title", { name })}
             role="link"
         >
-            <i className="ri-price-tag-3-line text-xs sm:text-xs opacity-80"></i>
-            <span>{displayName}</span>
+            <i className={`ri-price-tag-3-line opacity-80 shrink-0 ${size === 'sm' ? 'text-[10px]' : 'text-xs'}`}></i>
+            <span className="truncate">{displayName}</span>
         </button>
     )
 }

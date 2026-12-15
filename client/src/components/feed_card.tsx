@@ -1,7 +1,6 @@
 import {Link} from "wouter";
 import {useTranslation} from "react-i18next";
 import {HashTag} from "./hashtag";
-import {SimplifiedMarkdown} from "./simplified-markdown";
 import React, { useMemo, useCallback } from "react";
 import { useCardClassName } from "./card";
 import { TOKENS } from "../lib/tokens";
@@ -68,6 +67,17 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
         link.href = `/feed/${id}`;
         document.head.appendChild(link);
     }, [id]);
+
+    // 摘要纯文本化：服务端 summary 已是纯文本，但手写摘要可能带 Markdown/换行；
+    // 块级子元素会让 line-clamp 失效溢出，统一压成单行文本再截断
+    const plainSummary = useMemo(() => summary
+        .replace(/\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/gi, '')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/[#>*`~_-]{1,}/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(), [summary]);
 
     // 使用统一的渐变生成工具 - 已经使用useMemo优化
     const gradientConfig = useMemo(() => generateGradient(id, title), [id, title]);
@@ -173,8 +183,8 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
             
             {/* 卡片内容区域 - 根据视图模式调整布局 */}
             <div className={viewMode === 'list'
-                ? "p-3 sm:p-4 flex-1 flex flex-col justify-between min-h-0 overflow-hidden"
-                : "p-3 sm:p-4 flex-1 flex flex-col justify-between min-h-0 overflow-hidden"
+                ? "p-3 sm:p-4 flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden"
+                : "p-3 sm:p-4 flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden"
             }>
                 {/* 文章标题 - 智能响应式截断优化 */}
                 <h2 id={`article-title-${id}`} className={
@@ -186,24 +196,18 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                 </h2>
                     
                 {/* 日期、浏览量和状态区域 - 根据视图模式优化移动端显示 */}
-                <div className={viewMode === 'list'
-                    ? "flex flex-wrap justify-between items-center gap-1 mb-2 text-caption sm:text-xs text-ink-3"
-                    : "flex flex-wrap justify-between items-center gap-1 mb-2 text-caption sm:text-xs text-ink-3"
-                }>
+                <div className="flex flex-nowrap justify-between items-center gap-1.5 mb-2 h-6 shrink-0 overflow-hidden text-caption sm:text-xs text-ink-3">
                     {/* 左侧日期和浏览量显示 - 优化移动端间距 */}
-                    <div className={viewMode === 'list'
-                        ? "flex items-center bg-surface-secondary/80 rounded-full px-1.5 py-0.5 tabular-nums"
-                        : "flex items-center bg-surface-secondary/80 rounded-full px-1.5 py-0.5 sm:px-2 tabular-nums"
-                    }>
+                    <div className="flex items-center min-w-0 overflow-hidden whitespace-nowrap bg-surface-secondary/80 rounded-full px-1.5 sm:px-2 h-6 tabular-nums">
                         {/* 发布日期 */}
-                        <div className="flex items-center">
+                        <div className="flex items-center shrink-0">
                             <i className="ri-calendar-line text-brand-text mr-0.5 sm:mr-1 text-xs sm:text-sm"></i>
                             <span>{formatDate(createdAt)}</span>
                         </div>
 
                         {/* 更新日期 - 列表视图移动端简化显示 */}
                         {isUpdated && (
-                            <div className="flex items-center ml-1.5 sm:ml-2" title={new Date(updatedAt).toLocaleString()}>
+                            <div className={`${viewMode === 'list' ? 'hidden sm:flex' : 'hidden xs:flex'} items-center shrink-0 ml-1.5 sm:ml-2`} title={new Date(updatedAt).toLocaleString()}>
                                 <i className="ri-history-line text-info-text mr-0.5 sm:mr-1 text-xs sm:text-sm"></i>
                                 <span>{formatDate(updatedAt)}</span>
                             </div>
@@ -211,25 +215,27 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
 
                         {/* 浏览量信息 - 优化移动端显示 */}
                         {(pv !== undefined || uv !== undefined) && (
-                            <div className="flex items-center ml-1.5 sm:ml-2">
+                            <div className="flex items-center shrink-0 ml-1.5 sm:ml-2">
                                 <i className="ri-eye-line text-success-text mr-0.5 sm:mr-1 text-xs sm:text-sm"></i>
                                 <span>{formatCount(pv)}</span>
-                                <i className="ri-user-3-line text-warning-text ml-1.5 sm:ml-2 mr-0.5 sm:mr-1 text-xs sm:text-sm"></i>
-                                <span>{formatCount(uv)}</span>
+                                <span className="hidden min-[420px]:inline-flex items-center">
+                                    <i className="ri-user-3-line text-warning-text ml-1.5 sm:ml-2 mr-0.5 sm:mr-1 text-xs sm:text-sm"></i>
+                                    <span>{formatCount(uv)}</span>
+                                </span>
                             </div>
                         )}
                     </div>
 
                     {/* 右侧状态显示 - 改进草稿和未列出标签样式 */}
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <div className="flex flex-nowrap items-center gap-1 shrink-0">
                         {draft === 1 &&
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-brand/10 text-brand-text border border-brand/30 shadow-sm">
+                            <span className="inline-flex items-center px-1.5 h-6 rounded-md text-[11px] whitespace-nowrap font-medium bg-brand/10 text-brand-text border border-brand/30 shadow-sm">
                                 <i className="ri-draft-line mr-1" aria-hidden="true"></i>
                                 <span>{t("draft")}</span>
                             </span>
                         }
                         {listed === 0 &&
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-warning/10 text-warning-text border border-warning/30 shadow-sm">
+                            <span className="inline-flex items-center px-1.5 h-6 rounded-md text-[11px] whitespace-nowrap font-medium bg-warning/10 text-warning-text border border-warning/30 shadow-sm">
                                 <i className="ri-eye-off-line mr-1" aria-hidden="true"></i>
                                 <span>{t("unlisted")}</span>
                             </span>
@@ -238,30 +244,20 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                 </div>
                 
                 {/* 文章摘要 - 使用固定行数截断，简单可靠 */}
-                <div className={viewMode === 'list' ? "flex-1 min-h-0 mb-2" : "flex-1 flex flex-col min-h-0"}>
-                    <div className={viewMode === 'list'
-                        ? "text-ink-2 text-sm leading-normal transition-colors duration-300 line-clamp-2 sm:line-clamp-3 break-words"
-                        : "text-ink-2 text-sm leading-normal transition-colors duration-300 line-clamp-3 break-words"
-                    }>
-                        {/* 剥离 GitHub alert 原始标记（存量 summary/缓存可能带 [!WARNING]） */}
-                        <SimplifiedMarkdown content={summary.replace(/\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/gi, '')} />
-                    </div>
+                <div className="flex-1 min-h-0 mb-2 overflow-hidden">
+                    <p className={`text-ink-2 text-sm leading-normal transition-colors duration-300 overflow-hidden [overflow-wrap:anywhere] ${viewMode === 'list' ? 'line-clamp-2 sm:line-clamp-3' : 'line-clamp-3'}`}>
+                        {plainSummary}
+                    </p>
                 </div>
                     
                 {/* 标签区域 - 统一为没标签时的高度，确保摘要区域一致 */}
-                <div className={viewMode === 'list'
-                    ? "mt-auto pt-1.5 border-t border-line-subtle/60 flex-shrink-0 min-h-6"
-                    : "mt-auto pt-2 border-t border-line-subtle/60 flex-shrink-0 min-h-8"
-                }>
+                <div className="mt-auto pt-1.5 border-t border-line-subtle/60 shrink-0 h-[30px]">
                     {hashtags.length > 0 ? (
-                        <div className={viewMode === 'list'
-                            ? "flex flex-row flex-nowrap overflow-hidden items-center gap-1 h-full"
-                            : "flex flex-row flex-nowrap overflow-hidden items-center gap-1.5 sm:gap-2 h-full"
-                        }>
+                        <div className="flex flex-row flex-nowrap overflow-hidden items-center gap-1 h-6">
                             {/* 网格固定高度：标签单行截断+计数，旧实现 flex-wrap 全量被卡片裁切 */}
                             {hashtags.slice(0, viewMode === 'list' ? 2 : 3).map(({id, name}) => (
                                 <div key={id} className="animate-fadeIn min-w-0">
-                                    <HashTag name={name} />
+                                    <HashTag name={name} size="sm" />
                                 </div>
                             ))}
                             {hashtags.length > (viewMode === 'list' ? 2 : 3) && (
@@ -271,7 +267,7 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                             )}
                         </div>
                     ) : (
-                        <div aria-hidden="true" className={viewMode === 'list' ? "h-4" : "h-6"}></div>
+                        <div aria-hidden="true" className="h-6"></div>
                     )}
                 </div>
             </div>
