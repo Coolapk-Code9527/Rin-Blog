@@ -215,6 +215,48 @@ export async function recordUsage(entry: {
 // ---- Provider 调用 ----
 export interface GenerateResult { text: string; neuronsEst: number }
 
+// 响应文本提取：兼容 Workers AI {response}、REST {result:{response}}、
+// OpenAI 兼容 {choices:[{message:{content}}]}、content 为分段数组、
+// {output_text} 等结构。推理模型的 reasoning_content 不算正文（思考过程
+// 不是摘要），正文里的 <think> 块一并剥掉；只有思考没有正文时返回空，
+// 由调用方关思考重试。
+export function extractAiText(resp: any): string {
+    const fromContent = (c: any): string => {
+        if (typeof c === "string") return c;
+        if (Array.isArray(c)) return c.map((p) =>
+            typeof p === "string" ? p : (p?.type === "text" || p?.type === "output_text" ? (p.text ?? "") : ""),
+        ).join("");
+        return "";
+    };
+    let text = "";
+    if (typeof resp === "string") text = resp;
+    else if (resp && typeof resp === "object") {
+        text = fromContent(resp.response)
+            || fromContent(resp.result?.response)
+            || fromContent(resp.output_text)
+            || fromContent(resp.result?.output_text)
+            || fromContent(resp.choices?.[0]?.message?.content)
+            || fromContent(resp.result?.choices?.[0]?.message?.content)
+            || fromContent(resp.choices?.[0]?.text)
+            || fromContent(resp.message?.content)
+            || fromContent(resp.content);
+    }
+    return text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+}
+
+// 空返回诊断：只记结构线索（finish_reason/字段名/思考长度），不记正文，
+// 便于从 ai_usage.error 看出是截断、只有思考还是结构没认出来。
+export function describeEmptyAiResponse(resp: any): string {
+    const choice = resp?.choices?.[0] ?? resp?.result?.choices?.[0];
+    const reasoning = choice?.message?.reasoning_content ?? resp?.reasoning_content ?? "";
+    const parts = [
+        choice?.finish_reason ? `finish_reason=${choice.finish_reason}` : "",
+        typeof reasoning === "string" && reasoning ? `reasoning_chars=${reasoning.length}` : "",
+        resp && typeof resp === "object" ? `keys=${Object.keys(resp).slice(0, 8).join(",")}` : `type=${typeof resp}`,
+    ].filter(Boolean);
+    return `AI 返回为空（${parts.join("; ")}）`;
+}
+
 export async function generateText(
     settings: AiSettings,
     system: string,
@@ -227,15 +269,31 @@ export async function generateText(
     const started = Date.now();
     try {
         let text = "";
+        let emptyResp: any = null;
         if (settings.provider === "workers-ai") {
             const ai = (getEnv() as any).AI;
             if (!ai?.run) throw new Error("未绑定 Workers AI（部署时在 wrangler 配置 [ai] binding = \"AI\"）");
-            const resp = await ai.run(settings.model, {
-                messages: [{ role: "system", content: system }, { role: "user", content: user }],
-                max_tokens: 512,
-            });
-            text = resp?.response ?? resp?.result?.response ?? "";
-            if (!text && Array.isArray(resp?.choices)) text = resp.choices[0]?.message?.content ?? "";
+            // 默认 GLM-4.7-Flash 是推理模型：思考会吃光 max_tokens，正文为空
+            // （实测 test 短请求正常、摘要长请求全空）。摘要不需要思考，
+            // 直接关思考并放大输出上限；个别模型不认参数时回退裸参数重试。
+            const messages = [{ role: "system", content: system }, { role: "user", content: user }];
+            const attempts: Record<string, unknown>[] = [
+                { messages, max_tokens: 2048, chat_template_kwargs: { enable_thinking: false }, reasoning_effort: "low" },
+                { messages, max_tokens: 4096 },
+            ];
+            let lastError: unknown = null;
+            for (const input of attempts) {
+                try {
+                    const resp = await ai.run(settings.model, input);
+                    text = extractAiText(resp);
+                    if (text) break;
+                    emptyResp = resp;
+                } catch (error) {
+                    lastError = error;
+                    text = "";
+                }
+            }
+            if (!text && lastError && !emptyResp) throw lastError;
         } else {
             const valid = validateBaseUrl(settings.baseUrl);
             if (!valid.ok) throw new Error(valid.error);
@@ -248,14 +306,15 @@ export async function generateText(
                 body: JSON.stringify({
                     model: settings.model,
                     messages: [{ role: "system", content: system }, { role: "user", content: user }],
-                    max_tokens: 512,
+                    max_tokens: 2048,
                 }),
             });
             if (!resp.ok) throw new Error(`外部 provider 返回 ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
             const data: any = await resp.json();
-            text = data?.choices?.[0]?.message?.content ?? "";
+            text = extractAiText(data);
+            if (!text) emptyResp = data;
         }
-        if (!text.trim()) throw new Error("AI 返回为空");
+        if (!text.trim()) throw new Error(describeEmptyAiResponse(emptyResp));
         const neuronsEst = settings.provider === "workers-ai" ? estimateNeurons(system.length + user.length, text.length) : 0;
         await recordUsage({ feature, provider: settings.provider, model: settings.model, status: "ok", neuronsEst, durationMs: Date.now() - started, feedId });
         return { text, neuronsEst };

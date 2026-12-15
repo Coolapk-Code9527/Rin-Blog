@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-    AI_DEFAULTS, checkBudget, cleanSummary, estimateNeurons,
-    normalizeAiSettings, validateBaseUrl,
+    AI_DEFAULTS, checkBudget, cleanSummary, describeEmptyAiResponse,
+    estimateNeurons, extractAiText, normalizeAiSettings, validateBaseUrl,
 } from "../server/src/utils/ai";
 import * as fs from "fs";
 import * as path from "path";
@@ -60,6 +60,31 @@ describe("摘要清洗与估算", () => {
     });
     test("Neurons 估算单调", () => {
         expect(estimateNeurons(6000, 200)).toBeGreaterThan(estimateNeurons(100, 50));
+    });
+});
+
+describe("AI 响应文本提取（推理模型空正文回归）", () => {
+    test("Workers AI / REST / OpenAI 兼容结构", () => {
+        expect(extractAiText({ response: "摘要" })).toBe("摘要");
+        expect(extractAiText({ result: { response: "摘要" } })).toBe("摘要");
+        expect(extractAiText({ choices: [{ message: { content: "摘要" } }] })).toBe("摘要");
+        expect(extractAiText({ choices: [{ message: { content: [{ type: "text", text: "摘" }, { type: "text", text: "要" }] } }] })).toBe("摘要");
+        expect(extractAiText({ output_text: "摘要" })).toBe("摘要");
+    });
+    test("只有思考没有正文返回空，think 块剥掉", () => {
+        expect(extractAiText({ choices: [{ finish_reason: "length", message: { content: "", reasoning_content: "思考…" } }] })).toBe("");
+        expect(extractAiText({ response: "<think>思考</think>摘要" })).toBe("摘要");
+        expect(extractAiText(null)).toBe("");
+    });
+    test("空返回诊断带 finish_reason 与思考长度", () => {
+        const msg = describeEmptyAiResponse({ choices: [{ finish_reason: "length", message: { content: "", reasoning_content: "12345" } }] });
+        expect(msg).toContain("finish_reason=length");
+        expect(msg).toContain("reasoning_chars=5");
+    });
+    test("调用关思考并放大 max_tokens", () => {
+        const src = fs.readFileSync(path.join(import.meta.dir, "..", "server/src/utils/ai.ts"), "utf8");
+        expect(src).toContain("enable_thinking: false");
+        expect(src).toContain("max_tokens: 2048");
     });
 });
 
