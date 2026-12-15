@@ -349,8 +349,8 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="text-lg font-bold text-ink break-words [overflow-wrap:anywhere]">{feed.user.username}</h3>
+                    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                      <h3 className="text-lg font-bold text-ink flex-1 min-w-[10rem] [word-break:keep-all]">{feed.user.username}</h3>
                       {!isAbout && (
                         <div className="flex items-center gap-1 flex-shrink-0" role="group" aria-label={t('share.title')}>
                           {canSystemShare && (
