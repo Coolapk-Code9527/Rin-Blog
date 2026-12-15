@@ -110,6 +110,27 @@ export async function ensureSchema(typ: Typ, db: string) {
         }
     }
 
+    if (await tableExists(typ, db, 'feeds')) {
+        const cols = await columns(typ, db, 'feeds')
+        if (!cols.has('summary_source')) {
+            console.log("Adding summary_source column to feeds")
+            await exec(typ, db, `ALTER TABLE feeds ADD COLUMN summary_source TEXT DEFAULT 'excerpt' NOT NULL`)
+            // 存量非空摘要视为人工/既有，标 manual 防 AI 覆盖；空摘要保持 excerpt
+            await exec(typ, db, `UPDATE feeds SET summary_source='manual' WHERE summary IS NOT NULL AND summary <> ''`)
+        }
+        if (!cols.has('content_hash')) {
+            console.log("Adding content_hash column to feeds")
+            await exec(typ, db, `ALTER TABLE feeds ADD COLUMN content_hash TEXT`)
+        }
+        if (!cols.has('ai_summary_status')) {
+            console.log("Adding ai_summary_status column to feeds")
+            await exec(typ, db, `ALTER TABLE feeds ADD COLUMN ai_summary_status TEXT DEFAULT 'idle' NOT NULL`)
+        }
+    }
+
+    await exec(typ, db, `CREATE TABLE IF NOT EXISTS ai_usage (id integer PRIMARY KEY NOT NULL, feature text NOT NULL, provider text NOT NULL, model text NOT NULL, status text NOT NULL, neurons_est integer DEFAULT 0 NOT NULL, duration_ms integer DEFAULT 0 NOT NULL, error text, feed_id integer, created_at integer DEFAULT (unixepoch()) NOT NULL)`)
+    await exec(typ, db, `CREATE INDEX IF NOT EXISTS idx_ai_usage_created ON ai_usage(created_at)`)
+
     if (await tableExists(typ, db, 'friends')) {
         const cols = await columns(typ, db, 'friends')
         if (!cols.has('sort')) {
@@ -148,6 +169,15 @@ export async function ensureSchema(typ: Typ, db: string) {
         if (cols.get('user_id')?.nn === 1 || !cols.has('nickname') || !cols.has('parent_id') || !hasParentForeignKey(fkRows)) {
             console.log("Rebuilding comments (nullable user_id + nickname + parent_id FK ON DELETE SET NULL)")
             await rebuildComments(typ, db, cols)
+        }
+        const cols2 = await columns(typ, db, 'comments')
+        if (!cols2.has('status')) {
+            console.log("Adding status column to comments (AI phase-0 reserve)")
+            await exec(typ, db, `ALTER TABLE comments ADD COLUMN status TEXT DEFAULT 'published' NOT NULL`)
+        }
+        if (!cols2.has('source')) {
+            console.log("Adding source column to comments (AI phase-0 reserve)")
+            await exec(typ, db, `ALTER TABLE comments ADD COLUMN source TEXT DEFAULT 'user' NOT NULL`)
         }
     }
 }

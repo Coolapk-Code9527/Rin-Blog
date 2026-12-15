@@ -852,7 +852,8 @@
     "profile": "プロフィール",
     "sidebar": "サイドバー",
     "music": "音楽プレーヤー",
-    "advanced": "詳細設定"
+    "advanced": "詳細設定",
+    "ai": "AI"
   },
   "settingsProfile": {
     "title": "プロフィール設定",
@@ -1354,5 +1355,36 @@
     "typing": "入力中: {{text}}",
     "article_list": "記事一覧",
     "sidebar": "サイドバー"
+  },
+  "ai": {
+    "loading": "AI設定を読み込み中…",
+    "title": "AI設定",
+    "desc": "Workers AI無料枠を基本とし、外部OpenAI互換APIで補完。月予算はデフォルト$0（無料枠のみ）。",
+    "binding_missing": "デプロイ注意：未バインド",
+    "binding_missing2": "。バインド後に自動要約が有効になります。",
+    "enabled": "AIを有効化",
+    "summary_auto": "投稿時に要約を自動生成（手動要約は上書きしない）",
+    "provider": "Provider",
+    "model": "モデル",
+    "base_url_hint": "httpsのみ、プライベートアドレス禁止。",
+    "key_configured": "設定済み（末尾{{last4}}）、空欄で維持",
+    "key_empty": "未設定、暗号化保存・書き込み専用",
+    "key_clear": "保存済みキーを削除",
+    "external_free": "外部キーは無料枠（$0予算で使用可）",
+    "daily_limit": "1日の呼び出し上限",
+    "budget": "月予算上限（USD）",
+    "save": "保存",
+    "saved": "AI設定を保存しました",
+    "test": "接続テスト",
+    "test_ok": "接続正常、遅延{{ms}}ms",
+    "batch": "既存記事の要約を一括生成",
+    "batch_queued": "{{count}}件をキューに入れました",
+    "usage_today": "本日{{calls}}回、Neurons推定{{neurons}} / {{limit}}",
+    "usage_feature": "機能",
+    "usage_model": "モデル",
+    "usage_status": "状態",
+    "usage_time": "時刻",
+    "generating": "生成中…",
+    "generate_summary": "AI生成"
   }
 }

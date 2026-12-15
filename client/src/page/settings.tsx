@@ -27,6 +27,7 @@ import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
 import { ProfileContext } from "../state/profile";
 import UnauthorizedAccess from "../components/UnauthorizedAccess";
 import { AnnouncementManager } from "../components/sidebar/AnnouncementManager";
+import { AiSettings } from "../components/ai-settings";
 import { ExtendedConfigContext } from "../context/ConfigContext";
 import { configUpdateManager } from "../utils/ConfigUpdateManager";
 import { parseWordPressImportPreview, type WordPressImportPreview } from "../utils/settingsImport";
@@ -47,7 +48,8 @@ const getSettingsTabs = (t: any): SettingsTab[] => [
     { id: 'profile', title: t('settingsTabs.profile'), icon: 'ri-user-line' },
     { id: 'sidebar', title: t('settingsTabs.sidebar'), icon: 'ri-layout-right-line' },
     { id: 'music', title: t('settingsTabs.music'), icon: 'ri-music-line' },
-    { id: 'advanced', title: t('settingsTabs.advanced'), icon: 'ri-tools-line' }
+    { id: 'advanced', title: t('settingsTabs.advanced'), icon: 'ri-tools-line' },
+    { id: 'ai', title: t('settingsTabs.ai', { defaultValue: 'AI' }), icon: 'ri-sparkling-line' }
 ];
 
 export function Settings() {
@@ -84,6 +86,8 @@ export function Settings() {
                 return renderMusicSettings();
             case 'advanced':
                 return renderAdvancedSettings();
+            case 'ai':
+                return <AiSettings />;
             default:
                 return renderBasicSettings();
         }

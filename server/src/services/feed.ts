@@ -133,6 +133,8 @@ import {extractImage} from "../utils/image";
 import {markdownToPlainText} from "../utils/markdown";
 import {computeSummaryCover, backfillSummaryCover} from "../utils/feed-precompute";
 import {bindTagToPost} from "./tag";
+import {contentHash} from "../utils/ai";
+import {maybeAutoSummary} from "./ai";
 import {safeParseId, safeParseInt, safeParsePage, safeParseLimit, createSafeErrorResponse} from "../utils/validation";
 import { getR2FileMeta, setR2FileMeta } from '../utils/s3';
 import { getEnv } from '../utils/di';
@@ -630,7 +632,7 @@ export function FeedService() {
                         limit: 500, // CPU防护：时间轴只取最近500篇
                     }))
                 })
-                .post('/', async ({ admin, set, uid, body: { title, alias, listed, content, summary, draft, tags, createdAt } }) => {
+                .post('/', async ({ admin, set, uid, body: { title, alias, listed, content, summary, summarySource, draft, tags, createdAt } }) => {
                     const db: DB = getDB();
                     if (!admin) {
                         set.status = 403;
@@ -662,10 +664,17 @@ export function FeedService() {
                         
                     const date = createdAt ? new Date(createdAt) : new Date();
                     const precomputed = computeSummaryCover(content, summary);
+                    // 来源：主人填的摘要=manual（永不被 AI 覆盖），写作页 AI 预览填入=ai，
+                    // 留空自动截取=excerpt（可被 AI 摘要替换）
+                    const resolvedSource = summary?.trim()
+                        ? (summarySource === 'ai' ? 'ai' : 'manual') : 'excerpt';
                     const result = await db.insert(feeds).values({
                         title,
                         content,
                         summary: precomputed.summary,
+                        summarySource: resolvedSource,
+                        contentHash: await contentHash(content),
+                        aiSummaryStatus: resolvedSource === 'ai' ? 'done' : 'idle',
                         cover: precomputed.cover,
                         uid,
                         alias,
@@ -693,6 +702,10 @@ export function FeedService() {
                             console.error('syncFeedFileReferences自动同步失败:', e);
                         }
 
+                        // 发文自动 AI 摘要（异步入队，不阻塞发布；人工摘要跳过）
+                        await maybeAutoSummary(result[0].insertedId, {
+                            draft: !!draft, summarySource: resolvedSource, content,
+                        });
                         // 设置HTTP缓存控制头，确保发布操作立即生效
                         set.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
                         set.headers['Pragma'] = 'no-cache';
@@ -711,6 +724,7 @@ export function FeedService() {
                         title: t.String(),
                         content: t.String(),
                         summary: t.String(),
+                        summarySource: t.Optional(t.String()),
                         alias: t.Optional(t.String()),
                         draft: t.Boolean(),
                         listed: t.Boolean(),
@@ -1009,7 +1023,7 @@ export function FeedService() {
                     set,
                     uid,
                     params: { id },
-                    body: { title, listed, content, summary, alias, draft, top, tags, createdAt }
+                    body: { title, listed, content, summary, summarySource, alias, draft, top, tags, createdAt }
                 }) => {
                     const db: DB = getDB();
 
@@ -1035,10 +1049,22 @@ export function FeedService() {
                     const precomputed = content !== undefined
                         ? computeSummaryCover(content, summary)
                         : undefined;
+                    // 来源判定：本次明确填了新摘要→manual/ai；清空→excerpt；
+                    // 未动摘要（与库中一致）→保留原来源，人工摘要改正文也不被覆盖
+                    const resolvedSource = summary === undefined ? feed.summarySource
+                        : !summary.trim() ? 'excerpt'
+                        : summary === feed.summary ? feed.summarySource
+                        : (summarySource === 'ai' ? 'ai' : 'manual');
+                    const newHash = content !== undefined ? await contentHash(content) : undefined;
+                    const contentChanged = newHash !== undefined && newHash !== feed.contentHash;
                     await db.update(feeds).set({
                         title,
                         content,
                         summary: precomputed ? precomputed.summary : summary,
+                        summarySource: resolvedSource,
+                        contentHash: newHash,
+                        aiSummaryStatus: resolvedSource === 'ai' && !contentChanged ? 'done'
+                            : contentChanged && resolvedSource !== 'manual' ? 'idle' : undefined,
                         cover: precomputed ? precomputed.cover : undefined,
                         alias,
                         top,
@@ -1056,6 +1082,13 @@ export function FeedService() {
                     if (content !== undefined) {
                         await syncFeedFileReferences(db, id_num, content, uid);
                     }
+                    // 正文变化且非人工摘要→异步重生成 AI 摘要（不阻塞保存）
+                    if (contentChanged) {
+                        await maybeAutoSummary(id_num, {
+                            draft: draft !== undefined ? !!draft : feed.draft === 1,
+                            summarySource: resolvedSource, content: content!,
+                        });
+                    }
 
                     // 设置简单的HTTP缓存控制头，确保更新操作立即生效
                     set.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
@@ -1069,6 +1102,7 @@ export function FeedService() {
                         alias: t.Optional(t.String()),
                         content: t.Optional(t.String()),
                         summary: t.Optional(t.String()),
+                        summarySource: t.Optional(t.String()),
                         listed: t.Boolean(),
                         draft: t.Optional(t.Boolean()),
                         createdAt: t.Optional(t.Date()),

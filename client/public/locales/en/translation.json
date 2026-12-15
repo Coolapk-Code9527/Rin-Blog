@@ -1154,7 +1154,8 @@
     "profile": "Profile",
     "sidebar": "Sidebar",
     "music": "Music Player",
-    "advanced": "Advanced Settings"
+    "advanced": "Advanced Settings",
+    "ai": "AI"
   },
   "settingsProfile": {
     "title": "Profile Settings",
@@ -1354,5 +1355,36 @@
     "typing": "Typing: {{text}}",
     "article_list": "Article list",
     "sidebar": "Sidebar"
+  },
+  "ai": {
+    "loading": "Loading AI settings…",
+    "title": "AI Settings",
+    "desc": "Workers AI free tier first, external OpenAI-compatible API as fallback. Monthly budget defaults to $0 (free tier only).",
+    "binding_missing": "Deployment note: not bound yet:",
+    "binding_missing2": ". Auto summaries work after binding.",
+    "enabled": "Enable AI",
+    "summary_auto": "Auto-generate summary on publish (manual summaries never overwritten)",
+    "provider": "Provider",
+    "model": "Model",
+    "base_url_hint": "HTTPS only, private addresses blocked.",
+    "key_configured": "Configured (ends {{last4}}), leave blank to keep",
+    "key_empty": "Not configured; stored encrypted, write-only",
+    "key_clear": "Clear saved key",
+    "external_free": "External key is on a free tier (usable at $0 budget)",
+    "daily_limit": "Daily call limit",
+    "budget": "Monthly budget hard cap (USD)",
+    "save": "Save",
+    "saved": "AI settings saved",
+    "test": "Test connection",
+    "test_ok": "Connected, latency {{ms}}ms",
+    "batch": "Backfill summaries",
+    "batch_queued": "Queued {{count}} posts for summaries",
+    "usage_today": "Today: {{calls}} calls, est. {{neurons}} / {{limit}} Neurons",
+    "usage_feature": "Feature",
+    "usage_model": "Model",
+    "usage_status": "Status",
+    "usage_time": "Time",
+    "generating": "Generating…",
+    "generate_summary": "AI Generate"
   }
 }

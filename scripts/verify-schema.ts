@@ -13,13 +13,14 @@ const typ = remote ? "remote" : "local";
 // 期望结构：与 server/src/db/schema.ts + server/sql 链保持同步，改 schema 时同步更新此处
 const EXPECTED: Record<string, string[]> = {
   users: ["id", "username", "openid", "avatar", "permission", "created_at", "updated_at"],
-  feeds: ["id", "alias", "title", "content", "summary", "listed", "draft", "top", "uid", "created_at", "updated_at"],
-  comments: ["id", "feed_id", "user_id", "nickname", "parent_id", "content", "created_at", "updated_at"],
+  feeds: ["id", "alias", "title", "content", "summary", "summary_source", "content_hash", "ai_summary_status", "cover", "listed", "draft", "top", "uid", "created_at", "updated_at"],
+  comments: ["id", "feed_id", "user_id", "nickname", "parent_id", "status", "source", "content", "created_at", "updated_at"],
   hashtags: ["id", "name", "description", "created_at", "updated_at"],
   feed_hashtags: ["feed_id", "hashtag_id", "created_at", "updated_at"],
   friends: ["id", "name", "desc", "avatar", "url", "uid", "accepted", "health", "sort", "created_at", "updated_at"],
   files: ["id", "path", "name", "size", "mime_type", "user_id", "thumbnail_hash", "width", "height", "access_level", "is_folder", "parent_path", "hash", "created_at", "modified_at"],
   info: ["key", "value"],
+  ai_usage: ["id", "feature", "provider", "model", "status", "neurons_est", "duration_ms", "error", "feed_id", "created_at"],
 };
 
 async function query(sql: string): Promise<any[]> {

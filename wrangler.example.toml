@@ -25,3 +25,20 @@ RSS_DESCRIPTION = "Development Environment"
 binding = "DB"
 database_name = "rin"
 database_id = "YourDatabaseID"
+# ---- AI 第0+1期（可选，未绑时博客正常、AI 功能友好报错）----
+# Workers AI 免费额度打底
+[ai]
+binding = "AI"
+
+# 摘要异步队列：先 wrangler queues create rin-ai
+[[queues.producers]]
+binding = "AI_QUEUE"
+queue = "rin-ai"
+
+[[queues.consumers]]
+queue = "rin-ai"
+max_batch_size = 5
+max_retries = 3
+
+# 外部 key 加密主密钥（secret，不写进 toml）：
+#   wrangler secret put AI_ENCRYPTION_KEY   # 任意长随机串

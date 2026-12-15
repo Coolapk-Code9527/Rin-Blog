@@ -13,7 +13,7 @@ import { ToolbarButton } from '../components/button';
 import { useGlobalDialog } from '../components/dialog';
 import {Markdown} from "../components/markdown";
 import { MacOSLoadingSpinner } from '../components/loading';
-import {client} from "../main";
+import {client, endpoint} from "../main";
 import {headersWithAuth} from "../utils/auth";
 import { useFeed, usePublishFeed } from "../hooks/useQueries";
 import {Cache, useCache} from '../utils/cache';
@@ -509,13 +509,34 @@ interface ExtendedFeed extends Feed {
 }
 
 // 优化的文章信息编辑器 - 移到组件外部避免重新创建
-function ArticleInfoEditor({ title, setTitle, summary, setSummary }: {
+function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAiSummary }: {
   title: string;
   setTitle: (title: string) => void;
   summary: string;
   setSummary: (summary: string) => void;
+  content: string;
+  onAiSummary: (summary: string) => void;
 }): JSX.Element {
   const { t } = useTranslation();
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState('');
+  // AI 生成摘要：只预览填框，保存时才落库（来源标 ai，可再手动改）
+  const generateAiSummary = useCallback(async () => {
+    if (!content.trim() || aiBusy) return;
+    setAiBusy(true); setAiError('');
+    try {
+      const resp = await fetch(`${endpoint}/ai/summary/preview`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headersWithAuth() },
+        body: JSON.stringify({ title, content }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      onAiSummary(data.summary || '');
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : String(e));
+    } finally { setAiBusy(false); }
+  }, [content, title, aiBusy, onAiSummary]);
   const handleTitleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setTitle(e.target.value);
   }, [setTitle]);
@@ -542,7 +563,13 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary }: {
           <i className="ri-file-text-line" aria-hidden="true"></i>
           {t('summary', { defaultValue: '摘要' })}
           <span className="ml-auto tabular-nums">{summary.length}</span>
+          <button type="button" onClick={generateAiSummary} disabled={aiBusy || !content.trim()}
+            className="min-h-touch px-2 rounded-md text-xs font-medium text-brand-text disabled:opacity-50 inline-flex items-center gap-1">
+            <i className="ri-sparkling-line" aria-hidden="true"></i>
+            {aiBusy ? t('ai.generating', { defaultValue: '生成中…' }) : t('ai.generate_summary', { defaultValue: 'AI 生成' })}
+          </button>
         </label>
+        {aiError && <p className="text-xs text-error py-0.5" role="alert">{aiError}</p>}
         <textarea
           id="writing-summary"
           value={summary}
@@ -1726,6 +1753,7 @@ export function WritingPage({ id }: { id?: number }) {
   const sidebarGlassClass = useGlassEffect(GLASS_LAYERS.CARD);
   const [title, setTitle] = cache.useCache("title", "");
   const [summary, setSummary] = cache.useCache("summary", "");
+  const [summarySource, setSummarySource] = useState<string>("manual");
   const [tags, setTags] = cache.useCache("tags", "");
   const [alias, setAlias] = cache.useCache("alias", "");
   const [draft, setDraft] = useState(false);
@@ -2114,6 +2142,7 @@ export function WritingPage({ id }: { id?: number }) {
       title,
       content,
       summary,
+      summarySource,
       alias,
       tags: tagsplit,
       draft,
@@ -2527,7 +2556,9 @@ export function WritingPage({ id }: { id?: number }) {
                 {/* 区域4：标题区域 - Grid第4行，减小高度和间距 */}
                 <div className="px-4 py-0" style={{ gridRow: '4' }}>
                   <div className="min-h-[28px] flex items-center">
-                    <ArticleInfoEditor title={title} setTitle={(v) => { markTouched('title'); setTitle(v); }} summary={summary} setSummary={(v) => { markTouched('summary'); setSummary(v); }} />
+                    <ArticleInfoEditor title={title} setTitle={(v) => { markTouched('title'); setTitle(v); }} summary={summary} content={content}
+                    setSummary={(v) => { markTouched('summary'); setSummarySource('manual'); setSummary(v); }}
+                    onAiSummary={(v) => { markTouched('summary'); setSummarySource('ai'); setSummary(v); }} />
                   </div>
                 </div>
 

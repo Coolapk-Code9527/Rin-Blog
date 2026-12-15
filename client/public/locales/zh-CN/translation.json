@@ -900,7 +900,8 @@
     "profile": "个人资料",
     "sidebar": "侧边栏",
     "music": "音乐播放器",
-    "advanced": "高级设置"
+    "advanced": "高级设置",
+    "ai": "AI"
   },
   "settingsProfile": {
     "title": "个人资料设置",
@@ -1354,5 +1355,36 @@
     "typing": "正在输入: {{text}}",
     "article_list": "文章列表主内容",
     "sidebar": "侧边栏"
+  },
+  "ai": {
+    "loading": "加载 AI 设置…",
+    "title": "AI 设置",
+    "desc": "Workers AI 免费额度打底，外部 OpenAI 兼容接口兜底。月预算默认 $0，只用免费额度。",
+    "binding_missing": "部署提示：尚未绑定",
+    "binding_missing2": "，绑定后自动摘要才生效。",
+    "enabled": "启用 AI",
+    "summary_auto": "发文自动生成摘要（人工摘要不覆盖）",
+    "provider": "Provider",
+    "model": "模型",
+    "base_url_hint": "仅 https，禁止内网地址。",
+    "key_configured": "已配置（末 4 位 {{last4}}），留空不改",
+    "key_empty": "未配置，加密保存只写不读",
+    "key_clear": "清除已保存的 key",
+    "external_free": "外部 key 为免费额度（$0 预算下可用）",
+    "daily_limit": "每日调用上限",
+    "budget": "月预算硬上限（美元）",
+    "save": "保存",
+    "saved": "AI 设置已保存",
+    "test": "测试连接",
+    "test_ok": "连接正常，延迟 {{ms}}ms",
+    "batch": "存量批量补摘要",
+    "batch_queued": "已入队 {{count}} 篇待补摘要",
+    "usage_today": "今日调用 {{calls}} 次，Neurons 估算 {{neurons}} / {{limit}}",
+    "usage_feature": "功能",
+    "usage_model": "模型",
+    "usage_status": "状态",
+    "usage_time": "时间",
+    "generating": "生成中…",
+    "generate_summary": "AI 生成"
   }
 }

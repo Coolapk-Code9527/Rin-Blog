@@ -301,3 +301,13 @@ S3_ACCESS_HOST=https://image.xeu.life
 https://github.com/openRin/Rin/assets/36541432/3ed98e93-2cc3-4e5f-a885-4d16a48500c3
 
 
+
+# AI 功能（第0+1期，可选）
+
+不绑定不影响博客；启用 AI 摘要需三步：
+
+1. 迁移：先备份 D1，再 `bun scripts/migrate.ts --remote --db rin --confirm`（补 AI 列与 ai_usage 表，版本到 10）。
+2. 绑定：在生产 `wrangler.toml` 加 `[ai] binding = "AI"` 与 Queues（先 `wrangler queues create rin-ai`，producer binding `AI_QUEUE` + consumer，见 `wrangler.example.toml`），然后部署后端。
+3. 加密主密钥：`wrangler secret put AI_ENCRYPTION_KEY`（任意长随机串；仅设置页填外部 key 时需要，纯 Workers AI 可不设）。
+
+部署后到设置页「AI」标签开启、测试连接。默认月预算 $0，只用 Workers AI 免费额度；外部 OpenAI 兼容 key 在设置页加密填写（只写不读）。

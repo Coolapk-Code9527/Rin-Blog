@@ -9,6 +9,11 @@ export const feeds = sqliteTable("feeds", {
     alias: text("alias"),
     title: text("title"),
     summary: text("summary").default("").notNull(),
+    // AI 摘要（第0+1期）：来源 manual/ai/excerpt，人工摘要永不被 AI 覆盖；
+    // content_hash 判正文是否变化需重生成；ai_summary_status: idle/queued/done/failed
+    summarySource: text("summary_source").default("excerpt").notNull(),
+    contentHash: text("content_hash"),
+    aiSummaryStatus: text("ai_summary_status").default("idle").notNull(),
     // 预计算封面图 URL：写入时由 extractImage 算好；''=已计算无图，NULL=存量待回填
     cover: text("cover"),
     content: text("content").notNull(),
@@ -65,6 +70,9 @@ export const comments = sqliteTable("comments", {
     // 不级联删回复）；存量库由迁移脚本 ensureSchema 条件重建补齐
     parentId: integer("parent_id").references((): AnySQLiteColumn => comments.id, { onDelete: 'set null' }),
     nickname: text("nickname"),
+    // 第0期预留（评论 AI 第4期用）：status=published/pending，source=user/ai
+    status: text("status").default("published").notNull(),
+    source: text("source").default("user").notNull(),
     content: text("content").notNull(),
     createdAt: created_at,
     updatedAt: updated_at,
@@ -179,3 +187,16 @@ export const feedFilesRelations = relations(feedFiles, ({ one }) => ({
         references: [files.id],
     }),
 }));
+// AI 用量记录（限流/日预算/设置页用量展示）
+export const aiUsage = sqliteTable("ai_usage", {
+    id: integer("id").primaryKey(),
+    feature: text("feature").notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    status: text("status").notNull(),
+    neuronsEst: integer("neurons_est").default(0).notNull(),
+    durationMs: integer("duration_ms").default(0).notNull(),
+    error: text("error"),
+    feedId: integer("feed_id"),
+    createdAt: created_at,
+});

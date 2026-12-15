@@ -13,6 +13,7 @@ import { TagService } from './services/tag';
 import { UserService } from './services/user';
 import { ConfigService } from './services/config';
 import { StatsService } from './services/stats';
+import { AiService } from './services/ai';
 import { logError } from './utils/log';
 
 export const app = () => new Elysia({ aot: false })
@@ -55,6 +56,7 @@ export const app = () => new Elysia({ aot: false })
     .use(RSSService())
     .use(ConfigService())
     .use(StatsService())
+    .use(AiService())
     .get('/', () => `Hi`)
     .onError(({ path, params, code, error, set }) => {
         if (code === 'NOT_FOUND')

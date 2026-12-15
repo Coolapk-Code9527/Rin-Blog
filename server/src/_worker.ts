@@ -6,6 +6,7 @@ import * as schema from './db/schema';
 import { app } from "./server";
 import { friendCrontab } from "./services/friends";
 import { rssCrontab } from "./services/rss";
+import { handleAiQueue } from "./services/ai";
 import { CacheImpl } from "./utils/cache";
 import { dbToken, envToken } from "./utils/di";
 import { edgeCacheable, edgeCacheKey, edgeFreshness, EDGE_FRESH_SECONDS, EDGE_STALE_SECONDS, isMutationPath } from "./utils/edge-cache";
@@ -181,6 +182,10 @@ export default {
             return storeEdge(cache, cacheKey, response);
         }
         return response;
+    },
+    async queue(batch: any, env: Env, _ctx: ExecutionContext) {
+        initContainer(env);
+        await handleAiQueue(batch);
     },
     async scheduled(
         _controller: ScheduledController | null,
