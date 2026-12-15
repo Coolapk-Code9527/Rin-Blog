@@ -110,6 +110,26 @@ export async function ensureSchema(typ: Typ, db: string) {
         }
     }
 
+    if (await tableExists(typ, db, 'friends')) {
+        const cols = await columns(typ, db, 'friends')
+        if (!cols.has('sort')) {
+            console.log("Adding sort column to friends")
+            await exec(typ, db, `ALTER TABLE friends ADD COLUMN sort INTEGER DEFAULT 0 NOT NULL`)
+        }
+    }
+
+    if (await tableExists(typ, db, 'files')) {
+        const cols = await columns(typ, db, 'files')
+        if (!cols.has('width')) {
+            console.log("Adding width column to files")
+            await exec(typ, db, `ALTER TABLE files ADD COLUMN width INTEGER`)
+        }
+        if (!cols.has('height')) {
+            console.log("Adding height column to files")
+            await exec(typ, db, `ALTER TABLE files ADD COLUMN height INTEGER`)
+        }
+    }
+
     // 上次重建若在 DROP comments 后、RENAME 前中断，数据在 comments_new 里，先救回
     if (!(await tableExists(typ, db, 'comments')) && await tableExists(typ, db, 'comments_new')) {
         console.log("Recovering comments from comments_new (interrupted rebuild)")

@@ -56,6 +56,9 @@ type Feed = {
   top?: number;
   cover?: string | null;
   avatar?: string;
+  coverWidth?: number;
+  coverHeight?: number;
+  imageDims?: Record<string, { width: number; height: number }>;
   summary?: string;
 };
 
@@ -267,6 +270,8 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                 {((feed as Feed).cover || (feed as Feed).avatar || headImage) ? (
                   <>
                     <img src={(feed as Feed).cover || (feed as Feed).avatar || headImage} alt="" aria-hidden="true"
+                      width={(feed as Feed).coverWidth} height={(feed as Feed).coverHeight}
+                      style={(feed as Feed).coverWidth && (feed as Feed).coverHeight ? { aspectRatio: `${(feed as Feed).coverWidth} / ${(feed as Feed).coverHeight}` } : undefined}
                       className="absolute inset-0 w-full h-full object-cover" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/20" aria-hidden="true" />
                   </>
@@ -309,6 +314,7 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
               <div className="px-4 sm:px-6 md:px-8 pt-6 [&_a]:break-all [&_a]:max-w-full">
                 <Markdown
                   content={feed.content}
+                  imageDims={(feed as Feed).imageDims}
                   onReady={() => {
                     setTimeout(() => {
                       if (setContentReady) {

@@ -17,7 +17,8 @@ const EXPECTED: Record<string, string[]> = {
   comments: ["id", "feed_id", "user_id", "nickname", "parent_id", "content", "created_at", "updated_at"],
   hashtags: ["id", "name", "description", "created_at", "updated_at"],
   feed_hashtags: ["feed_id", "hashtag_id", "created_at", "updated_at"],
-  friends: ["id", "name", "desc", "avatar", "url", "uid", "accepted", "health", "created_at", "updated_at"],
+  friends: ["id", "name", "desc", "avatar", "url", "uid", "accepted", "health", "sort", "created_at", "updated_at"],
+  files: ["id", "path", "name", "size", "mime_type", "user_id", "thumbnail_hash", "width", "height", "access_level", "is_folder", "parent_path", "hash", "created_at", "modified_at"],
   info: ["key", "value"],
 };
 

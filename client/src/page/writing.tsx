@@ -33,7 +33,7 @@ import type { Feed } from '../types/api';  // 根据实际路径调整
 import { FileSelectorDialog } from '../components/file_manager/FileSelectorDialog';
 import type { FileItem } from '../types/api';
 import { generateVideoThumbnail, isVideoFile } from '../utils/videoThumbnail';
-import { generateImageThumbnail, isImageFile } from '../utils/imageThumbnail';
+import { generateImageThumbnail, isImageFile, measureImageSize } from '../utils/imageThumbnail';
 import { uploadThumbnailBlob } from '../utils/fileUpload';
 import { PageContainer } from '../components/container';
 import { makeUploadToken, uploadPlaceholder, findUploadPlaceholder, processUploadQueue, SaveTracker, shouldWarnBeforeUnload, planFeedHydration, replaceUploadPlaceholder, removeUploadPlaceholder, type FeedField } from '../utils/writingEditor';
@@ -1340,11 +1340,13 @@ async function uploadFileWithThumbnail(file: File): Promise<{ url: string; thumb
     const S3_FOLDER = config.S3_FOLDER || 'images';
 
     // 上传主文件
+    const imageSize = await measureImageSize(file);
     const response = await client.files.index.post(
       {
         file,
         name: file.name,
         parentPath: '/' + S3_FOLDER,
+        ...(imageSize ?? {}),
       },
       {
         headers: headersWithAuth(),
@@ -1469,11 +1471,13 @@ async function uploadImage(file: File): Promise<string> {
   try {
     const config = JSON.parse(sessionStorage.getItem('config') || '{}');
     const S3_FOLDER = config.S3_FOLDER || 'images';
+    const imageSize = await measureImageSize(file);
     const response = await client.files.index.post(
       {
         file,
         name: file.name,
         parentPath: '/' + S3_FOLDER,
+        ...(imageSize ?? {}),
       },
       {
         headers: headersWithAuth(),

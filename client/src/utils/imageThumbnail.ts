@@ -3,6 +3,19 @@
  * 免费 Workers 10ms CPU 下服务端解码原图必超限，缩略图在浏览器生成后
  * 经 /files/upload-thumbnail 上传并 PATCH 关联主文件。
  */
+/** 量测图片原始宽高随上传落库（files.width/height），前端预留比例防 CLS；失败返回空不阻断上传 */
+export async function measureImageSize(file: File): Promise<{ width: number; height: number } | undefined> {
+  if (!isImageFile(file)) return undefined;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const size = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return size.width > 0 && size.height > 0 ? size : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function isImageFile(file: File): boolean {
   return file.type.startsWith('image/') && file.type !== 'image/svg+xml';
 }

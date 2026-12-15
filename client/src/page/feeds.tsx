@@ -47,6 +47,8 @@ interface LazyFeedCardProps {
     top?: number;
     pv?: number;
     uv?: number;
+    coverWidth?: number;
+    coverHeight?: number;
 }
 
 // 懒加载Feed卡片组件

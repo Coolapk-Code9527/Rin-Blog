@@ -5,7 +5,7 @@
 import { client } from '../main';
 import { headersWithAuth } from './auth';
 import { generateVideoThumbnail, isVideoFile } from './videoThumbnail';
-import { generateImageThumbnail, isImageFile } from './imageThumbnail';
+import { generateImageThumbnail, isImageFile, measureImageSize } from './imageThumbnail';
 import { assertUploadData } from './uploadResult';
 
 export interface UploadOptions {
@@ -78,11 +78,13 @@ export async function uploadFile(
   try {
     // 上传主文件
     onProgress?.(10);
+    const imageSize = await measureImageSize(file);
     const response = await client.files.index.post(
       {
         file,
         name: file.name,
         parentPath,
+        ...(imageSize ?? {}),
       },
       {
         headers: headersWithAuth(),

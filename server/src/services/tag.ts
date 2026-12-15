@@ -7,6 +7,7 @@ import { setup } from "../setup";
 import { backfillSummaryCover } from "../utils/feed-precompute";
 import { t } from "elysia";
 import { decodeSlashParam, sortAndPaginateTagFeeds, visibleTagCount } from "../utils/public-pages";
+import { getImageDims } from "./feed";
 
 export function TagService() {
     const db: DB = getDB();
@@ -75,11 +76,15 @@ export function TagService() {
                     const allFeeds = (tag.feeds || []).map((t: any) => t.feed).filter(Boolean);
                     const paged = sortAndPaginateTagFeeds(allFeeds, query?.sort, query?.page || 1, query?.limit || 10);
                     await backfillSummaryCover(db, paged.data);
+                    const coverDims = await getImageDims(db, paged.data.map((f: any) => f.cover));
                     const tagFeeds = paged.data.map((feed: any) => {
                         const { cover, hashtags, ...rest } = feed;
+                        const dims = cover ? coverDims.get(cover) : undefined;
                         return {
                             ...rest,
                             avatar: cover ? cover : undefined,
+                            coverWidth: dims?.width,
+                            coverHeight: dims?.height,
                             hashtags: hashtags.map((t: any) => t.hashtag)
                         }
                     });

@@ -727,6 +727,12 @@ export function FileService() {
                         const mimeType = file.type || getMimeTypeFromFileName(name || file.name);
                         let thumbnailHash: string | undefined =
                             isThumbnailHash(body.thumbnailHash) ? body.thumbnailHash : undefined;
+                        // 图片原始宽高（客户端量测）：合法整数才落库，供前端预留比例防 CLS
+                        const validDim = (v: unknown) =>
+                            typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= 100000 ? v : undefined;
+                        const width = validDim((body as any).width);
+                        const height = validDim((body as any).height);
+                        const dims = width && height ? { width, height } : {};
                         // 主文件插入前查重
                         let result;
                         let exist = await db.select({id: files.id}).from(files).where(eq(files.path, filePath));
@@ -740,6 +746,7 @@ export function FileService() {
                                 parentPath,
                                 modifiedAt: new Date(),
                                 thumbnailHash,
+                                ...dims,
                             }).where(eq(files.path, filePath)).returning({ id: files.id });
                         } else {
                             result = await db.insert(files).values({
@@ -751,6 +758,7 @@ export function FileService() {
                                 hash: hash,
                                 parentPath,
                                 thumbnailHash,
+                                ...dims,
                             }).returning({ id: files.id });
                         }
                         return {
@@ -780,6 +788,8 @@ export function FileService() {
                         name: t.Optional(t.String()),
                         parentPath: t.Optional(t.String()),
                         thumbnailHash: t.Optional(t.String()),
+                        width: t.Optional(t.Integer()),
+                        height: t.Optional(t.Integer()),
                     }),
                 })
 

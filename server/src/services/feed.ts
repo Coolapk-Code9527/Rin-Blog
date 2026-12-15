@@ -171,16 +171,64 @@ function feedListColumns(admin: boolean | undefined) {
         draft: admin ? true : false, listed: admin ? true : false,
     } as const;
 }
-function toFeedListItem(row: any, stats?: { pv: number, uv: number }) {
+function toFeedListItem(row: any, stats?: { pv: number, uv: number }, dims?: Map<string, { width: number, height: number }>) {
     const { hashtags, cover, ...other } = row;
+    const coverDims = cover ? dims?.get(cover) : undefined;
     return {
         ...other,
         summary: row.summary || '',
         hashtags: (hashtags || []).map(({ hashtag }: any) => hashtag),
         avatar: cover ? cover : undefined,
+        // 封面原始宽高：卡片 img 带 width/height+aspect-ratio 预留比例防 CLS
+        coverWidth: coverDims?.width,
+        coverHeight: coverDims?.height,
         pv: stats?.pv ?? 0,
         uv: stats?.uv ?? 0,
     };
+}
+
+// 图片 URL -> files.path：本站文件 URL 的 pathname 即存储路径，外链查不到自然无 dims
+export function imageUrlToFilePath(url: string): string | null {
+    if (!url) return null;
+    try {
+        return decodeURIComponent(new URL(url).pathname);
+    } catch {
+        return url.startsWith('/') ? decodeURIComponent(url.split(/[?#]/)[0]) : null;
+    }
+}
+
+// 批量按 URL 查图片宽高（一次 inArray 查询）：存量文件 width/height 为 NULL
+// 时不返回，前端走原定高容器；失败不影响列表/详情返回
+export async function getImageDims(db: any, urls: (string | null | undefined)[]): Promise<Map<string, { width: number, height: number }>> {
+    const map = new Map<string, { width: number, height: number }>();
+    const pathToUrl = new Map<string, string>();
+    for (const url of urls) {
+        if (!url || map.has(url)) continue;
+        const path = imageUrlToFilePath(url);
+        if (path) pathToUrl.set(path, url);
+    }
+    if (pathToUrl.size === 0) return map;
+    try {
+        const rows = await db.select({ path: files.path, width: files.width, height: files.height })
+            .from(files).where(inArray(files.path, [...pathToUrl.keys()].slice(0, 200)));
+        for (const row of rows) {
+            const url = pathToUrl.get(row.path);
+            if (url && row.width && row.height) map.set(url, { width: row.width, height: row.height });
+        }
+    } catch { /* dims 是增强信息，查失败不拖垮主接口 */ }
+    return map;
+}
+
+// 正文图片 URL 提取（Markdown + HTML img），供详情接口附带 imageDims
+export function extractContentImageUrls(content: string): string[] {
+    const urls = new Set<string>();
+    const re = /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)|<img[^>]+src=["']([^"']+)["']/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(content || '')) && urls.size < 100) {
+        const url = m[1] || m[2];
+        if (url) urls.add(url);
+    }
+    return [...urls];
 }
 
 export function FeedService() {
@@ -294,7 +342,8 @@ export function FeedService() {
                         const visitStatsMap = await getBatchVisitStats(db, feedIds);
 
                         await backfillSummaryCover(db, feedsData as any);
-                        const processedFeeds = feedsData.map((row: any) => toFeedListItem(row, visitStatsMap.get(row.id)));
+                        const coverDims = await getImageDims(db, feedsData.map((f: any) => f.cover));
+                        const processedFeeds = feedsData.map((row: any) => toFeedListItem(row, visitStatsMap.get(row.id), coverDims));
 
                         feed_list = processedFeeds;
                         
@@ -375,7 +424,8 @@ export function FeedService() {
                     const visitStatsMap2 = await getBatchVisitStats(db, feedIds2);
 
                     await backfillSummaryCover(db, feedsData as any);
-                    const processedFeeds2 = feedsData.map((row: any) => toFeedListItem(row, visitStatsMap2.get(row.id)));
+                    const coverDims2 = await getImageDims(db, feedsData.map((f: any) => f.cover));
+                    const processedFeeds2 = feedsData.map((row: any) => toFeedListItem(row, visitStatsMap2.get(row.id), coverDims2));
 
                     feed_list = processedFeeds2;
                     }
@@ -654,9 +704,15 @@ export function FeedService() {
                         }
                     }
 
+                    // 首图+正文图宽高：前端预留 aspect-ratio 防 CLS（存量无 dims 不附带）
+                    const imageDimsMap = await getImageDims(db, [feed.cover, ...extractContentImageUrls(feed.content)]);
+                    const coverDims = feed.cover ? imageDimsMap.get(feed.cover) : undefined;
                     const data = {
                         ...other,
                         avatar: feed.cover ? feed.cover : undefined,
+                        coverWidth: coverDims?.width,
+                        coverHeight: coverDims?.height,
+                        imageDims: Object.fromEntries(imageDimsMap),
                         hashtags: hashtags_flatten,
                         pv,
                         uv
@@ -1073,7 +1129,8 @@ export function FeedService() {
             }); // 搜索结果缓存
 
             await backfillSummaryCover(db, searchResults.data as any);
-            const feed_list = searchResults.data.map((row: any) => toFeedListItem(row));
+            const searchDims = await getImageDims(getDB(), searchResults.data.map((f: any) => f.cover));
+            const feed_list = searchResults.data.map((row: any) => toFeedListItem(row, undefined, searchDims));
 
             // 修复：使用数据库级分页结果
             return {

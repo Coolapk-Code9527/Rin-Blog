@@ -21,10 +21,12 @@ interface FeedCardProps {
     updatedAt: Date;
     pv?: number;
     uv?: number;
+    coverWidth?: number;
+    coverHeight?: number;
     viewMode?: ViewMode;
 }
 
-function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, hashtags, createdAt, updatedAt, pv, uv, viewMode = 'grid' }: FeedCardProps) {
+function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, hashtags, createdAt, updatedAt, pv, uv, coverWidth, coverHeight, viewMode = 'grid' }: FeedCardProps) {
     const { t } = useTranslation();
     const [imageLoaded, setImageLoaded] = React.useState(false);
     const [imageError, setImageError] = React.useState(false);
@@ -154,6 +156,9 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                         <img
                             src={avatar}
                             alt={title}
+                            width={coverWidth}
+                            height={coverHeight}
+                            style={coverWidth && coverHeight ? { aspectRatio: `${coverWidth} / ${coverHeight}` } : undefined}
                             loading="lazy"
                             decoding="async"
                             className={`object-cover w-full h-full group-hover:scale-105 transition-all duration-700 ${imageLoaded ? 'opacity-100' : 'opacity-0'} z-10`}

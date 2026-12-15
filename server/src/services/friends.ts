@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import Elysia, { t } from "elysia";
 import type { DB } from "../_worker";
@@ -19,7 +19,11 @@ export function FriendService() {
         .use(setup())
         .group('/friend', (group) =>
             group.get('/', async ({ admin, uid, set }) => {
-                const friend_list = await (admin ? db.query.friends.findMany() : db.query.friends.findMany({ where: eq(friends.accepted, 1) }));
+                // 前台按管理员手动排序展示（sort 越小越靠前，同值按 id 稳定）
+                const orderBy = [asc(friends.sort), asc(friends.id)];
+                const friend_list = await (admin
+                    ? db.query.friends.findMany({ orderBy })
+                    : db.query.friends.findMany({ where: eq(friends.accepted, 1), orderBy }));
 
                 let apply_list = null;
                 if (uid) {
@@ -75,7 +79,10 @@ export function FriendService() {
                     }
                     const uid_num = parseResult.value!;
                     const accepted = admin ? 1 : 0;
+                    // 新友链排到末尾（默认 sort=0 会跳到最前）
+                    const maxRow = await db.select({ m: sql<number>`COALESCE(MAX(${friends.sort}), 0)` }).from(friends);
                     await db.insert(friends).values({
+                        sort: (maxRow[0]?.m ?? 0) + 10,
                         name: name.trim(),
                         desc: desc.trim(),
                         avatar: avatar.trim(),
@@ -108,6 +115,34 @@ export function FriendService() {
                         avatar: t.String(),
                         url: t.String(),
                     })
+                })
+                // 管理员手动排序：传目标顺序的 id 数组，服务端重写 sort=(i+1)*10。
+                // 必须声明在 PUT /:id 之前，否则 "order" 会被当作 id 匹配。
+                .put('/order', async ({ admin, set, body: { ids } }) => {
+                    if (!admin) {
+                        set.status = 403;
+                        return 'Permission denied';
+                    }
+                    const unique = [...new Set(ids)];
+                    if (unique.length === 0 || unique.length > 500 || unique.some((id) => !Number.isInteger(id) || id <= 0)) {
+                        set.status = 400;
+                        return 'Invalid ids';
+                    }
+                    const existing = await db.select({ id: friends.id }).from(friends);
+                    const known = new Set(existing.map((r) => r.id));
+                    if (unique.some((id) => !known.has(id))) {
+                        set.status = 400;
+                        return 'Unknown friend id';
+                    }
+                    await db.batch(unique.map((id, i) =>
+                        db.update(friends).set({ sort: (i + 1) * 10 }).where(eq(friends.id, id))
+                    ) as any);
+                    const cache = PublicCache();
+                    await cache.delete('friends_list', false);
+                    set.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+                    return 'OK';
+                }, {
+                    body: t.Object({ ids: t.Array(t.Integer()) })
                 })
                 .put('/:id', async ({ admin, uid, username, set, params: { id }, body: { name, desc, avatar, url, accepted } }) => {
                     const config = ClientConfig()

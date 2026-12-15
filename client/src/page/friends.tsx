@@ -11,7 +11,6 @@ import { StrictModeModal } from "../components/StrictModeModal";
 import { client } from "../main";
 import { ClientConfigContext } from "../state/config";
 import { ProfileContext } from "../state/profile";
-import { shuffleArray } from "../utils/array";
 import { headersWithAuth } from "../utils/auth";
 import { useFriends } from "../hooks/useQueries";
 import { siteName } from "../utils/constants";
@@ -39,6 +38,7 @@ type FriendItem = {
     url: string;
     accepted: number;
     health: string;
+    sort?: number;
 };
 
 async function publish({ name, avatar, desc, url, showAlert, invalidateCache }: { name: string, avatar: string, desc: string, url: string, showAlert: (msg: string) => void, invalidateCache?: () => void }) {
@@ -107,9 +107,8 @@ export function FriendsPage() {
             // 管理员拿到全部状态：按 accepted/health 分组（旧实现全塞可用，
             // 待审/已拒/失效混在正常友链里，分组区永远为空）
             const grouped = groupFriends(friendList as FriendItem[]);
-            const shuffledFriends = [...grouped.available];
-            shuffleArray(shuffledFriends);
-            setFriendsAvailable(shuffledFriends);
+            // 前台按服务端手动排序展示，不再随机打乱
+            setFriendsAvailable(grouped.available);
             setFriendsUnavailable(grouped.unavailable);
             setWaitList(grouped.waiting);
             setRefusedList(grouped.refused);
@@ -122,6 +121,24 @@ export function FriendsPage() {
             setStatus('idle');
         }
     }, [friendsError]);
+    // 管理员上下移：本地先交换即时反馈，再把新顺序 id 数组交服务端重写 sort；
+    // 失败回滚到服务端顺序（refetch）并提示
+    const moveFriend = useCallback(async (id: number, direction: -1 | 1) => {
+        const idx = friendsAvailable.findIndex((f) => f.id === id);
+        const target = idx + direction;
+        if (idx < 0 || target < 0 || target >= friendsAvailable.length) return;
+        const next = [...friendsAvailable];
+        [next[idx], next[target]] = [next[target], next[idx]];
+        setFriendsAvailable(next);
+        const { error } = await client.friend.order.put(
+            { ids: next.map((f) => f.id) },
+            { headers: headersWithAuth() }
+        );
+        if (error) {
+            showAlert(errorToMessage(error) || t('error.network', { defaultValue: '网络错误，请重试' }));
+            invalidateFriendsCache();
+        }
+    }, [friendsAvailable, invalidateFriendsCache, showAlert, t]);
     function publishButton() {
         publish({ name, desc, avatar, url, showAlert, invalidateCache: invalidateFriendsCache })
     }
@@ -168,7 +185,7 @@ export function FriendsPage() {
                     />
                 )}
                 <div className="mt-4">
-                    <FriendList show={friendsAvailable.length > 0} friends={friendsAvailable} invalidateCache={invalidateFriendsCache} />
+                    <FriendList show={friendsAvailable.length > 0} friends={friendsAvailable} invalidateCache={invalidateFriendsCache} onMove={profile?.permission ? moveFriend : undefined} />
                 </div>
                 <FriendList title={t('friends.left')} show={friendsUnavailable.length > 0} friends={friendsUnavailable} invalidateCache={invalidateFriendsCache} />
                 <FriendList title={t('friends.review.waiting')} show={waitList.length > 0} friends={waitList} invalidateCache={invalidateFriendsCache} />
@@ -207,7 +224,7 @@ export function FriendsPage() {
     </>)
 }
 
-function FriendList({ title, show, friends, invalidateCache }: { title?: string, show: boolean, friends: FriendItem[], invalidateCache?: () => void }) {
+function FriendList({ title, show, friends, invalidateCache, onMove }: { title?: string, show: boolean, friends: FriendItem[], invalidateCache?: () => void, onMove?: (id: number, direction: -1 | 1) => void }) {
     return (<>
         {
             show && <>
@@ -219,8 +236,9 @@ function FriendList({ title, show, friends, invalidateCache }: { title?: string,
                     </div>
                 )}
                 <div className="w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                    {friends.map(friend => (
-                        <Friend key={friend.id} {...friend} invalidateCache={invalidateCache} />
+                    {friends.map((friend, i) => (
+                        <Friend key={friend.id} {...friend} invalidateCache={invalidateCache}
+                            onMove={onMove} isFirst={i === 0} isLast={i === friends.length - 1} />
                     ))}
                 </div>
             </>
@@ -379,6 +397,17 @@ function Friend(props: any & { invalidateCache?: () => void }) {
                 {friend.health.length == 0 && <p className="text-sm text-ink-3 text-center line-clamp-2 w-full px-2" title={friend.desc}>{friend.desc}</p>}
                 {friend.accepted !== 1 && <p className={`text-sm text-center ${friend.accepted === 0 ? "t-primary" : "text-brand-text"}`}>{statusOption[friend.accepted + 1].label}</p>}
                 {friend.health.length > 0 && <p className="text-sm text-ink-3 text-center line-clamp-2 w-full px-2" title={errorHumanize(friend.health, t)}>{errorHumanize(friend.health, t)}</p>}
+                {profile?.permission && props.onMove && (
+                    <div className="absolute top-0 left-0 m-2 flex gap-1"
+                        onClick={(e: React.MouseEvent) => { e.stopPropagation(); e.preventDefault(); }}>
+                        <IconButton icon="ri-arrow-up-line" title={t('friends.move_up', { defaultValue: '上移' })}
+                            variant="secondary" size="small" disabled={props.isFirst}
+                            onClick={() => props.onMove(friend.id, -1)} />
+                        <IconButton icon="ri-arrow-down-line" title={t('friends.move_down', { defaultValue: '下移' })}
+                            variant="secondary" size="small" disabled={props.isLast}
+                            onClick={() => props.onMove(friend.id, 1)} />
+                    </div>
+                )}
                 {(profile?.permission || profile?.id === friend.uid) && <>
                     <div
                         className="absolute top-0 right-0 m-2"

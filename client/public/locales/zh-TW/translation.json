@@ -352,7 +352,9 @@
     "total$count_other": "{{count}} 位朋友",
     "apply_login_required": "申請友鏈需要先登入，填寫後點提交將開啟登入",
     "empty": "暫無友鏈",
-    "invalid_url": "連結與頭像必須是 http/https 開頭的完整網址"
+    "invalid_url": "連結與頭像必須是 http/https 開頭的完整網址",
+    "move_up": "上移",
+    "move_down": "下移"
   },
   "github_login": "Github 登入",
   "hashtags": "標籤",

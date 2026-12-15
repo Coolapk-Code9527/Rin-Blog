@@ -228,7 +228,7 @@ function extractTextFromChildren(children: React.ReactNode): string {
   return '';
 }
 
-export function Markdown({ content, onReady, toc = true }: { content: string; onReady?: () => void; toc?: boolean }) {
+export function Markdown({ content, onReady, toc = true, imageDims }: { content: string; onReady?: () => void; toc?: boolean; imageDims?: Record<string, { width: number; height: number }> }) {
   const colorMode = useColorMode();
   const config = useContext(ClientConfigContext); // 注入config
   const [index, setIndex] = React.useState(-1);
@@ -406,6 +406,8 @@ export function Markdown({ content, onReady, toc = true }: { content: string; on
               <img
               src={src}
               alt={props.alt}
+              width={src ? imageDims?.[src]?.width : undefined}
+              height={src ? imageDims?.[src]?.height : undefined}
               role="button"
               tabIndex={0}
               aria-label={props.alt || t('image.view', { defaultValue: '查看大图' })}
@@ -1098,7 +1100,7 @@ export function Markdown({ content, onReady, toc = true }: { content: string; on
         },
       }}
     />
-  ), [content, colorMode, imageUrls, toc]);
+  ), [content, colorMode, imageUrls, toc, imageDims]);
 
   return (
     <>

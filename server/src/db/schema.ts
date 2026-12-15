@@ -41,6 +41,8 @@ export const friends = sqliteTable("friends", {
     uid: integer("uid").references(() => users.id, { onDelete: 'cascade' }).notNull(),
     accepted: integer("accepted").default(0).notNull(),
     health: text("health").default("").notNull(),
+    // 管理员手动排序：越小越靠前，前台按 sort,id 展示（不再随机打乱）
+    sort: integer("sort").default(0).notNull(),
     createdAt: created_at,
     updatedAt: updated_at,
 });
@@ -92,6 +94,10 @@ export const files = sqliteTable("files", {
     mimeType: text("mime_type").notNull(),
     userId: integer("user_id").references(() => users.id, { onDelete: 'cascade' }).notNull(),
     thumbnailHash: text("thumbnail_hash"),
+    // 图片原始宽高（上传时客户端量测落库）：卡片/首图/正文图预留比例防 CLS，
+    // 非图片或存量文件为 NULL，前端无 dims 时走原定高容器
+    width: integer("width"),
+    height: integer("height"),
     accessLevel: text("access_level").default("public").notNull(),
     isFolder: integer("is_folder").default(0).notNull(),
     parentPath: text("parent_path"),

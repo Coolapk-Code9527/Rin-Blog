@@ -352,7 +352,9 @@
     "total$count_other": "{{count}} 人の友人",
     "apply_login_required": "申請にはログインが必要です。入力して送信するとログイン画面が開きます",
     "empty": "友達リンクはまだありません",
-    "invalid_url": "リンクとアバターは http/https で始まる完全な URL である必要があります"
+    "invalid_url": "リンクとアバターは http/https で始まる完全な URL である必要があります",
+    "move_up": "上へ移動",
+    "move_down": "下へ移動"
   },
   "github_login": "Github ログイン",
   "hashtags": "ラベル",

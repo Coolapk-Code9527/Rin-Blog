@@ -268,6 +268,9 @@ export interface ApiClient {
       put: (data: any, options?: any) => Promise<TreatyResponse<any>>;
       delete: (data: any, options?: any) => Promise<TreatyResponse<any>>;
     };
+    order: {
+      put: (data: {ids: number[]}, options?: any) => Promise<TreatyResponse<any>>;
+    };
   };
   search: (params: {keyword: string}) => {
     get: (options: any) => Promise<TreatyResponse<{size: number, data: Feed[], hasNext: boolean}>>;

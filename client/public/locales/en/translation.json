@@ -352,7 +352,9 @@
     "total$count_other": "{{count}} friends",
     "apply_login_required": "Applying requires login; fill this in and submitting will open the login dialog",
     "empty": "No friend links yet",
-    "invalid_url": "Link and avatar must be full URLs starting with http/https"
+    "invalid_url": "Link and avatar must be full URLs starting with http/https",
+    "move_up": "Move up",
+    "move_down": "Move down"
   },
   "github_login": "Github Login",
   "hashtags": "Hashtags",

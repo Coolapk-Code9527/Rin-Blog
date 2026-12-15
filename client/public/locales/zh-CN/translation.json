@@ -1009,7 +1009,9 @@
     "total$count_other": "{{count}} 位朋友",
     "apply_login_required": "申请友链需要先登录，填写后点提交将打开登录",
     "empty": "暂无友链",
-    "invalid_url": "链接与头像必须是 http/https 开头的完整网址"
+    "invalid_url": "链接与头像必须是 http/https 开头的完整网址",
+    "move_up": "上移",
+    "move_down": "下移"
   },
   "markdown": {
     "heading": "标题",
