@@ -36,6 +36,7 @@ import { generateVideoThumbnail, isVideoFile } from '../utils/videoThumbnail';
 import { generateImageThumbnail, isImageFile, measureImageSize } from '../utils/imageThumbnail';
 import { uploadThumbnailBlob } from '../utils/fileUpload';
 import { PageContainer } from '../components/container';
+import { AiWritingDrawer, type AiWritingAction, type AiWritingRequest } from '../components/ai-writing';
 import { makeUploadToken, uploadPlaceholder, findUploadPlaceholder, processUploadQueue, SaveTracker, shouldWarnBeforeUnload, planFeedHydration, replaceUploadPlaceholder, removeUploadPlaceholder, type FeedField } from '../utils/writingEditor';
 import { isPlausibleUploadUrl } from '../utils/uploadResult';
 import { TOKENS } from '../lib/tokens';
@@ -700,24 +701,27 @@ function TagManager({ tags, setTags }: {
 
 // 改进的Markdown工具栏组件 - 支持多行处理和更多工具
 function MarkdownToolbar({
-  editor
+  editor, onAiAction
 }: {
-  editor?: MonacoEditor
+  editor?: MonacoEditor;
+  onAiAction?: (action: AiWritingAction) => void;
 }) {
   const { t } = useTranslation();
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const [aiMenuOpen, setAiMenuOpen] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
 
   // 溢出菜单：点击外部 / Esc 关闭
   useEffect(() => {
-    if (!overflowOpen) return;
+    if (!overflowOpen && !aiMenuOpen) return;
     const onPointerDown = (e: MouseEvent) => {
       if (toolbarRef.current && !toolbarRef.current.contains(e.target as Node)) {
         setOverflowOpen(false);
+        setAiMenuOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOverflowOpen(false);
+      if (e.key === 'Escape') { setOverflowOpen(false); setAiMenuOpen(false); }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -725,7 +729,7 @@ function MarkdownToolbar({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [overflowOpen]);
+  }, [overflowOpen, aiMenuOpen]);
 
   // 逐行包裹格式化（用于加粗、斜体、删除线等）
   const wrapEachLine = useCallback((before: string, after: string, defaultText: string = '') => {
@@ -1147,9 +1151,44 @@ function MarkdownToolbar({
           <ToolbarButton icon={action.icon} onClick={action.onClick} title={action.title} variant="ghost" className="[@media(pointer:coarse)]:min-w-touch [@media(pointer:coarse)]:min-h-touch" />
         </span>
       ))}
+      {onAiAction && (
+        <span className="relative contents">
+          <button
+            type="button"
+            onClick={() => { setAiMenuOpen((v) => !v); setOverflowOpen(false); }}
+            aria-haspopup="menu"
+            aria-expanded={aiMenuOpen}
+            title={t('ai.writing_menu', { defaultValue: 'AI 写作优化' })}
+            className="h-8 [@media(pointer:coarse)]:min-h-touch px-2 inline-flex items-center gap-1 rounded-lg text-sm font-medium text-brand-text hover:bg-brand/10 transition-colors"
+          >
+            <i className="ri-sparkling-line" aria-hidden="true"></i>
+            <span>AI</span>
+            <i className={`ri-arrow-down-s-line transition-transform ${aiMenuOpen ? 'rotate-180' : ''}`} aria-hidden="true"></i>
+          </button>
+          {aiMenuOpen && (
+            <div role="menu" aria-label={t('ai.writing_menu', { defaultValue: 'AI 写作优化' })}
+              className="absolute right-0 top-full z-30 mt-1 w-[min(92vw,260px)] rounded-xl border border-line-subtle bg-surface/95 backdrop-blur-md shadow-enhanced-lg p-1.5">
+              {([
+                ['polish', 'ri-magic-line', t('ai.writing_polish', { defaultValue: 'AI 润色（选区/全文）' })],
+                ['expand', 'ri-expand-up-down-line', t('ai.writing_expand', { defaultValue: 'AI 扩写选区' })],
+                ['shorten', 'ri-contract-up-down-line', t('ai.writing_shorten', { defaultValue: 'AI 缩写选区' })],
+                ['title', 'ri-heading', t('ai.writing_title', { defaultValue: 'AI 标题建议' })],
+                ['tags', 'ri-price-tag-3-line', t('ai.writing_tags', { defaultValue: 'AI 标签建议' })],
+              ] as [AiWritingAction, string, string][]).map(([action, icon, label]) => (
+                <button key={action} type="button" role="menuitem"
+                  onClick={() => { setAiMenuOpen(false); onAiAction(action); }}
+                  className="w-full min-h-touch flex items-center gap-2 px-2.5 rounded-lg text-left text-sm text-ink-2 hover:bg-brand/10 hover:text-brand-text transition-colors">
+                  <i className={`${icon} shrink-0`} aria-hidden="true"></i>
+                  <span className="truncate">{label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </span>
+      )}
       <button
         type="button"
-        onClick={() => setOverflowOpen((v) => !v)}
+        onClick={() => { setOverflowOpen((v) => !v); setAiMenuOpen(false); }}
         aria-haspopup="menu"
         aria-expanded={overflowOpen}
         title={t('writing.toolbar_more', { defaultValue: '更多工具' })}
@@ -1913,6 +1952,85 @@ export function WritingPage({ id }: { id?: number }) {
     setSaveStatus(saveTrackerRef.current!.isDirty(newContent) ? i18n.t('editing') : i18n.t('save'));
   }, [setContent, markTouched]);
   
+  // AI 写作优化（第2期）：抽屉预览、接受才替换。快照记录选区 range 与
+  // 原文，接受时校验原文未被改动，防生成期间编辑被覆盖。
+  const [aiRequest, setAiRequest] = useState<AiWritingRequest | null>(null);
+  const [hasSelection, setHasSelection] = useState(false);
+  const aiSnapshotRef = useRef<
+    | { kind: 'monaco'; range: any; original: string }
+    | { kind: 'textarea'; start: number; end: number; original: string }
+    | { kind: 'full'; original: string }
+    | null
+  >(null);
+
+  const startAiWriting = useCallback((action: AiWritingAction) => {
+    const { content: curContent, title: curTitle } = latestRef.current;
+    if (action === 'title' || action === 'tags') {
+      if (!curContent.trim()) { showAlert(t('ai.writing_need_content', { defaultValue: '先写点正文再用 AI' })); return; }
+      aiSnapshotRef.current = null;
+      setAiRequest({ action, text: curContent, title: curTitle, scope: 'article' });
+      return;
+    }
+    // 选区优先：Monaco 选区 → textarea 兜底选区 → 润色可全文
+    const editor = editorRef.current;
+    const selection = editor?.getSelection?.();
+    const selText = selection && !selection.isEmpty()
+      ? (editor.getModel()?.getValueInRange(selection) || '') : '';
+    if (selText.trim()) {
+      aiSnapshotRef.current = { kind: 'monaco', range: selection, original: selText };
+      setAiRequest({ action, text: selText, title: curTitle, scope: 'selection' });
+      return;
+    }
+    const ta = fallbackTextareaRef.current;
+    if (ta && ta.selectionEnd > ta.selectionStart) {
+      const text = curContent.slice(ta.selectionStart, ta.selectionEnd);
+      if (text.trim()) {
+        aiSnapshotRef.current = { kind: 'textarea', start: ta.selectionStart, end: ta.selectionEnd, original: text };
+        setAiRequest({ action, text, title: curTitle, scope: 'selection' });
+        return;
+      }
+    }
+    if (action !== 'polish') {
+      showAlert(t('ai.writing_need_selection', { defaultValue: '先选中一段文本再扩写/缩写' }));
+      return;
+    }
+    if (!curContent.trim()) { showAlert(t('ai.writing_need_content', { defaultValue: '先写点正文再用 AI' })); return; }
+    aiSnapshotRef.current = { kind: 'full', original: curContent };
+    setAiRequest({ action, text: curContent, title: curTitle, scope: 'full' });
+  }, [showAlert, t]);
+
+  const applyAiResult = useCallback((result: string, mode: 'replace' | 'insert'): string | null => {
+    const snap = aiSnapshotRef.current;
+    const changed = t('ai.writing_changed', { defaultValue: '原文在生成期间已被改动，未覆盖，请重新生成' });
+    if (!snap) return changed;
+    if (snap.kind === 'monaco') {
+      const editor = editorRef.current;
+      const model = editor?.getModel?.();
+      if (!editor || !model || model.getValueInRange(snap.range) !== snap.original) return changed;
+      const range = mode === 'insert'
+        ? new monaco.Range(snap.range.endLineNumber, snap.range.endColumn, snap.range.endLineNumber, snap.range.endColumn)
+        : snap.range;
+      editor.executeEdits('ai-writing', [{ range, text: mode === 'insert' ? `\n\n${result}` : result }]);
+      markTouched('content');
+      return null;
+    }
+    const cur = latestRef.current.content;
+    if (snap.kind === 'textarea') {
+      if (cur.slice(snap.start, snap.end) !== snap.original) return changed;
+      const next = mode === 'insert'
+        ? cur.slice(0, snap.end) + `\n\n${result}` + cur.slice(snap.end)
+        : cur.slice(0, snap.start) + result + cur.slice(snap.end);
+      markTouched('content');
+      handleContentChange(next);
+      return null;
+    }
+    if (cur !== snap.original) return changed;
+    markTouched('content');
+    if (editorRef.current) editorRef.current.setValue(result);
+    handleContentChange(result);
+    return null;
+  }, [markTouched, t]);
+
   // 通用文本插入（模板/文件选择共用）：Monaco 未加载或已降级时
   // 插到 textarea 光标处，功能不因 CDN 失败而失效
   const insertEditorText = useCallback((text: string) => {
@@ -2526,7 +2644,7 @@ export function WritingPage({ id }: { id?: number }) {
                 >
                   <div className="pb-0 border-b border-line-subtle/60 relative z-30">
                     {editorLoaded && editorRef.current ? (
-                      <MarkdownToolbar editor={editorRef.current} />
+                      <MarkdownToolbar editor={editorRef.current} onAiAction={startAiWriting} />
                     ) : editorLoadFailed ? (
                       <div className="min-h-touch py-1 flex flex-wrap items-center justify-center gap-2 text-warning-text text-sm" role="alert">
                         <span>{t('writing.editor_fallback', { defaultValue: '编辑器加载失败，已切换到纯文本编辑（内容不受影响）' })}</span>
@@ -2536,6 +2654,14 @@ export function WritingPage({ id }: { id?: number }) {
                           onClick={() => { setEditorLoadFailed(false); setEditorAttempt((a) => a + 1); }}
                         >
                           {t('retry', { defaultValue: '重试' })}
+                        </button>
+                        <button
+                          type="button"
+                          className="min-h-touch px-3 rounded-md border border-brand/50 text-brand-text hover:bg-brand/10 transition-colors inline-flex items-center gap-1"
+                          onClick={() => startAiWriting('polish')}
+                        >
+                          <i className="ri-sparkling-line" aria-hidden="true"></i>
+                          {t('ai.writing_polish', { defaultValue: 'AI 润色（选区/全文）' })}
                         </button>
                       </div>
                     ) : (
@@ -2588,6 +2714,16 @@ export function WritingPage({ id }: { id?: number }) {
                       </div>
                     )}
 
+                    {hasSelection && !aiRequest && preview !== 'preview' && (
+                      <button
+                        type="button"
+                        onClick={() => startAiWriting('polish')}
+                        className="absolute bottom-4 right-4 z-40 min-h-touch px-3.5 rounded-full bg-brand text-white text-sm font-medium shadow-enhanced-lg inline-flex items-center gap-1.5 hover:bg-brand-hover transition-colors"
+                      >
+                        <i className="ri-sparkling-line" aria-hidden="true"></i>
+                        {t('ai.writing_polish_short', { defaultValue: 'AI 润色' })}
+                      </button>
+                    )}
                     <div key={editorAttempt} className="w-full h-full">
                       {editorLoadFailed ? (
                         <textarea
@@ -2605,6 +2741,9 @@ export function WritingPage({ id }: { id?: number }) {
                           setMonacoInstance(monaco);
                           editorRef.current = editor;
                           setEditorLoaded(true);
+                          (editor as any).onDidChangeCursorSelection((e: any) => {
+                            setHasSelection(!!e?.selection && !e.selection.isEmpty());
+                          });
                           configureEditorWithHistory(editor);
 
                           // 定义透明主题
@@ -2945,6 +3084,20 @@ export function WritingPage({ id }: { id?: number }) {
       </PageContainer>
 
       {/* 对话框组件 */}
+      {/* AI 写作优化抽屉：预览接受才替换 */}
+      <AiWritingDrawer
+        request={aiRequest}
+        onClose={() => setAiRequest(null)}
+        onAccept={(result) => applyAiResult(result, 'replace')}
+        onInsert={(result) => applyAiResult(result, 'insert')}
+        onApplyTitle={(v) => { markTouched('title'); setTitle(v); }}
+        onApplyTags={(picked) => {
+          markTouched('tags');
+          const merged = [...parseTags(latestRef.current.tags), ...picked.filter((x) => !parseTags(latestRef.current.tags).includes(x))];
+          setTags(merged.join(', '));
+        }}
+      />
+
       {/* 历史记录对话框 */}
       <HistoryDialog
         isOpen={historyDialogOpen}

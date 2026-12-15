@@ -1,4 +1,4 @@
-// AI 服务（第0+1期）：设置页 AI 中枢接口 + 摘要预览/入队/批量补生成。
+// AI 服务（第0+1期地基/摘要 + 第2期写作优化）：设置页 AI 中枢接口 + 摘要预览/入队/批量补生成。
 // 全部 admin-only；key 只写不读；结果先预览后落库（preview 不写库，
 // 自动/批量走 Queues 异步落库且永不覆盖人工摘要）。
 import { and, desc, eq, ne, or } from "drizzle-orm";
@@ -8,7 +8,8 @@ import { aiUsage, feeds } from "../db/schema";
 import { setup } from "../setup";
 import {
     aiSettingsToConfig, apiKeyStatus, contentHash, enqueueSummary,
-    generateSummary, generateText, loadAiSettings, normalizeAiSettings,
+    generateSummary, generateText, generateWriting, isWritingAction,
+    loadAiSettings, normalizeAiSettings,
     saveApiKey, usageToday, validateBaseUrl,
 } from "../utils/ai";
 import { PublicCache, ServerConfig } from "../utils/cache";
@@ -54,7 +55,9 @@ export function AiService() {
                 const settings = normalizeAiSettings({
                     "ai.enabled": body.enabled, "ai.provider": body.provider,
                     "ai.model": body.model, "ai.base_url": body.baseUrl,
-                    "ai.summary_auto": body.summaryAuto, "ai.daily_limit": body.dailyLimit,
+                    "ai.summary_auto": body.summaryAuto,
+                    "ai.writing_enabled": body.writingEnabled ?? true,
+                    "ai.daily_limit": body.dailyLimit,
                     "ai.daily_neurons": body.dailyNeurons, "ai.budget_usd": body.budgetUsd,
                     "ai.external_free_tier": body.externalFreeTier,
                 });
@@ -81,6 +84,7 @@ export function AiService() {
                 body: t.Object({
                     enabled: t.Boolean(), provider: t.String(), model: t.String(),
                     baseUrl: t.String(), summaryAuto: t.Boolean(),
+                    writingEnabled: t.Optional(t.Boolean()),
                     dailyLimit: t.Number(), dailyNeurons: t.Number(),
                     budgetUsd: t.Number(), externalFreeTier: t.Boolean(),
                     apiKey: t.Optional(t.String()), clearApiKey: t.Optional(t.Boolean()),
@@ -111,6 +115,23 @@ export function AiService() {
                     return { error: error instanceof Error ? error.message : String(error) };
                 }
             }, { body: t.Object({ title: t.Optional(t.String()), content: t.String() }) })
+            // 写作优化（第2期）：润色/扩写/缩写/标题/标签，只预览不落库，
+            // 抽屉里主人接受才替换原文。复用 provider/限流/用量。
+            .post("/writing/preview", async ({ admin, set, body }) => {
+                if (!admin) { set.status = 401; return "Unauthorized"; }
+                if (!isWritingAction(body.action)) { set.status = 400; return { error: "未知写作动作" }; }
+                try {
+                    const { result, suggestions } = await generateWriting(body.action, body.text || "", body.title || "");
+                    return { action: body.action, result, suggestions };
+                } catch (error) {
+                    const msg = error instanceof Error ? error.message : String(error);
+                    set.status = /为空|超过|未知|关闭|未启用/.test(msg) ? 400 : 502;
+                    return { error: msg };
+                }
+            }, { body: t.Object({
+                action: t.String(), text: t.String(),
+                title: t.Optional(t.String()),
+            }) })
             .post("/summary/generate/:id", async ({ admin, set, params, body }) => {
                 if (!admin) { set.status = 401; return "Unauthorized"; }
                 const settings = await loadAiSettings();

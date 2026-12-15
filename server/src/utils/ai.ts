@@ -15,6 +15,7 @@ export interface AiSettings {
     model: string;
     baseUrl: string;
     summaryAuto: boolean;
+    writingEnabled: boolean; // 写作优化分功能开关（第2期）
     dailyLimit: number;      // 每日调用次数硬上限（$0 预算下的硬闸）
     dailyNeurons: number;    // Workers AI 每日 Neurons 估算上限（免费 10000）
     budgetUsd: number;       // 月预算硬上限，默认 0=只用免费额度
@@ -27,6 +28,7 @@ export const AI_DEFAULTS: AiSettings = {
     model: "@cf/zai-org/glm-4.7-flash",
     baseUrl: "",
     summaryAuto: true,
+    writingEnabled: true,
     dailyLimit: 200,
     dailyNeurons: 10000,
     budgetUsd: 0,
@@ -46,6 +48,7 @@ export function normalizeAiSettings(raw: Record<string, unknown>): AiSettings {
         model: typeof raw["ai.model"] === "string" && raw["ai.model"].trim() ? raw["ai.model"].trim() : AI_DEFAULTS.model,
         baseUrl: typeof raw["ai.base_url"] === "string" ? raw["ai.base_url"].trim() : "",
         summaryAuto: bool(raw["ai.summary_auto"], AI_DEFAULTS.summaryAuto),
+        writingEnabled: bool(raw["ai.writing_enabled"], AI_DEFAULTS.writingEnabled),
         dailyLimit: Math.floor(num(raw["ai.daily_limit"], AI_DEFAULTS.dailyLimit, 1, 10000)),
         dailyNeurons: Math.floor(num(raw["ai.daily_neurons"], AI_DEFAULTS.dailyNeurons, 100, 1000000)),
         budgetUsd: num(raw["ai.budget_usd"], AI_DEFAULTS.budgetUsd, 0, 1000),
@@ -65,6 +68,7 @@ export function aiSettingsToConfig(s: AiSettings): Record<string, unknown> {
         "ai.model": s.model,
         "ai.base_url": s.baseUrl,
         "ai.summary_auto": s.summaryAuto,
+        "ai.writing_enabled": s.writingEnabled,
         "ai.daily_limit": s.dailyLimit,
         "ai.daily_neurons": s.dailyNeurons,
         "ai.budget_usd": s.budgetUsd,
@@ -263,6 +267,7 @@ export async function generateText(
     user: string,
     feature: string,
     feedId?: number,
+    maxTokens = 2048,
 ): Promise<GenerateResult> {
     const budget = checkBudget(settings, await usageToday());
     if (!budget.ok) throw new Error(budget.error);
@@ -278,8 +283,8 @@ export async function generateText(
             // 直接关思考并放大输出上限；个别模型不认参数时回退裸参数重试。
             const messages = [{ role: "system", content: system }, { role: "user", content: user }];
             const attempts: Record<string, unknown>[] = [
-                { messages, max_tokens: 2048, chat_template_kwargs: { enable_thinking: false }, reasoning_effort: "low" },
-                { messages, max_tokens: 4096 },
+                { messages, max_tokens: maxTokens, chat_template_kwargs: { enable_thinking: false }, reasoning_effort: "low" },
+                { messages, max_tokens: Math.max(4096, maxTokens) },
             ];
             let lastError: unknown = null;
             for (const input of attempts) {
@@ -306,7 +311,7 @@ export async function generateText(
                 body: JSON.stringify({
                     model: settings.model,
                     messages: [{ role: "system", content: system }, { role: "user", content: user }],
-                    max_tokens: 2048,
+                    max_tokens: maxTokens,
                 }),
             });
             if (!resp.ok) throw new Error(`外部 provider 返回 ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
@@ -330,6 +335,96 @@ export async function generateSummary(title: string, content: string, feedId?: n
     const summary = cleanSummary(text);
     if (!summary) throw new Error("AI 摘要为空");
     return summary;
+}
+
+// ---- 写作优化（第2期）：润色/扩写/缩写/标题建议/标签建议 ----
+// 全部 admin 手动触发、只预览不落库：接口返回结果，抽屉里接受才替换。
+// 复用 generateText 的 provider/限流/用量（feature=writing:<action>）。
+export const WRITING_ACTIONS = ["polish", "expand", "shorten", "title", "tags"] as const;
+export type WritingAction = typeof WRITING_ACTIONS[number];
+
+// 输入上限：选区/全文润色类原文原样进 prompt，超限拒绝并提示选段，
+// 绝不静默截断后让主人拿残缺结果替换全文；标题/标签只取正文节选。
+export const WRITING_TEXT_LIMIT = 12000;
+export const WRITING_EXCERPT_LIMIT = 6000;
+
+const WRITING_SYSTEM: Record<WritingAction, string> = {
+    polish: "你是中文博客编辑。润色用户给出的 Markdown 文本：修正语病与标点、理顺句子、提升流畅度，" +
+        "保持原意、语气、段落结构与全部 Markdown 标记（标题/链接/图片/代码块原样保留，代码内容不改）。" +
+        "只输出润色后的正文，不要解释、不要加引号或代码围栏包裹全文。",
+    expand: "你是中文博客编辑。扩写用户给出的 Markdown 文本：在原意基础上补充细节、例子与过渡，" +
+        "扩充到原文约 1.5-2 倍，保持语气与 Markdown 标记（代码块原样保留）。" +
+        "只输出扩写后的正文，不要解释、不要加引号或代码围栏包裹全文。",
+    shorten: "你是中文博客编辑。缩写用户给出的 Markdown 文本：删冗余、合并重复，保留全部要点与结论，" +
+        "压缩到原文约一半，保持语气与 Markdown 标记（链接/图片/代码块原样保留）。" +
+        "只输出缩写后的正文，不要解释、不要加引号或代码围栏包裹全文。",
+    title: "你是博客标题助手。根据标题与正文节选给出 5 个候选标题，与原文同语言，" +
+        "每个不超过 30 字，具体不标题党。每行一个，只输出标题列表，不要编号、不要解释。",
+    tags: "你是博客标签助手。根据标题与正文节选给出 5-8 个标签，与原文同语言，" +
+        "每个 2-8 字、名词或短语。用英文逗号分隔成一行，只输出标签，不要 # 号、不要解释。",
+};
+
+export function isWritingAction(v: unknown): v is WritingAction {
+    return typeof v === "string" && (WRITING_ACTIONS as readonly string[]).includes(v);
+}
+
+export function validateWritingInput(action: WritingAction, text: string): { ok: true } | { ok: false; error: string } {
+    if (!text?.trim()) return { ok: false, error: "文本为空，先选中一段或写点正文" };
+    if ((action === "polish" || action === "expand" || action === "shorten") && text.length > WRITING_TEXT_LIMIT)
+        return { ok: false, error: `文本 ${text.length} 字超过单次上限 ${WRITING_TEXT_LIMIT} 字，请选中一段再试` };
+    return { ok: true };
+}
+
+export function buildWritingPrompt(action: WritingAction, text: string, title = ""): { system: string; user: string } {
+    if (action === "title" || action === "tags") {
+        const plain = markdownToPlainText(text || "", WRITING_EXCERPT_LIMIT);
+        return { system: WRITING_SYSTEM[action], user: `现标题：${title || "（无）"}\n\n正文节选：\n${plain}` };
+    }
+    return { system: WRITING_SYSTEM[action], user: text };
+}
+
+// 结果清洗：剥全文代码围栏与常见套话前缀；润色类保留内部 Markdown 不动。
+export function cleanWritingResult(action: WritingAction, text: string): string {
+    let out = (text || "").trim();
+    const fence = out.match(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/i);
+    if (fence) out = fence[1].trim();
+    out = out.replace(/^(润色后|扩写后|缩写后|优化后|结果)\s*[:：]\s*/i, "").trim();
+    if (action === "title" || action === "tags") return out;
+    return out;
+}
+
+// 标题/标签建议解析：标题逐行去编号引号；标签逗号/顿号/空格分隔去 #。
+export function parseWritingSuggestions(action: WritingAction, text: string): string[] {
+    const cleaned = cleanWritingResult(action, text);
+    if (action === "title") {
+        return [...new Set(cleaned.split(/\n+/)
+            .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.、)])\s*/, "").replace(/^["'“「《]+|["'”」》]+$/g, "").trim())
+            .filter((l) => l && l.length <= 60))].slice(0, 8);
+    }
+    if (action === "tags") {
+        return [...new Set(cleaned.split(/[,，、;；\n]+/)
+            .map((l) => l.replace(/^#+\s*/, "").trim())
+            .filter((l) => l && l.length <= 20))].slice(0, 10);
+    }
+    return [];
+}
+
+export async function generateWriting(
+    action: WritingAction, text: string, title = "",
+): Promise<{ result: string; suggestions: string[] }> {
+    const valid = validateWritingInput(action, text);
+    if (!valid.ok) throw new Error(valid.error);
+    const settings = await loadAiSettings();
+    if (!settings.writingEnabled) throw new Error("写作优化已在设置页 AI 标签关闭");
+    const { system, user } = buildWritingPrompt(action, text, title);
+    const maxTokens = Math.min(8192, Math.max(2048, Math.ceil(text.length * (action === "expand" ? 1.6 : 1.1))));
+    const { text: raw } = await generateText(settings, system, user, `writing:${action}`, undefined, maxTokens);
+    const result = cleanWritingResult(action, raw);
+    if (!result) throw new Error("AI 返回为空");
+    const suggestions = parseWritingSuggestions(action, result);
+    if ((action === "title" || action === "tags") && suggestions.length === 0)
+        throw new Error("AI 未给出可用建议，请重试");
+    return { result, suggestions };
 }
 
 // ---- 异步入队（Queues）----
