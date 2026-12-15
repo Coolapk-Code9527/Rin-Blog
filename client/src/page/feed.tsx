@@ -273,23 +273,12 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                 ) : (
                   <div className="absolute inset-0 bg-gradient-to-br from-brand via-info to-brand-active" aria-hidden="true" />
                 )}
-                <div className="relative px-4 sm:px-8 pt-12 sm:pt-16 pb-8 sm:pb-10 text-white">
-                  {feed.hashtags.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 mb-4">
-                      {feed.hashtags.map(({ name }, index) => (
-                        <span key={`hero-tag-${index}`}><HashTag name={name} size="sm" /></span>
-                      ))}
-                    </div>
-                  )}
-                  <h1 className="text-2xl sm:text-4xl font-bold leading-tight break-words [overflow-wrap:anywhere] max-w-3xl mt-0 mb-5 drop-shadow-sm">
+                {/* 首图区只留标题+日期/浏览：标签与作者下方已有，不重复挤占高度 */}
+                <div className="relative px-4 sm:px-8 pt-10 sm:pt-12 pb-6 sm:pb-8 text-white">
+                  <h1 className={`text-2xl sm:text-4xl font-bold leading-tight break-words [overflow-wrap:anywhere] max-w-3xl mt-0 mb-3 drop-shadow-sm ${profile?.permission ? 'pr-32' : ''}`}>
                     {feed.title}
                   </h1>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/90 tabular-nums">
-                    <span className="flex items-center gap-2 min-w-0">
-                      <AvatarWithFallback src={feed.user.avatar} name={feed.user.username}
-                        className="w-7 h-7 rounded-full ring-2 ring-white/60 flex-shrink-0" />
-                      <span className="font-medium break-words">{feed.user.username}</span>
-                    </span>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-white/90 tabular-nums">
                     <time dateTime={new Date(feed.createdAt).toISOString()} className="flex items-center gap-1.5">
                       <i className="ri-calendar-line" aria-hidden="true"></i>
                       {new Date(feed.createdAt).toLocaleDateString()}
@@ -337,22 +326,65 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                     ))}
                   </div>
                 )}
-                {/* 作者+元信息+分享合并一容器：分享纯图标，长文字换行完整显示不截断 */}
-                <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 py-5 px-4 sm:px-6 bg-surface-secondary/60 rounded-card border border-line-subtle/60">
-                  <div className="relative flex-shrink-0 self-start">
-                    <AvatarWithFallback src={feed.user.avatar} name={feed.user.username}
-                      className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-surface shadow-enhanced" />
-                    {feed.user.permission === 1 && (
-                      <div className="absolute -top-1 -right-1 bg-brand text-white rounded-full w-6 h-6 flex items-center justify-center shadow-enhanced" aria-hidden="true">
-                        <i className="ri-verified-badge-fill text-xs"></i>
+                {/* 作者+元信息+分享合并一容器：左身份右统计/分享填满平衡，长文字换行完整显示不截断 */}
+                <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto] md:gap-8 md:items-center py-5 px-4 sm:px-6 bg-surface-secondary/60 rounded-card border border-line-subtle/60">
+                  <div className="flex items-start gap-4 min-w-0">
+                    <div className="relative flex-shrink-0">
+                      <AvatarWithFallback src={feed.user.avatar} name={feed.user.username}
+                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-surface shadow-enhanced" />
+                      {feed.user.permission === 1 && (
+                        <div className="absolute -top-1 -right-1 bg-brand text-white rounded-full w-6 h-6 flex items-center justify-center shadow-enhanced" aria-hidden="true">
+                          <i className="ri-verified-badge-fill text-xs"></i>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                        <h3 className="text-lg sm:text-xl font-bold text-ink min-w-0 [word-break:keep-all] [overflow-wrap:anywhere]">{feed.user.username}</h3>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand/10 text-brand-text text-xs font-medium">
+                          <i className="ri-article-line" aria-hidden="true"></i>{t('feedDetail.articleAuthor')}
+                        </span>
                       </div>
-                    )}
+                      {config?.get<string>('author.bio') && (
+                        <p className="text-sm text-ink-2 mt-1.5 leading-relaxed break-words [overflow-wrap:anywhere]">
+                          {config.get<string>('author.bio')}
+                        </p>
+                      )}
+                      {feed.user.createdAt && !Number.isNaN(new Date(feed.user.createdAt).getTime()) && (
+                        <p className="flex items-center gap-1.5 mt-2.5 text-xs sm:text-sm text-ink-3 tabular-nums">
+                          <i className="ri-user-star-line text-brand-text" aria-hidden="true"></i>
+                          {t('feedDetail.joinedIn')} {new Date(feed.user.createdAt).getFullYear()}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                      <h3 className="text-lg font-bold text-ink flex-1 min-w-[10rem] [word-break:keep-all]">{feed.user.username}</h3>
-                      {!isAbout && (
-                        <div className="flex items-center gap-1 flex-shrink-0" role="group" aria-label={t('share.title')}>
+                  <div className="flex flex-col gap-3 md:w-[17rem] lg:w-[19rem]">
+                    <dl className={`grid gap-2 tabular-nums ${!isAbout && counterEnabled ? 'grid-cols-2 min-[480px]:grid-cols-4 md:grid-cols-2' : 'grid-cols-2'}`}>
+                      <div className="rounded-lg bg-surface/70 border border-line-subtle/60 px-3 py-2 min-w-0">
+                        <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-calendar-line text-brand-text" aria-hidden="true"></i>{t('feedDetail.publishDate')}</dt>
+                        <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{new Date(feed.createdAt).toLocaleDateString()}</dd>
+                      </div>
+                      <div className="rounded-lg bg-surface/70 border border-line-subtle/60 px-3 py-2 min-w-0">
+                        <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-history-line text-info-text" aria-hidden="true"></i>{t('feedDetail.updateDate')}</dt>
+                        <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{new Date(feed.updatedAt).toLocaleDateString()}</dd>
+                      </div>
+                      {!isAbout && counterEnabled && (
+                        <>
+                          <div className="rounded-lg bg-surface/70 border border-line-subtle/60 px-3 py-2 min-w-0">
+                            <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-eye-line text-success-text" aria-hidden="true"></i>{t('feedDetail.pageViews')}</dt>
+                            <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{feed.pv.toLocaleString()}</dd>
+                          </div>
+                          <div className="rounded-lg bg-surface/70 border border-line-subtle/60 px-3 py-2 min-w-0">
+                            <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-user-3-line text-warning-text" aria-hidden="true"></i>{t('feedDetail.uniqueVisitors')}</dt>
+                            <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{feed.uv.toLocaleString()}</dd>
+                          </div>
+                        </>
+                      )}
+                    </dl>
+                    {!isAbout && (
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <span className="text-xs text-ink-3">{t('share.title')}</span>
+                        <div className="flex items-center gap-1" role="group" aria-label={t('share.title')}>
                           {canSystemShare && (
                             <IconButton icon="ri-share-forward-line" title={t('share.system')} variant="ghost"
                               onClick={() => { navigator.share({ title: feed.title ?? undefined, text: `${feed.title} - ${siteName}`, url: window.location.href }).catch(() => {}); }} />
@@ -367,27 +399,8 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                             selected={linkCopied} onClick={copyArticleLink} />
                           <span className="sr-only" aria-live="polite">{linkCopied ? t('share.copied') : ''}</span>
                         </div>
-                      )}
-                    </div>
-                    {config?.get<string>('author.bio') && (
-                      <p className="text-sm text-ink-2 mt-1 leading-relaxed break-words [overflow-wrap:anywhere]">
-                        {config.get<string>('author.bio')}
-                      </p>
+                      </div>
                     )}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-xs sm:text-sm text-ink-3 tabular-nums">
-                      <span className="flex items-center gap-1.5"><i className="ri-calendar-line text-brand-text" aria-hidden="true"></i>{t('feedDetail.publishDate')} {new Date(feed.createdAt).toLocaleDateString()}</span>
-                      <span className="flex items-center gap-1.5"><i className="ri-history-line text-info-text" aria-hidden="true"></i>{t('feedDetail.updateDate')} {new Date(feed.updatedAt).toLocaleDateString()}</span>
-                      {!isAbout && counterEnabled && (
-                        <>
-                          <span className="flex items-center gap-1.5"><i className="ri-eye-line text-success-text" aria-hidden="true"></i>{t('feedDetail.pageViews')} {feed.pv.toLocaleString()}</span>
-                          <span className="flex items-center gap-1.5"><i className="ri-user-3-line text-warning-text" aria-hidden="true"></i>{t('feedDetail.uniqueVisitors')} {feed.uv.toLocaleString()}</span>
-                        </>
-                      )}
-                      {feed.user.createdAt && !Number.isNaN(new Date(feed.user.createdAt).getTime()) && (
-                        <span className="flex items-center gap-1.5"><i className="ri-user-star-line" aria-hidden="true"></i>{t('feedDetail.joinedIn')} {new Date(feed.user.createdAt).getFullYear()}</span>
-                      )}
-                      <span className="flex items-center gap-1.5"><i className="ri-article-line" aria-hidden="true"></i>{t('feedDetail.articleAuthor')}</span>
-                    </div>
                   </div>
                 </div>
               </div>
