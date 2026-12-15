@@ -41,9 +41,12 @@ describe("小批防回归（源码断言）", () => {
     expect(ensure).toContain("ALTER TABLE files ADD COLUMN width");
     expect(ensure).toContain("ALTER TABLE files ADD COLUMN height");
   });
-  test("页脚统计小字一行，无彩色大标签", () => {
-    expect(footerStats).toContain("text-xs text-ink-3");
-    expect(footerStats).not.toContain("bg-blue-500");
-    expect(footerStats).not.toContain("StatTag");
+  test("页脚统计恢复五枚彩色标签，保留数据逻辑", () => {
+    expect(footerStats).toContain("useWebsiteStats()");
+    expect(footerStats).toContain("if (isLoading || error || !stats) return null;");
+    expect(footerStats).toContain("function StatTag");
+    for (const color of ["bg-blue-500", "bg-indigo-500", "bg-teal-500", "bg-red-500", "bg-pink-500"]) {
+      expect(footerStats).toContain(color);
+    }
   });
 });
