@@ -1,9 +1,12 @@
 // 公开页 P1 服务端只读接口纯函数（可单测）
 
-// Elysia 路径参数已解码，但 %2F(/) 保留编码态以免切分路径；
-// 只补解 %2F，避免对字面量 "%20" 等二次解码。
+// 实测（2026-12-15 生产）：Elysia/Workers 路径参数不做 decodeURIComponent，
+// 中文关键词以 %E6%B5%8B%E8%AF%95 原样进入 handler，LIKE 查不到任何文章，
+// 中文标签同样 Not found。前端 treaty 已把字面量 % 编码为 %25，故此处
+// 安全解码一层正是还原原词；已解码的纯文本/裸 % 解码失败时原样返回。
 export function decodeSlashParam(value: string): string {
-  return (value || '').replace(/%2f/gi, '/');
+  const v = value || '';
+  try { return decodeURIComponent(v); } catch { return v.replace(/%2f/gi, '/'); }
 }
 
 export interface CommentRow {

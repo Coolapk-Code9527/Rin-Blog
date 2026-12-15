@@ -252,6 +252,115 @@ export function extractContentImageUrls(content: string): string[] {
 }
 
 export function FeedService() {
+    // 搜索 handler：路径式 /search/:keyword（前端在用）与查询式
+    // /search/?keyword=（手工/外部调用）共用，避免两入口行为不一致
+    const searchHandler = async (admin: boolean | undefined, keywordRaw: string, page?: string | number, limit?: string | number) => {
+        let keyword = keywordRaw || '';
+        const db: DB = getDB();
+        keyword = decodeSlashParam(keyword); // 路径参数未解码，中文须在此还原
+        const cache = PublicCache();
+
+        // 安全的分页参数解析
+        const pageParseResult = safeParsePage(page || '1');
+        const limitParseResult = safeParseLimit(limit || '20');
+
+        if (!pageParseResult.success) {
+            return createSafeErrorResponse(`Invalid page parameter: ${pageParseResult.error}`, 400);
+        }
+
+        if (!limitParseResult.success) {
+            return createSafeErrorResponse(`Invalid limit parameter: ${limitParseResult.error}`, 400);
+        }
+
+        const page_num = pageParseResult.value! - 1; // 转换为0基索引
+        const limit_num = Math.min(limitParseResult.value!, 50); // CPU防护：公开搜索钳制上限，防大limit反复打满免费CPU
+        if (keyword === undefined || keyword.trim().length === 0) {
+            return {
+                size: 0,
+                data: [],
+                hasNext: false
+            }
+        }
+
+        // 优化：进一步限制搜索关键词长度，避免复杂查询
+        if (keyword.length > 50) {
+            keyword = keyword.slice(0, 50);
+        }
+
+        // 修复：放宽关键词长度限制，支持单字符搜索（如中文）
+        if (keyword.trim().length < 1) {
+            return {
+                size: 0,
+                data: [],
+                hasNext: false
+            }
+        }
+
+        // 优化：改进缓存键，使用与客户端一致的格式，包含管理员状态
+        const cacheKey = `search_keyword:${encodeURIComponent(keyword)}_page:${page_num}_limit:${limit_num}_admin:${admin ? 'true' : 'false'}`;
+        const searchKeyword = `%${keyword.replace(/[%_\\]/g, '\\$&')}%`; // 转义 LIKE 通配符
+
+        // 修复：恢复完整搜索范围，提高搜索精准度
+        const whereClause = or(
+            like(feeds.title, searchKeyword),
+            like(feeds.alias, searchKeyword),
+            like(feeds.summary, searchKeyword),
+            like(feeds.content, searchKeyword)
+        );
+
+        // 优化：移除搜索结果限制，保持完整搜索功能
+        // const maxSearchResults = 100; // 移除限制，保持搜索完整性
+
+        // 修复：优化搜索查询，添加数据库级分页
+        const searchResults = await cache.getOrSet(cacheKey, async () => {
+            const baseWhere = admin ? whereClause : and(whereClause, eq(feeds.draft, 0), eq(feeds.listed, 1));
+
+            // 获取总数（用于分页）
+            const totalCount = await db
+                .select({ count: sql<number>`count(*)` })
+                .from(feeds)
+                .where(baseWhere);
+
+            // 获取分页数据
+            const feedsData = await db.query.feeds.findMany({
+                where: baseWhere,
+                columns: feedListColumns(admin),
+                with: {
+                    hashtags: {
+                        columns: {},
+                        with: {
+                            hashtag: {
+                                columns: { id: true, name: true }
+                            }
+                        }
+                    }, user: {
+                        columns: { id: true, username: true, avatar: true }
+                    }
+                },
+                // 优化搜索结果排序：优先显示置顶文章，然后按时间排序
+                orderBy: [desc(feeds.top), desc(feeds.createdAt), desc(feeds.updatedAt)],
+                limit: limit_num,
+                offset: page_num * limit_num
+            });
+
+            return {
+                total: totalCount[0].count,
+                data: feedsData,
+                hasNext: (page_num + 1) * limit_num < totalCount[0].count
+            };
+        }); // 搜索结果缓存
+
+        await backfillSummaryCover(db, searchResults.data as any);
+        const searchDims = await getImageDims(getDB(), searchResults.data.map((f: any) => f.cover));
+        const feed_list = searchResults.data.map((row: any) => toFeedListItem(row, undefined, searchDims));
+
+        // 修复：使用数据库级分页结果
+        return {
+            size: searchResults.total,
+            data: feed_list,
+            hasNext: searchResults.hasNext
+        }
+    };
     return new Elysia({ aot: false })
         .use(setup())
         .group('/feed', (group) =>
@@ -1050,113 +1159,25 @@ export function FeedService() {
                     }
                 })
         )
-        .get('/search/:keyword', async ({ admin, params: { keyword }, query: { page, limit } }) => {
-            const db: DB = getDB();
-            keyword = decodeSlashParam(keyword); // Elysia 已解码，仅 %2F 保留编码态
-            const cache = PublicCache();
-
-            // 安全的分页参数解析
-            const pageParseResult = safeParsePage(page || '1');
-            const limitParseResult = safeParseLimit(limit || '20');
-
-            if (!pageParseResult.success) {
-                return createSafeErrorResponse(`Invalid page parameter: ${pageParseResult.error}`, 400);
-            }
-
-            if (!limitParseResult.success) {
-                return createSafeErrorResponse(`Invalid limit parameter: ${limitParseResult.error}`, 400);
-            }
-
-            const page_num = pageParseResult.value! - 1; // 转换为0基索引
-            const limit_num = Math.min(limitParseResult.value!, 50); // CPU防护：公开搜索钳制上限，防大limit反复打满免费CPU
-            if (keyword === undefined || keyword.trim().length === 0) {
-                return {
-                    size: 0,
-                    data: [],
-                    hasNext: false
-                }
-            }
-
-            // 优化：进一步限制搜索关键词长度，避免复杂查询
-            if (keyword.length > 50) {
-                keyword = keyword.slice(0, 50);
-            }
-
-            // 修复：放宽关键词长度限制，支持单字符搜索（如中文）
-            if (keyword.trim().length < 1) {
-                return {
-                    size: 0,
-                    data: [],
-                    hasNext: false
-                }
-            }
-
-            // 优化：改进缓存键，使用与客户端一致的格式，包含管理员状态
-            const cacheKey = `search_keyword:${encodeURIComponent(keyword)}_page:${page_num}_limit:${limit_num}_admin:${admin ? 'true' : 'false'}`;
-            const searchKeyword = `%${keyword.replace(/[%_\\]/g, '\\$&')}%`; // 转义 LIKE 通配符
-
-            // 修复：恢复完整搜索范围，提高搜索精准度
-            const whereClause = or(
-                like(feeds.title, searchKeyword),
-                like(feeds.alias, searchKeyword),
-                like(feeds.summary, searchKeyword),
-                like(feeds.content, searchKeyword)
-            );
-
-            // 优化：移除搜索结果限制，保持完整搜索功能
-            // const maxSearchResults = 100; // 移除限制，保持搜索完整性
-
-            // 修复：优化搜索查询，添加数据库级分页
-            const searchResults = await cache.getOrSet(cacheKey, async () => {
-                const baseWhere = admin ? whereClause : and(whereClause, eq(feeds.draft, 0), eq(feeds.listed, 1));
-
-                // 获取总数（用于分页）
-                const totalCount = await db
-                    .select({ count: sql<number>`count(*)` })
-                    .from(feeds)
-                    .where(baseWhere);
-
-                // 获取分页数据
-                const feedsData = await db.query.feeds.findMany({
-                    where: baseWhere,
-                    columns: feedListColumns(admin),
-                    with: {
-                        hashtags: {
-                            columns: {},
-                            with: {
-                                hashtag: {
-                                    columns: { id: true, name: true }
-                                }
-                            }
-                        }, user: {
-                            columns: { id: true, username: true, avatar: true }
-                        }
-                    },
-                    // 优化搜索结果排序：优先显示置顶文章，然后按时间排序
-                    orderBy: [desc(feeds.top), desc(feeds.createdAt), desc(feeds.updatedAt)],
-                    limit: limit_num,
-                    offset: page_num * limit_num
-                });
-
-                return {
-                    total: totalCount[0].count,
-                    data: feedsData,
-                    hasNext: (page_num + 1) * limit_num < totalCount[0].count
-                };
-            }); // 搜索结果缓存
-
-            await backfillSummaryCover(db, searchResults.data as any);
-            const searchDims = await getImageDims(getDB(), searchResults.data.map((f: any) => f.cover));
-            const feed_list = searchResults.data.map((row: any) => toFeedListItem(row, undefined, searchDims));
-
-            // 修复：使用数据库级分页结果
-            return {
-                size: searchResults.total,
-                data: feed_list,
-                hasNext: searchResults.hasNext
-            }
-        }, {
+        .get('/search/:keyword', async ({ admin, params: { keyword }, query: { page, limit } }) =>
+            searchHandler(admin, keyword, page, limit), {
             query: t.Object({
+                page: t.Optional(t.Numeric()),
+                limit: t.Optional(t.Numeric()),
+            })
+        })
+        .get('/search', async ({ admin, query: { keyword, page, limit } }) =>
+            searchHandler(admin, keyword || '', page, limit), {
+            query: t.Object({
+                keyword: t.Optional(t.String()),
+                page: t.Optional(t.Numeric()),
+                limit: t.Optional(t.Numeric()),
+            })
+        })
+        .get('/search/', async ({ admin, query: { keyword, page, limit } }) =>
+            searchHandler(admin, keyword || '', page, limit), {
+            query: t.Object({
+                keyword: t.Optional(t.String()),
                 page: t.Optional(t.Numeric()),
                 limit: t.Optional(t.Numeric()),
             })

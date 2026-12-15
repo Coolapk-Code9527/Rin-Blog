@@ -19,9 +19,19 @@ describe("特殊字符标签/搜索编码", () => {
     expect(safeDecodeRouteParam("中文")).toBe("中文");
     expect(safeDecodeRouteParam("100%")).toBe("100%");
   });
-  test("服务端只补解 %2F，不二次解码", () => {
+  test("服务端路径参数未解码，须安全解码一层（中文搜索/标签）", () => {
     expect(decodeSlashParam("a%2Fb")).toBe("a/b");
-    expect(decodeSlashParam("a%20b")).toBe("a%20b");
+    expect(decodeSlashParam("%E6%B5%8B%E8%AF%95")).toBe("测试");
+    expect(decodeSlashParam("C%23")).toBe("C#");
+    expect(decodeSlashParam("a%2520b")).toBe("a%20b"); // 字面量 %20 经 treaty 编码为 %2520
+    expect(decodeSlashParam("测试")).toBe("测试"); // 已解码文本原样
+    expect(decodeSlashParam("100%")).toBe("100%"); // 裸 % 解码失败原样返回
+  });
+  test("搜索双入口：路径式与查询式共用 handler", () => {
+    const feed = read("server/src/services/feed.ts");
+    expect(feed).toContain(".get('/search/:keyword'");
+    expect(feed).toContain(".get('/search/'");
+    expect(feed).toContain("searchHandler(admin, keyword || '', page, limit)");
   });
   test("HashTag 点击与搜索分页都 encodeURIComponent", () => {
     expect(read("client/src/components/hashtag.tsx")).toContain("encodeURIComponent(name)");
