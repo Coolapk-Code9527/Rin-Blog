@@ -159,7 +159,7 @@ describe("公开页源码不变量", () => {
   test("网格标签单行截断计数", () => {
     const src = read("client/src/components/feed_card.tsx");
     expect(src).toContain("hashtags.slice(0, viewMode === 'list' ? 2 : 3)");
-    expect(src).toContain("flex-nowrap overflow-hidden");
+    expect(src).toContain("flex-nowrap overflow-x-clip");
   });
   test("评论不污染 TOC、Mermaid 切主题重跑", () => {
     expect(read("client/src/page/feed.tsx")).toContain("toc={false}");

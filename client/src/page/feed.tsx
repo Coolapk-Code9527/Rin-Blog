@@ -54,6 +54,9 @@ type Feed = {
   pv: number;
   uv: number;
   top?: number;
+  cover?: string | null;
+  avatar?: string;
+  summary?: string;
 };
 
 
@@ -256,108 +259,65 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
         {feed && !error && (
           <main className="w-full mt-5">
             <article
-              className={`w-full rounded-2xl ${glassClass} pt-5 sm:pt-6 pb-5 sm:pb-6 px-4 sm:px-6 md:px-8 shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 border border-line-subtle/60`}
+              className={`w-full rounded-2xl ${glassClass} overflow-hidden shadow-enhanced border border-line-subtle/60`}
               aria-label={feed.title ?? "Unnamed"}
             >
-              <div className="relative mb-3">
-                <h1 className="text-center text-2xl sm:text-3xl font-bold t-primary break-all leading-tight mx-auto max-w-3xl mt-0">
-                  {feed.title}
-                </h1>
-                {/* 桌面端按钮组，绝对定位右上角 */}
-                {profile?.permission && (
-                  <div className="absolute right-0 top-1 gap-2 hidden sm:flex article-action-group">
-                    <div className="group relative">
-                      <IconButton
-                        icon="ri-skip-up-line"
-                        title={top > 0 ? t("untop.title") : t("top.title")}
-                        onClick={topFeed}
-                        variant="ghost"
-                        selected={top > 0}
-                        className={`!w-9 !h-9 !rounded-xl !text-lg hover:scale-110 active:scale-95
-                          ${top > 0
-                            ? "!bg-transparent !text-blue-500 hover:!text-blue-600 hover:!bg-blue-50/50 dark:hover:!bg-blue-900/20 !border-transparent !shadow-none !ring-transparent focus-visible:!ring-brand/50"
-                            : "!text-gray-400 hover:!text-gray-600 dark:!text-gray-500 dark:hover:!text-gray-300 hover:!bg-gray-50/50 dark:hover:!bg-gray-800/30"}`}
-                      />
-                      <span className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 z-10 whitespace-nowrap">
-                        {top > 0 ? t("untop.title") : t("top.title")}
-                      </span>
-                    </div>
-                    <div className="group relative">
-                      <Link
-                        aria-label={t("edit")}
-                        href={`/writing/${feed.id}`}
-                        className="w-9 h-9 rounded-xl text-lg flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hover:bg-gray-50/50 dark:hover:bg-gray-800/30 hover:scale-110 active:scale-95 transition-all duration-200"
-                      >
-                        <i className="ri-edit-2-line text-lg"></i>
-                      </Link>
-                      <span className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 z-10 whitespace-nowrap">
-                        {t("edit")}
-                      </span>
-                    </div>
-                    <div className="group relative">
-                      <IconButton
-                        icon="ri-delete-bin-7-line"
-                        title={t("delete.title")}
-                        onClick={deleteFeed}
-                        variant="ghost"
-                        className="!w-9 !h-9 !rounded-xl !text-lg !text-red-400 hover:!text-red-500 hover:!bg-red-50/50 dark:hover:!bg-red-900/20 hover:scale-110 active:scale-95"
-                      />
-                      <span className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 z-10 whitespace-nowrap">
-                        {t("delete.title")}
-                      </span>
-                    </div>
-                  </div>
+              {/* 首图 Hero：有首图用首图作背景+深色渐变保证标题可读，无首图降级品牌渐变 */}
+              <header className="relative overflow-hidden">
+                {((feed as Feed).cover || (feed as Feed).avatar || headImage) ? (
+                  <>
+                    <img src={(feed as Feed).cover || (feed as Feed).avatar || headImage} alt="" aria-hidden="true"
+                      className="absolute inset-0 w-full h-full object-cover" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/20" aria-hidden="true" />
+                  </>
+                ) : (
+                  <div className="absolute inset-0 bg-gradient-to-br from-brand via-info to-brand-active" aria-hidden="true" />
                 )}
-                {/* 移动端按钮组，标题下方横排居中显示 */}
-                {profile?.permission && (
-                  <div className="flex sm:hidden justify-center mt-3 gap-4 article-action-group">
-                    <div className="group relative">
-                      <IconButton
-                        icon="ri-skip-up-line"
-                        title={top > 0 ? t("untop.title") : t("top.title")}
-                        onClick={topFeed}
-                        variant="ghost"
-                        size="small"
-                        selected={top > 0}
-                        className={`!rounded-lg !text-base hover:scale-110 active:scale-95
-                          ${top > 0
-                            ? "!bg-transparent !text-blue-500 hover:!text-blue-600 hover:!bg-blue-50/50 dark:hover:!bg-blue-900/20 !border-transparent !shadow-none !ring-transparent focus-visible:!ring-brand/50"
-                            : "!text-gray-400 hover:!text-gray-600 dark:!text-gray-500 dark:hover:!text-gray-300 hover:!bg-gray-50/50 dark:hover:!bg-gray-800/30"}`}
-                      />
-                      <span className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 z-10 whitespace-nowrap">
-                        {top > 0 ? t("untop.title") : t("top.title")}
-                      </span>
+                <div className="relative px-4 sm:px-8 pt-12 sm:pt-16 pb-8 sm:pb-10 text-white">
+                  {feed.hashtags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mb-4">
+                      {feed.hashtags.map(({ name }, index) => (
+                        <span key={`hero-tag-${index}`}><HashTag name={name} size="sm" /></span>
+                      ))}
                     </div>
-                    <div className="group relative">
-                      <Link
-                        aria-label={t("edit")}
-                        href={`/writing/${feed.id}`}
-                        className="w-8 h-8 rounded-lg text-base flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hover:bg-gray-50/50 dark:hover:bg-gray-800/30 hover:scale-110 active:scale-95 transition-all duration-200"
-                      >
-                        <i className="ri-edit-2-line"></i>
-                      </Link>
-                      <span className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 z-10 whitespace-nowrap">
-                        {t("edit")}
-                      </span>
-                    </div>
-                    <div className="group relative">
-                      <IconButton
-                        icon="ri-delete-bin-7-line"
-                        title={t("delete.title")}
-                        onClick={deleteFeed}
-                        variant="ghost"
-                        size="small"
-                        className="!rounded-lg !text-base !text-red-400 hover:!text-red-500 hover:!bg-red-50/50 dark:hover:!bg-red-900/20 hover:scale-110 active:scale-95"
-                      />
-                      <span className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 z-10 whitespace-nowrap">
-                        {t("delete.title")}
-                      </span>
-                    </div>
+                  )}
+                  <h1 className="text-2xl sm:text-4xl font-bold leading-tight break-words [overflow-wrap:anywhere] max-w-3xl mt-0 mb-5 drop-shadow-sm">
+                    {feed.title}
+                  </h1>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/90 tabular-nums">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <AvatarWithFallback src={feed.user.avatar} name={feed.user.username}
+                        className="w-7 h-7 rounded-full ring-2 ring-white/60 flex-shrink-0" />
+                      <span className="font-medium break-words">{feed.user.username}</span>
+                    </span>
+                    <time dateTime={new Date(feed.createdAt).toISOString()} className="flex items-center gap-1.5">
+                      <i className="ri-calendar-line" aria-hidden="true"></i>
+                      {new Date(feed.createdAt).toLocaleDateString()}
+                    </time>
+                    {!isAbout && counterEnabled && (
+                      <>
+                        <span className="flex items-center gap-1.5"><i className="ri-eye-line" aria-hidden="true"></i>{feed.pv.toLocaleString()}</span>
+                        <span className="flex items-center gap-1.5"><i className="ri-user-3-line" aria-hidden="true"></i>{feed.uv.toLocaleString()}</span>
+                      </>
+                    )}
                   </div>
-                )}
-              </div>
-              <hr className="my-4 h-1 border-0 rounded-full bg-gradient-to-r from-transparent via-blue-400 to-transparent opacity-70 animate-fadeIn" />
-              <div className="mt-6 [&_a]:break-all [&_a]:max-w-full">
+                  {profile?.permission && (
+                    <div className="absolute right-4 sm:right-6 top-4 flex gap-1.5 article-action-group">
+                      <IconButton icon="ri-skip-up-line" title={top > 0 ? t("untop.title") : t("top.title")}
+                        onClick={topFeed} variant="ghost" selected={top > 0}
+                        className="!w-10 !h-10 !rounded-full !bg-black/30 !text-white backdrop-blur hover:!bg-black/50" />
+                      <Link aria-label={t("edit")} href={`/writing/${feed.id}`}
+                        className="w-10 h-10 rounded-full flex items-center justify-center bg-black/30 text-white backdrop-blur hover:bg-black/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+                        <i className="ri-edit-2-line" aria-hidden="true"></i>
+                      </Link>
+                      <IconButton icon="ri-delete-bin-7-line" title={t("delete.title")}
+                        onClick={deleteFeed} variant="ghost"
+                        className="!w-10 !h-10 !rounded-full !bg-black/30 !text-white backdrop-blur hover:!bg-error/70" />
+                    </div>
+                  )}
+                </div>
+              </header>
+              <div className="px-4 sm:px-6 md:px-8 pt-6 [&_a]:break-all [&_a]:max-w-full">
                 <Markdown
                   content={feed.content}
                   onReady={() => {
@@ -369,144 +329,67 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                   }}
                 />
               </div>
-              <div className="mt-8 pt-6 border-t border-gray-100 dark:border-gray-700/30 flex flex-col gap-6">
-                {/* 标签区域 */}
+              <div className="mx-4 sm:mx-6 md:mx-8 mt-8 mb-6 pt-6 border-t border-line-subtle/60">
                 {feed.hashtags.length > 0 && (
-                  <div className="flex flex-row flex-wrap gap-x-2 gap-y-1.5">
+                  <div className="flex flex-row flex-wrap gap-x-2 gap-y-1.5 mb-6">
                     {feed.hashtags.map(({ name }, index) => (
-                      <span key={`hashtag-${index}`}>
-                        <HashTag name={name} />
-                      </span>
+                      <span key={`hashtag-${index}`}><HashTag name={name} size="sm" /></span>
                     ))}
                   </div>
                 )}
-
-                {/* 文章统计信息（关于页不显示） */}
-                {!isAbout && (<div className={`grid gap-2 sm:gap-4 py-3 sm:py-4 px-3 sm:px-6 bg-surface-secondary/60 rounded-card border border-line-subtle/60 tabular-nums ${counterEnabled ? 'grid-cols-4' : 'grid-cols-2'}`}>
-                  <div className="text-center min-w-0">
-                    <div className="flex items-center justify-center gap-0.5 sm:gap-1 mb-0.5 sm:mb-1">
-                      <i className="ri-calendar-line text-brand-text text-caption sm:text-sm" aria-hidden="true"></i>
-                      <div className="text-xs sm:text-base font-bold text-ink truncate">{new Date(feed.createdAt).toLocaleDateString()}</div>
-                    </div>
-                    <div className="text-caption sm:text-xs text-ink-3">{t('feedDetail.publishDate')}</div>
-                  </div>
-                  <div className="text-center min-w-0">
-                    <div className="flex items-center justify-center gap-0.5 sm:gap-1 mb-0.5 sm:mb-1">
-                      <i className="ri-history-line text-info-text text-caption sm:text-sm" aria-hidden="true"></i>
-                      <div className="text-xs sm:text-base font-bold text-ink truncate">{new Date(feed.updatedAt).toLocaleDateString()}</div>
-                    </div>
-                    <div className="text-caption sm:text-xs text-ink-3">{t('feedDetail.updateDate')}</div>
-                  </div>
-                  {counterEnabled && (
-                    <>
-                      <div className="text-center min-w-0">
-                        <div className="flex items-center justify-center gap-0.5 sm:gap-1 mb-0.5 sm:mb-1">
-                          <i className="ri-eye-line text-success-text text-caption sm:text-sm" aria-hidden="true"></i>
-                          <div className="text-xs sm:text-base font-bold text-ink truncate">{feed.pv.toLocaleString()}</div>
-                        </div>
-                        <div className="text-caption sm:text-xs text-ink-3">{t('feedDetail.pageViews')}</div>
-                      </div>
-                      <div className="text-center min-w-0">
-                        <div className="flex items-center justify-center gap-0.5 sm:gap-1 mb-0.5 sm:mb-1">
-                          <i className="ri-user-3-line text-warning-text text-caption sm:text-sm" aria-hidden="true"></i>
-                          <div className="text-xs sm:text-base font-bold text-ink truncate">{feed.uv.toLocaleString()}</div>
-                        </div>
-                        <div className="text-caption sm:text-xs text-ink-3">{t('feedDetail.uniqueVisitors')}</div>
-                      </div>
-                    </>
-                  )}
-                </div>)}
-
-                {/* 作者信息卡片：徽标/加入年份取作者本人数据，不再借访客权限与文章年份 */}
-                <div className="flex flex-col sm:flex-row items-center gap-4 py-5 px-4 sm:px-6 bg-surface-secondary/60 rounded-card border border-line-subtle/60">
-                  <div className="relative flex-shrink-0">
-                    <AvatarWithFallback
-                      src={feed.user.avatar}
-                      name={feed.user.username}
-                      className="w-20 h-20 rounded-full border-2 border-surface shadow-enhanced transition-shadow duration-base hover:shadow-enhanced-lg"
-                    />
+                {/* 作者+元信息+分享合并一容器：分享纯图标，长文字换行完整显示不截断 */}
+                <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 py-5 px-4 sm:px-6 bg-surface-secondary/60 rounded-card border border-line-subtle/60">
+                  <div className="relative flex-shrink-0 self-start">
+                    <AvatarWithFallback src={feed.user.avatar} name={feed.user.username}
+                      className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-surface shadow-enhanced" />
                     {feed.user.permission === 1 && (
-                      <div className="absolute -top-1 -right-1 bg-brand text-white rounded-full w-7 h-7 flex items-center justify-center shadow-enhanced" aria-hidden="true">
-                        <i className="ri-verified-badge-fill text-sm"></i>
+                      <div className="absolute -top-1 -right-1 bg-brand text-white rounded-full w-6 h-6 flex items-center justify-center shadow-enhanced" aria-hidden="true">
+                        <i className="ri-verified-badge-fill text-xs"></i>
                       </div>
                     )}
                   </div>
-                  <div className="flex-1 min-w-0 text-center sm:text-left">
-                    <h3 className="text-lg font-bold text-ink mb-1 truncate">
-                      {feed.user.username}
-                    </h3>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="text-lg font-bold text-ink break-words [overflow-wrap:anywhere]">{feed.user.username}</h3>
+                      {!isAbout && (
+                        <div className="flex items-center gap-1 flex-shrink-0" role="group" aria-label={t('share.title')}>
+                          {canSystemShare && (
+                            <IconButton icon="ri-share-forward-line" title={t('share.system')} variant="ghost"
+                              onClick={() => { navigator.share({ title: feed.title ?? undefined, text: `${feed.title} - ${siteName}`, url: window.location.href }).catch(() => {}); }} />
+                          )}
+                          <IconButton icon="ri-twitter-x-line" title={t('share.twitter')} variant="ghost"
+                            onClick={() => openShareWindow(`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${feed.title} - ${siteName}`)}&url=${encodeURIComponent(window.location.href)}`)} />
+                          <IconButton icon="ri-qq-line" title={t('share.qq')} variant="ghost"
+                            onClick={() => openShareWindow(`https://connect.qq.com/widget/shareqq/index.html?url=${encodeURIComponent(window.location.href)}&title=${encodeURIComponent(`${feed.title} - ${siteName}`)}`)} />
+                          <IconButton icon="ri-telegram-line" title={t('share.telegram')} variant="ghost"
+                            onClick={() => openShareWindow(`https://t.me/share/url?url=${encodeURIComponent(window.location.href)}&text=${encodeURIComponent(`${feed.title} - ${siteName}`)}`)} />
+                          <IconButton icon={linkCopied ? "ri-check-line" : "ri-link"} title={linkCopied ? t('share.copied') : t('share.copyLink')} variant="ghost"
+                            selected={linkCopied} onClick={copyArticleLink} />
+                          <span className="sr-only" aria-live="polite">{linkCopied ? t('share.copied') : ''}</span>
+                        </div>
+                      )}
+                    </div>
                     {config?.get<string>('author.bio') && (
-                      <p className="text-sm text-ink-2 mb-3 line-clamp-3 break-words">
+                      <p className="text-sm text-ink-2 mt-1 leading-relaxed break-words [overflow-wrap:anywhere]">
                         {config.get<string>('author.bio')}
                       </p>
                     )}
-                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
-                      {feed.user.createdAt && !Number.isNaN(new Date(feed.user.createdAt).getTime()) && (
-                        <span className="text-caption sm:text-xs text-ink-3 flex items-center gap-1 tabular-nums">
-                          <i className="ri-calendar-line" aria-hidden="true"></i>
-                          {t('feedDetail.joinedIn')} {new Date(feed.user.createdAt).getFullYear()}
-                        </span>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-xs sm:text-sm text-ink-3 tabular-nums">
+                      <span className="flex items-center gap-1.5"><i className="ri-calendar-line text-brand-text" aria-hidden="true"></i>{t('feedDetail.publishDate')} {new Date(feed.createdAt).toLocaleDateString()}</span>
+                      <span className="flex items-center gap-1.5"><i className="ri-history-line text-info-text" aria-hidden="true"></i>{t('feedDetail.updateDate')} {new Date(feed.updatedAt).toLocaleDateString()}</span>
+                      {!isAbout && counterEnabled && (
+                        <>
+                          <span className="flex items-center gap-1.5"><i className="ri-eye-line text-success-text" aria-hidden="true"></i>{t('feedDetail.pageViews')} {feed.pv.toLocaleString()}</span>
+                          <span className="flex items-center gap-1.5"><i className="ri-user-3-line text-warning-text" aria-hidden="true"></i>{t('feedDetail.uniqueVisitors')} {feed.uv.toLocaleString()}</span>
+                        </>
                       )}
-                      <span className="text-caption sm:text-xs text-ink-3 flex items-center gap-1">
-                        <i className="ri-article-line" aria-hidden="true"></i>
-                        {t('feedDetail.articleAuthor')}
-                      </span>
+                      {feed.user.createdAt && !Number.isNaN(new Date(feed.user.createdAt).getTime()) && (
+                        <span className="flex items-center gap-1.5"><i className="ri-user-star-line" aria-hidden="true"></i>{t('feedDetail.joinedIn')} {new Date(feed.user.createdAt).getFullYear()}</span>
+                      )}
+                      <span className="flex items-center gap-1.5"><i className="ri-article-line" aria-hidden="true"></i>{t('feedDetail.articleAuthor')}</span>
                     </div>
                   </div>
                 </div>
-
-                {/* 社交分享区域（关于页不显示）：统一 Button variant，不再 !important 硬编码品牌色；
-                    微信原走第三方二维码服务外泄文章 URL，已移除，系统分享/复制链接覆盖该场景 */}
-                {!isAbout && (<div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-4 px-4 sm:px-6 bg-surface-secondary/60 rounded-card border border-line-subtle/60">
-                  <div className="flex items-center gap-3">
-                    <i className="ri-share-line text-brand-text text-lg" aria-hidden="true"></i>
-                    <span className="text-sm font-medium text-ink-2">{t('share.title')}</span>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    {canSystemShare && (
-                      <Button variant="primary"
-                        onClick={() => {
-                          navigator.share({ title: feed.title ?? undefined, text: `${feed.title} - ${siteName}`, url: window.location.href })
-                            .catch(() => { /* 用户取消系统分享不报错 */ });
-                        }} ariaLabel={t('share.system')}>
-                        <i className="ri-share-forward-line" aria-hidden="true"></i>
-                        <span>{t('share.system')}</span>
-                      </Button>
-                    )}
-                    <Button variant="info"
-                      onClick={() => {
-                        const url = window.location.href;
-                        const text = `${feed.title} - ${siteName}`;
-                        openShareWindow(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`);
-                      }} ariaLabel={t('share.twitter')}>
-                      <i className="ri-twitter-x-line" aria-hidden="true"></i>
-                      <span>Twitter</span>
-                    </Button>
-                    <Button variant="info"
-                      onClick={() => {
-                        const url = window.location.href;
-                        const text = `${feed.title} - ${siteName}`;
-                        openShareWindow(`https://connect.qq.com/widget/shareqq/index.html?url=${encodeURIComponent(url)}&title=${encodeURIComponent(text)}`);
-                      }} ariaLabel={t('share.qq')}>
-                      <i className="ri-qq-line" aria-hidden="true"></i>
-                      <span>QQ</span>
-                    </Button>
-                    <Button variant="info"
-                      onClick={() => {
-                        const url = window.location.href;
-                        const text = `${feed.title} - ${siteName}`;
-                        openShareWindow(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
-                      }} ariaLabel={t('share.telegram')}>
-                      <i className="ri-telegram-line" aria-hidden="true"></i>
-                      <span>Telegram</span>
-                    </Button>
-                    <Button variant="secondary"
-                      onClick={copyArticleLink} ariaLabel={t('share.copyLink')}>
-                      <i className={linkCopied ? "ri-check-line text-success-text" : "ri-link"} aria-hidden="true"></i>
-                      <span aria-live="polite">{linkCopied ? t('share.copied') : t('share.copyLink')}</span>
-                    </Button>
-                  </div>
-                </div>)}
               </div>
             </article>
             {!isAbout && <AdjacentSection id={id} setError={() => {}} />}
@@ -851,7 +734,7 @@ function Comments({ id }: { id: string }) {
               {comments.length > 0 ? (
                 <div className="w-full space-y-4">
                   <div className={`w-full ${glassClass} rounded-2xl shadow-enhanced transition-shadow duration-base overflow-hidden border border-line-subtle/60`}>
-                    <div className="px-6 py-4 border-b border-line-subtle/60">
+                    <div className="px-4 sm:px-8 py-4 border-b border-line-subtle/60">
                       <div className="flex justify-between items-center">
                         <h3 className="text-lg font-semibold flex items-center gap-2 text-ink">
                           <i className="ri-chat-3-line text-brand-text" aria-hidden="true"></i>
@@ -868,7 +751,7 @@ function Comments({ id }: { id: string }) {
                       </div>
                     </div>
                   
-                    <div className="p-6 space-y-3">
+                    <div className="px-4 sm:px-8 divide-y divide-line-subtle/60">
                       {currentComments.map((comment, idx) => (
                         <div key={comment.id != null ? comment.id : idx}>
                           <CommentItem
@@ -1013,50 +896,12 @@ function CommentItem({
 
   // 计算缩进和样式 - 响应式优化
   const getCommentStyles = () => {
-    if (depth === 0) {
-      return {
-        container: `${glassClass} rounded-xl border border-line-subtle/60 shadow-enhanced hover:shadow-enhanced-lg hover:border-brand/30 transition-all duration-300`,
-        indent: '',
-        padding: 'p-4 sm:p-6'
-      };
-    }
-
-    // 优化的缩进系统：移动端友好，避免过度挤压
-    const indentClass = effectiveDepth === 0 ? '' :
-                       effectiveDepth === 1 ? 'ml-3 sm:ml-6 pl-2 sm:pl-4' :
-                       'ml-4 sm:ml-8 pl-2 sm:pl-4'; // 第2层及以上固定缩进，移动端更紧凑
-
-    // 响应式层级样式配置 - 移动端友好
-    const styleConfigs = [
-      {
-        border: 'border-l-2 sm:border-l-4 border-brand/60',
-        bg: `${glassClass}`,
-        accent: 'blue'
-      }, // 第1层
-      {
-        border: 'border-l-2 sm:border-l-4 border-success/60',
-        bg: `${glassClass}`,
-        accent: 'green'
-      }, // 第2层
-      {
-        border: 'border-l-2 sm:border-l-4 border-info/60',
-        bg: `${glassClass}`,
-        accent: 'purple'
-      } // 第3层及以上
-    ];
-
-    const config = styleConfigs[Math.min(depth - 1, styleConfigs.length - 1)];
-
-    // 为深层回复添加微妙的视觉区分
-    const containerClass = isDeepReply
-      ? `${glassClass} rounded-lg border-l-2 border-line-subtle bg-surface-secondary/40`
-      : `${config.bg} rounded-lg ${config.border}`;
-
+    // 扁平宽松：不再每条评论套卡片容器，根评论靠分隔线，回复靠左侧竖线缩进
+    if (depth === 0) return { container: '', indent: '', padding: 'py-6' };
     return {
-      container: containerClass,
-      indent: indentClass,
-      padding: depth > 1 ? 'p-3 sm:p-4' : 'p-4 sm:p-5', // 优化移动端内边距，确保可读性
-      accent: config.accent
+      container: '',
+      indent: effectiveDepth === 1 ? 'ml-4 sm:ml-10 border-l-2 border-line-subtle/70 pl-4 sm:pl-6' : 'ml-2 sm:ml-6 border-l-2 border-line-subtle/50 pl-3 sm:pl-5',
+      padding: 'py-4',
     };
   };
 
@@ -1064,9 +909,7 @@ function CommentItem({
 
   return (
     <div
-      className={`group relative transition-all duration-200 ease-out ${styles.container} ${styles.indent} ${
-        isHovered ? 'shadow-enhanced-lg border-brand/40' : 'shadow-enhanced hover:shadow-enhanced-lg'
-      } ${depth === 0 ? 'mb-6' : depth === 1 ? 'mb-4' : 'mb-3'}`}
+      className={`group relative ${styles.container} ${styles.indent}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -1187,7 +1030,7 @@ function CommentItem({
 
       {/* 简洁的回复表单 - 重新设计 */}
       {showReplyForm && (
-        <div className="mt-4 px-4 sm:px-6 pb-4 animate-in slide-in-from-top-2 duration-300">
+        <div className="mt-3 pb-2">
           {/* 简洁的回复提示 */}
           <div className="flex items-center justify-between mb-3 px-1">
             <div className="flex items-center text-xs text-ink-3">
@@ -1217,9 +1060,9 @@ function CommentItem({
 
       {/* 回复列表 */}
       {repliesArray.length > 0 && (
-        <div className="mt-4 mx-4 sm:mx-6 border-t border-line-subtle/60 pt-4 pb-4">
+        <div className="mt-2">
           {/* macOS风格回复统计信息 */}
-          <div className="flex items-center justify-between text-sm mb-3 py-3 px-4 bg-surface-secondary/60 rounded-xl border border-line-subtle/60 backdrop-blur-sm">
+          <div className="flex items-center justify-between text-sm py-2">
             <div className="flex items-center space-x-2">
               <i className={`ri-chat-3-line ${
                 depth === 0 ? 'text-brand-text' :
@@ -1251,7 +1094,7 @@ function CommentItem({
           </div>
 
           {/* 回复列表 */}
-          <div className={depth === 0 ? 'space-y-4' : 'space-y-3'}>
+          <div className="divide-y divide-line-subtle/40">
             {displayedReplies?.map((reply, index) => (
               <div key={reply.id} className="relative">
                 {/* 简化的连接线系统 - 避免视觉干扰 */}
@@ -1268,7 +1111,7 @@ function CommentItem({
                   }`}></div>
                 )}
 
-                <div className="ml-4 sm:ml-6">
+                <div>
                   <CommentItem
                     comment={reply}
                     onRefresh={onRefresh}

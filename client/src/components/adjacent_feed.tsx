@@ -49,7 +49,7 @@ export function AdjacentSection({id, setError}: { id: string, setError: (error: 
     
     return (
         <div className="w-full mt-6 mb-6">
-            <div className={`rounded-2xl overflow-hidden ${glassClass} shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 grid grid-cols-2 divide-x divide-line-subtle/60 border border-line-subtle/60`}>
+            <div className={`rounded-2xl overflow-hidden ${glassClass} shadow-enhanced hover:shadow-enhanced-lg transition-all duration-300 grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle/60 border border-line-subtle/60`}>
                 <AdjacentCard 
                     data={adjacentFeeds?.previousFeed}
                     type="previous"
@@ -88,15 +88,15 @@ export function AdjacentCard({
 
     if (!data) {
         return (
-            <div className="w-full block duration-300 flex items-center justify-center h-20 sm:h-32 bg-white/10 dark:bg-black/10 hover:bg-white/20 dark:hover:bg-black/20 transition-colors">
-                <span className="text-xs sm:text-sm text-neutral-400 dark:text-neutral-500 font-medium">{t('no_more')}</span>
+            <div className="w-full block duration-300 flex items-center justify-center h-20 sm:h-32 bg-surface-secondary/40 hover:bg-surface-secondary/70 transition-colors">
+                <span className="text-xs sm:text-sm text-ink-3 font-medium">{t('no_more')}</span>
             </div>
         );
     }
 
     return (
         <Link href={`/feed/${data.id}`}
-              className={`h-full w-full block p-0 duration-300 hover:bg-white/10 dark:hover:bg-black/10 relative group overflow-hidden transition-all ease-out ${type === "previous" ? "rounded-l-2xl" : "rounded-r-2xl"}`}>
+              className={`h-full w-full block p-0 duration-300 hover:bg-surface-secondary/50 relative group overflow-hidden transition-all ease-out ${type === "previous" ? "rounded-l-2xl" : "rounded-r-2xl"}`}>
             <div className={`flex flex-row ${type === "next" ? "flex-row-reverse" : "flex-row"} items-stretch w-full h-20 sm:h-32`}>
                 {/* 图片区 */}
                 <div className={`flex-shrink-0 w-16 sm:w-32 h-full overflow-hidden relative ${type === "previous" ? "rounded-l-2xl" : "rounded-r-2xl"}`}
@@ -128,10 +128,10 @@ export function AdjacentCard({
                 </div>
                 {/* 内容区 */}
                 <div className={`flex-1 h-full flex flex-col justify-center min-h-0 overflow-hidden px-2 sm:px-4 ${type === "next" ? "items-end text-end" : "items-start text-start"}`}>
-                    <h2 className="text-xs sm:text-base font-semibold text-neutral-700 dark:text-neutral-100 truncate max-w-[90%] group-hover:text-brand-text transition-colors duration-200 mb-1.5 leading-tight">
+                    <h2 className="text-xs sm:text-base font-semibold text-ink line-clamp-2 break-words max-w-[90%] group-hover:text-brand-text transition-colors duration-200 mb-1.5 leading-tight">
                         {data.title}
                     </h2>
-                    <div className={`flex items-center text-[11px] sm:text-sm text-neutral-500 dark:text-neutral-400 w-full min-h-0 overflow-hidden whitespace-nowrap max-w-[80%] ${type === "next" ? "justify-end" : "justify-start"}`}>
+                    <div className={`flex items-center text-[11px] sm:text-sm text-ink-3 w-full min-h-0 overflow-hidden whitespace-nowrap max-w-[80%] ${type === "next" ? "justify-end" : "justify-start"}`}>
                         {type === "previous" ? (
                             <span className="flex items-center transition-all duration-200 group-hover:-translate-x-1 whitespace-nowrap truncate font-medium">
                                 <i className="ri-arrow-left-line mr-1.5 text-brand-text group-hover:text-brand-text-hover"></i> {t("previous")}
