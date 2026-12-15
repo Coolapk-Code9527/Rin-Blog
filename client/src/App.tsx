@@ -337,13 +337,19 @@ function App() {
   }
 
   // 从服务器加载配置（带超时/错误兜底：失败也标记已加载，页面用缓存/默认配置渲染）
-  const loadConfigFromServer = () => {
+  const loadConfigFromServer = (attempt = 0) => {
     const requestId = ++configRequestRef.current;
     const isCurrent = () => configRequestRef.current === requestId;
     let settled = false;
 
     const fail = (message: string) => {
       if (!isCurrent() || settled) return;
+      // 偶发网络抖动自动重试 2 次再亮错误横幅，避免刷新一次就报配置失败
+      if (attempt < 2) {
+        settled = true;
+        setTimeout(() => { if (isCurrent()) loadConfigFromServer(attempt + 1); }, 800 * (attempt + 1));
+        return;
+      }
       settled = true;
       console.warn('Failed to load client config, using cached/default config:', message);
       setConfigError(message);
