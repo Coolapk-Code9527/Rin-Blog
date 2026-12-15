@@ -11,6 +11,7 @@ import { notify } from "../utils/webhook";
 import { safeParseId, validateStringLength, validateEmail, createSafeErrorResponse } from "../utils/validation";
 import { validateCommentParent, PARENT_VALIDATION_MESSAGES } from "../utils/comment-parent";
 import { buildCommentTree, paginateCommentRoots } from "../utils/public-pages";
+import { maybeAutoCommentReply } from "./ai";
 
 // 匿名评论时使用的系统用户ID，通常是第一个用户
 const ANONYMOUS_USER_ID = 1;
@@ -55,7 +56,9 @@ export function CommentService() {
                         // 不再截断 200 条：全量建树后按根评论分页返回，
                         // >200 的新评论经分页/加载更多可见（旧实现 asc 取前 200，新评论永不可见）
                         const all_comments = await db.query.comments.findMany({
-                            where: eq(comments.feedId, feedId),
+                            // AI 待审草稿（status=pending）仅管理员可见，访客只见已发布
+                            where: admin ? eq(comments.feedId, feedId)
+                                : and(eq(comments.feedId, feedId), eq(comments.status, "published")),
                             columns: { feedId: false },
                             with: {
                                 user: {
@@ -185,7 +188,9 @@ export function CommentService() {
                                     content,
                                     ...(parentCommentId !== undefined ? { parentId: parentCommentId } : {}),
                                 };
-                                await db.insert(comments).values(insertData);
+                                const ins = await db.insert(comments).values(insertData).returning({ id: comments.id });
+                                // AI 评论回复入队（档位>0 才生成，不阻塞发布）
+                                await maybeAutoCommentReply(ins[0].id);
                             } catch (e: any) {
                                 if (parentCommentId !== undefined && isForeignKeyError(e)) {
                                     set.status = 400;
@@ -230,7 +235,8 @@ export function CommentService() {
                         };
 
                     try {
-                        await db.insert(comments).values(insertData);
+                        const ins = await db.insert(comments).values(insertData).returning({ id: comments.id });
+                        if (!admin) await maybeAutoCommentReply(ins[0].id);
                     } catch (dbError: any) {
                         if (parentCommentId !== undefined && isForeignKeyError(dbError)) {
                             set.status = 400;

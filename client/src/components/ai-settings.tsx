@@ -9,6 +9,7 @@ import { useToast } from "../hooks/useToast";
 interface AiSettingsState {
     enabled: boolean; provider: string; model: string; baseUrl: string;
     summaryAuto: boolean; writingEnabled: boolean; imageEnabled: boolean; imageModel: string;
+    commentMode: number; commentKeywords: string;
     dailyLimit: number; dailyNeurons: number;
     budgetUsd: number; externalFreeTier: boolean;
 }
@@ -39,6 +40,15 @@ export function AiSettings() {
     const [usage, setUsage] = useState<{ calls: number; neurons: number } | null>(null);
     const [recent, setRecent] = useState<any[]>([]);
     const [busy, setBusy] = useState("");
+    const [pending, setPending] = useState<any[]>([]);
+    const [draftEdits, setDraftEdits] = useState<Record<number, string>>({});
+
+    const loadPending = useCallback(async () => {
+        try {
+            const data = await aiFetch("/ai/comment/pending");
+            setPending(data.pending || []);
+        } catch { /* 待审队列加载失败不挡设置页 */ }
+    }, []);
 
     const load = useCallback(async () => {
         try {
@@ -53,7 +63,7 @@ export function AiSettings() {
         }
     }, [showToast]);
 
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => { load(); loadPending(); }, [load, loadPending]);
 
     if (!form) return <p className="text-sm text-ink-3">{t("ai.loading", { defaultValue: "加载 AI 设置…" })}</p>;
 
@@ -67,9 +77,16 @@ export function AiSettings() {
     };
 
     const save = () => run("save", async () => {
+        let confirmFullAuto = false;
+        if ((form.commentMode ?? 1) >= 3) {
+            confirmFullAuto = window.confirm(t("ai.comment_full_auto_confirm", {
+                defaultValue: "全自动档位：AI 将直接发布评论回复（仍受限流与链接钳制）。确认开启？",
+            }));
+            if (!confirmFullAuto) return;
+        }
         const data = await aiFetch("/ai/settings", {
             method: "POST",
-            body: JSON.stringify({ ...form, ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) }),
+            body: JSON.stringify({ ...form, confirmFullAuto, ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) }),
         });
         setApiKey("");
         setKeyInfo({ configured: data.apiKeyConfigured, last4: data.apiKeyLast4 });
@@ -114,6 +131,25 @@ export function AiSettings() {
                     <label className={labelCls}>{t("ai.image_model", { defaultValue: "生图模型" })}</label>
                     <input className={inputCls} value={form.imageModel ?? "@cf/black-forest-labs/flux-1-schnell"} onChange={(e) => set("imageModel", e.target.value)} />
                 </div>
+                <div>
+                    <label className={labelCls}>{t("ai.comment_mode", { defaultValue: "评论回复自动化" })}</label>
+                    <select className={inputCls} value={form.commentMode ?? 1}
+                        onChange={(e) => set("commentMode", Number(e.target.value))}>
+                        <option value={0}>{t("ai.comment_mode_0", { defaultValue: "0 关闭" })}</option>
+                        <option value={1}>{t("ai.comment_mode_1", { defaultValue: "1 草稿待审（推荐）" })}</option>
+                        <option value={2}>{t("ai.comment_mode_2", { defaultValue: "2 白名单半自动" })}</option>
+                        <option value={3}>{t("ai.comment_mode_3", { defaultValue: "3 全自动（慎用）" })}</option>
+                    </select>
+                    <p className={hintCls}>{t("ai.comment_mode_hint", { defaultValue: "AI 以独立身份回复，不冒充博主；待审草稿在下方队列或文章详情页确认发布。" })}</p>
+                </div>
+                {(form.commentMode ?? 1) === 2 && (
+                    <div>
+                        <label className={labelCls}>{t("ai.comment_keywords", { defaultValue: "半自动白名单关键词" })}</label>
+                        <input className={inputCls} value={form.commentKeywords ?? ""}
+                            onChange={(e) => set("commentKeywords", e.target.value)}
+                            placeholder={t("ai.comment_keywords_ph", { defaultValue: "逗号分隔，空=不要求命中" })} />
+                    </div>
+                )}
                 <label className="flex items-center gap-3 min-h-touch cursor-pointer">
                     <input type="checkbox" checked={form.summaryAuto} onChange={(e) => set("summaryAuto", e.target.checked)} className="w-5 h-5" />
                     <span className="text-sm text-ink">{t("ai.summary_auto", { defaultValue: "发文自动生成摘要（人工摘要不覆盖）" })}</span>
@@ -191,6 +227,49 @@ export function AiSettings() {
                     })}>
                     {t("ai.batch", { defaultValue: "存量批量补摘要" })}
                 </button>
+            </div>
+
+            <div>
+                <h3 className="text-base font-semibold text-ink">
+                    {t("ai.comment_pending_title", { defaultValue: "待审 AI 回复草稿" })}
+                    {pending.length > 0 && `（${pending.length}）`}
+                </h3>
+                {pending.length === 0 ? (
+                    <p className={hintCls}>{t("ai.comment_pending_empty", { defaultValue: "暂无待审草稿。" })}</p>
+                ) : (
+                    <div className="space-y-3 mt-3">
+                        {pending.map((d) => (
+                            <div key={d.id} className="rounded-lg border border-line-subtle p-3">
+                                <p className="text-xs text-ink-3 break-words">
+                                    {d.feedTitle} · {d.parentNickname}：{d.parentContent}
+                                </p>
+                                <textarea className={`${inputCls} mt-2`} rows={3}
+                                    value={draftEdits[d.id] ?? d.content}
+                                    onChange={(e) => setDraftEdits({ ...draftEdits, [d.id]: e.target.value })} />
+                                <div className="flex gap-2 mt-2">
+                                    <button type="button" className={btnCls} disabled={!!busy}
+                                        onClick={() => run(`pub-${d.id}`, async () => {
+                                            await aiFetch(`/ai/comment/pending/${d.id}/publish`, {
+                                                method: "POST",
+                                                body: JSON.stringify({ content: draftEdits[d.id] ?? d.content }),
+                                            });
+                                            showToast(t("ai.comment_published", { defaultValue: "AI 回复已发布" }));
+                                            loadPending();
+                                        })}>
+                                        {t("ai.comment_publish", { defaultValue: "发布" })}
+                                    </button>
+                                    <button type="button" className={btnGhostCls} disabled={!!busy}
+                                        onClick={() => run(`dis-${d.id}`, async () => {
+                                            await aiFetch(`/ai/comment/pending/${d.id}/discard`, { method: "POST", body: "{}" });
+                                            loadPending();
+                                        })}>
+                                        {t("ai.comment_discard", { defaultValue: "丢弃" })}
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
             </div>
 
             {usage && (

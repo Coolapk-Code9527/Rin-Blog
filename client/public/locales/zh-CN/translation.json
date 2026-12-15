@@ -1421,6 +1421,23 @@
     "cover_auto": "封面：自动取正文首图",
     "cover_clear": "清除",
     "image_enabled": "AI 生图（封面/文件管理，Flux 免费额度）",
-    "image_model": "生图模型"
+    "image_model": "生图模型",
+    "comment_mode": "评论回复自动化",
+    "comment_mode_0": "0 关闭",
+    "comment_mode_1": "1 草稿待审（推荐）",
+    "comment_mode_2": "2 白名单半自动",
+    "comment_mode_3": "3 全自动（慎用）",
+    "comment_mode_hint": "AI 以独立身份回复，不冒充博主；待审草稿在下方队列或文章详情页确认发布。",
+    "comment_keywords": "半自动白名单关键词",
+    "comment_keywords_ph": "逗号分隔，空=不要求命中",
+    "comment_full_auto_confirm": "全自动档位：AI 将直接发布评论回复（仍受限流与链接钳制）。确认开启？",
+    "comment_pending_title": "待审 AI 回复草稿",
+    "comment_pending_empty": "暂无待审草稿。",
+    "comment_publish": "发布",
+    "comment_discard": "丢弃",
+    "comment_published": "AI 回复已发布",
+    "comment_badge": "AI 回复",
+    "comment_pending_badge": "待审草稿",
+    "comment_draft_btn": "AI 草稿"
   }
 }

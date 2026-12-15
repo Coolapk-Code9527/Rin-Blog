@@ -1,11 +1,11 @@
 // AI 服务（第0+1期地基/摘要 + 第2期写作优化）：设置页 AI 中枢接口 + 摘要预览/入队/批量补生成。
 // 全部 admin-only；key 只写不读；结果先预览后落库（preview 不写库，
 // 自动/批量走 Queues 异步落库且永不覆盖人工摘要）。
-import { and, desc, eq, ne, or } from "drizzle-orm";
+import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 import Elysia, { t } from "elysia";
 import type { DB } from "../_worker";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
-import { aiUsage, feeds, files } from "../db/schema";
+import { aiUsage, comments, feeds, files } from "../db/schema";
 import { setup } from "../setup";
 import {
     aiSettingsToConfig, apiKeyStatus, contentHash, enqueueSummary,
@@ -13,6 +13,7 @@ import {
     sniffImageMime, IMAGE_MAX_BYTES,
     loadAiSettings, normalizeAiSettings,
     saveApiKey, usageToday, validateBaseUrl,
+    decideCommentReply, generateCommentReply, COMMENT_PENDING_CAP,
 } from "../utils/ai";
 import { PublicCache, ServerConfig } from "../utils/cache";
 import { getDB, getEnv } from "../utils/di";
@@ -31,6 +32,66 @@ async function queueSummaryForFeed(db: DB, feedId: number, force: boolean) {
     }).where(eq(feeds.id, feedId));
     if (!queued) return { ok: false as const, error: "未绑定 Queues（部署时配置 AI_QUEUE producer/consumer）" };
     return { ok: true as const };
+}
+
+
+// 评论 AI 回复核心（第4期）：生成草稿落 comments（source=ai, nickname=AI 助手
+// 独立身份），档位决定 pending 待审或直接 published。防滥用：一评论一草稿、
+// 主人已回复不生成、待审积压上限、复用 generateText 限流/用量。
+export async function generateCommentDraft(commentId: number, opts: { manual?: boolean } = {}) {
+    const db = getDB();
+    const settings = await loadAiSettings();
+    if (!settings.enabled) return { ok: false as const, error: "AI 未启用" };
+    if (settings.commentMode <= 0 && !opts.manual) return { ok: false as const, error: "评论回复档位为关闭" };
+    const comment = await db.query.comments.findFirst({ where: eq(comments.id, commentId) });
+    if (!comment) return { ok: false as const, error: "评论不存在" };
+    if (comment.source === "ai") return { ok: false as const, error: "AI 评论不生成回复" };
+    if (comment.status !== "published") return { ok: false as const, error: "评论未发布" };
+    // 主人本人评论（登录且无昵称）不回复自己
+    if (!comment.nickname && comment.userId === 1) return { ok: false as const, error: "博主评论不生成 AI 回复" };
+    const children = await db.select().from(comments).where(eq(comments.parentId, commentId));
+    if (children.some((c) => c.source === "ai")) return { ok: false as const, error: "已有 AI 草稿/回复" };
+    if (children.some((c) => !c.nickname && c.userId === 1)) return { ok: false as const, error: "博主已回复，不再生成" };
+    const pendingRows = await db.select({ n: sql<number>`COUNT(*)` }).from(comments)
+        .where(and(eq(comments.source, "ai"), eq(comments.status, "pending")));
+    if (Number(pendingRows[0]?.n ?? 0) >= COMMENT_PENDING_CAP && !opts.manual)
+        return { ok: false as const, error: "待审草稿积压已达上限" };
+    const feed = await db.query.feeds.findFirst({ where: eq(feeds.id, comment.feedId) });
+    if (!feed || feed.draft !== 0) return { ok: false as const, error: "文章不存在或为草稿" };
+    // 白名单判定用历史已发布评论数（同昵称或同用户，非首次才半自动）
+    let priorCount = 0;
+    if (settings.commentMode === 2) {
+        const rows = await db.select({ n: sql<number>`COUNT(*)` }).from(comments).where(and(
+            eq(comments.status, "published"), ne(comments.id, commentId),
+            comment.nickname ? eq(comments.nickname, comment.nickname) : eq(comments.userId, comment.userId ?? -1),
+        ));
+        priorCount = Number(rows[0]?.n ?? 0);
+    }
+    const decision = opts.manual ? "pending"
+        : decideCommentReply(settings.commentMode, comment, { keywords: settings.commentKeywords, priorCount });
+    if (decision === "skip") return { ok: false as const, error: "档位关闭" };
+    const reply = await generateCommentReply(feed.title || "", comment.nickname || "访客", comment.content, feed.id);
+    const inserted = await db.insert(comments).values({
+        feedId: comment.feedId, userId: 1, parentId: commentId,
+        nickname: "AI 助手", content: reply,
+        status: decision === "publish" ? "published" : "pending", source: "ai",
+    }).returning({ id: comments.id });
+    await PublicCache().delete(`comments_feed:${comment.feedId}`, false);
+    logEvent("info", "ai.comment.draft", { commentId, draftId: inserted[0].id, decision });
+    return { ok: true as const, draftId: inserted[0].id, status: decision === "publish" ? "published" : "pending", content: reply };
+}
+
+// 新评论后自动入队（comments 服务调用）：档位>0 才入队，不阻塞评论发布。
+export async function maybeAutoCommentReply(commentId: number): Promise<void> {
+    try {
+        const settings = await loadAiSettings();
+        if (!settings.enabled || settings.commentMode <= 0) return;
+        const { enqueueCommentReply } = await import("../utils/ai");
+        const queued = await enqueueCommentReply(commentId);
+        if (!queued) await generateCommentDraft(commentId); // 无队列时同步兜底（仍受限流）
+    } catch (error) {
+        logError("ai.comment.auto_failed", error, { commentId });
+    }
 }
 
 export function AiService() {
@@ -62,10 +123,20 @@ export function AiService() {
                     "ai.writing_enabled": body.writingEnabled ?? true,
                     "ai.image_enabled": body.imageEnabled ?? true,
                     "ai.image_model": body.imageModel ?? "",
+                    "ai.comment_mode": body.commentMode ?? 1,
+                    "ai.comment_keywords": body.commentKeywords ?? "",
                     "ai.daily_limit": body.dailyLimit,
                     "ai.daily_neurons": body.dailyNeurons, "ai.budget_usd": body.budgetUsd,
                     "ai.external_free_tier": body.externalFreeTier,
                 });
+                // 档位3全自动升档二次确认：服务端强制，前端确认后带 confirmFullAuto
+                if (settings.commentMode >= 3) {
+                    const prev = await loadAiSettings();
+                    if (prev.commentMode < 3 && !body.confirmFullAuto) {
+                        set.status = 400;
+                        return { error: "全自动档位需二次确认：AI 将直接发布回复（仍受限流与链接钳制）" };
+                    }
+                }
                 if (settings.provider === "openai-compatible" && settings.baseUrl) {
                     const valid = validateBaseUrl(settings.baseUrl);
                     if (!valid.ok) { set.status = 400; return { error: valid.error }; }
@@ -92,6 +163,9 @@ export function AiService() {
                     writingEnabled: t.Optional(t.Boolean()),
                     imageEnabled: t.Optional(t.Boolean()),
                     imageModel: t.Optional(t.String()),
+                    commentMode: t.Optional(t.Number()),
+                    commentKeywords: t.Optional(t.String()),
+                    confirmFullAuto: t.Optional(t.Boolean()),
                     dailyLimit: t.Number(), dailyNeurons: t.Number(),
                     budgetUsd: t.Number(), externalFreeTier: t.Boolean(),
                     apiKey: t.Optional(t.String()), clearApiKey: t.Optional(t.Boolean()),
@@ -197,6 +271,61 @@ export function AiService() {
                 parentPath: t.Optional(t.String()),
                 name: t.Optional(t.String()),
             }) })
+            // 评论回复（第4期）：手动生成草稿 / 待审队列 / 发布 / 丢弃，全部 admin
+            .post("/comment/draft/:id", async ({ admin, set, params }) => {
+                if (!admin) { set.status = 401; return "Unauthorized"; }
+                try {
+                    const r = await generateCommentDraft(Number(params.id), { manual: true });
+                    if (!r.ok) { set.status = 400; return { error: r.error }; }
+                    return r;
+                } catch (error) {
+                    set.status = 502;
+                    return { error: error instanceof Error ? error.message : String(error) };
+                }
+            })
+            .get("/comment/pending", async ({ admin, set }) => {
+                if (!admin) { set.status = 401; return "Unauthorized"; }
+                const db = getDB();
+                const rows = await db.select().from(comments)
+                    .where(and(eq(comments.source, "ai"), eq(comments.status, "pending")))
+                    .orderBy(desc(comments.id)).limit(100);
+                const out = [];
+                for (const row of rows) {
+                    const parent = row.parentId
+                        ? await db.query.comments.findFirst({ where: eq(comments.id, row.parentId) }) : null;
+                    const feed = await db.query.feeds.findFirst({ where: eq(feeds.id, row.feedId) });
+                    out.push({
+                        id: row.id, feedId: row.feedId, feedTitle: feed?.title || "",
+                        parentId: row.parentId, parentNickname: parent?.nickname || "访客",
+                        parentContent: parent?.content || "", content: row.content,
+                        createdAt: row.createdAt,
+                    });
+                }
+                return { pending: out };
+            })
+            .post("/comment/pending/:id/publish", async ({ admin, set, params, body }) => {
+                if (!admin) { set.status = 401; return "Unauthorized"; }
+                const db = getDB();
+                const row = await db.query.comments.findFirst({ where: eq(comments.id, Number(params.id)) });
+                if (!row || row.source !== "ai" || row.status !== "pending") {
+                    set.status = 404; return { error: "待审草稿不存在" };
+                }
+                const content = (body?.content ?? row.content).trim().slice(0, 500);
+                if (!content) { set.status = 400; return { error: "回复内容为空" }; }
+                await db.update(comments).set({ content, status: "published" }).where(eq(comments.id, row.id));
+                await PublicCache().delete(`comments_feed:${row.feedId}`, false);
+                return { ok: true };
+            }, { body: t.Optional(t.Object({ content: t.Optional(t.String()) })) })
+            .post("/comment/pending/:id/discard", async ({ admin, set, params }) => {
+                if (!admin) { set.status = 401; return "Unauthorized"; }
+                const db = getDB();
+                const row = await db.query.comments.findFirst({ where: eq(comments.id, Number(params.id)) });
+                if (!row || row.source !== "ai" || row.status !== "pending") {
+                    set.status = 404; return { error: "待审草稿不存在" };
+                }
+                await db.delete(comments).where(eq(comments.id, row.id));
+                return { ok: true };
+            })
             .post("/summary/generate/:id", async ({ admin, set, params, body }) => {
                 if (!admin) { set.status = 401; return "Unauthorized"; }
                 const settings = await loadAiSettings();
@@ -233,6 +362,11 @@ export async function handleAiQueue(batch: { messages: { body: any; ack: () => v
     for (const message of batch.messages) {
         const job = message.body;
         try {
+            if (job?.type === "comment" && job.commentId) {
+                const r = await generateCommentDraft(job.commentId);
+                if (!r.ok) logEvent("info", "ai.comment.skipped", { commentId: job.commentId, error: r.error });
+                message.ack(); continue;
+            }
             if (job?.type !== "summary" || !job.feedId) { message.ack(); continue; }
             const feed = await db.query.feeds.findFirst({ where: eq(feeds.id, job.feedId) });
             if (!feed) { message.ack(); continue; }

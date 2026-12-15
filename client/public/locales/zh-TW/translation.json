@@ -1421,6 +1421,23 @@
     "cover_auto": "封面：自動取正文首圖",
     "cover_clear": "清除",
     "image_enabled": "AI 生圖（封面/檔案管理，Flux 免費額度）",
-    "image_model": "生圖模型"
+    "image_model": "生圖模型",
+    "comment_mode": "評論回覆自動化",
+    "comment_mode_0": "0 關閉",
+    "comment_mode_1": "1 草稿待審（推薦）",
+    "comment_mode_2": "2 白名單半自動",
+    "comment_mode_3": "3 全自動（慎用）",
+    "comment_mode_hint": "AI 以獨立身分回覆，不冒充博主；待審草稿在下方佇列或文章詳情頁確認發布。",
+    "comment_keywords": "半自動白名單關鍵詞",
+    "comment_keywords_ph": "逗號分隔，空=不要求命中",
+    "comment_full_auto_confirm": "全自動檔位：AI 將直接發布評論回覆（仍受限流與連結鉗制）。確認開啟？",
+    "comment_pending_title": "待審 AI 回覆草稿",
+    "comment_pending_empty": "暫無待審草稿。",
+    "comment_publish": "發布",
+    "comment_discard": "丟棄",
+    "comment_published": "AI 回覆已發布",
+    "comment_badge": "AI 回覆",
+    "comment_pending_badge": "待審草稿",
+    "comment_draft_btn": "AI 草稿"
   }
 }

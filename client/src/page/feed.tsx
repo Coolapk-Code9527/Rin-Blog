@@ -21,6 +21,8 @@ import {Button, IconButton} from "../components/button";
 import {Tips} from "../components/tips";
 import {useLoginModal} from "../hooks/useLoginModal";
 import {AdjacentSection} from "../components/adjacent_feed.tsx";
+import {endpoint} from "../main";
+import {headersWithAuth} from "../utils/auth";
 
 import { Pagination } from "../components/pagination";
 import { RecentPosts } from "../components/recent_posts";
@@ -675,6 +677,8 @@ type Comment = {
   userId?: number;
   parentId?: number;
   nickname?: string;
+  status?: string; // published/pending（AI 待审草稿仅管理员可见）
+  source?: string; // user/ai
   user?: {
     id: number;
     username: string;
@@ -831,6 +835,26 @@ function CommentItem({
   const [showReplyForm, setShowReplyForm] = React.useState(false);
   const [isHovered, setIsHovered] = React.useState(false);
   const [showAllReplies, setShowAllReplies] = React.useState(false);
+  const [aiBusy, setAiBusy] = React.useState(false);
+  const isAdmin = !!profile?.permission;
+  const isAi = comment.source === "ai";
+  const isPending = comment.status === "pending";
+  async function aiAction(path: string) {
+    if (aiBusy) return;
+    setAiBusy(true);
+    try {
+      const resp = await fetch(`${endpoint}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headersWithAuth() },
+        body: "{}",
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      onRefresh();
+    } catch (e) {
+      showAlert(errorToMessage(e));
+    } finally { setAiBusy(false); }
+  }
 
   // 使用TanStack Query的评论删除mutation
   const deleteCommentMutation = useDeleteComment();
@@ -973,10 +997,21 @@ function CommentItem({
                   </span>
                 )}
 
-                {isAnonymous && (
+                {isAnonymous && !isAi && (
                   <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-full text-xs font-medium bg-brand/10 text-brand-text flex-shrink-0">
                     <i className="ri-user-line mr-0.5 sm:mr-1"></i>
                     <span>{t("comment.anonymous.tag")}</span>
+                  </span>
+                )}
+                {isAi && (
+                  <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-full text-xs font-medium bg-info/10 text-info-text flex-shrink-0">
+                    <i className="ri-sparkling-line mr-0.5 sm:mr-1"></i>
+                    <span>{t("ai.comment_badge", { defaultValue: "AI 回复" })}</span>
+                  </span>
+                )}
+                {isPending && (
+                  <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-full text-xs font-medium bg-warning/10 text-warning-text flex-shrink-0">
+                    {t("ai.comment_pending_badge", { defaultValue: "待审草稿" })}
                   </span>
                 )}
               </div>
@@ -1029,6 +1064,33 @@ function CommentItem({
 
 
 
+            {isAdmin && !isAi && !isPending && (
+              <IconButton
+                icon="ri-sparkling-line"
+                title={t("ai.comment_draft_btn", { defaultValue: "AI 草稿" })}
+                onClick={() => aiAction(`/ai/comment/draft/${comment.id}`)}
+                variant="ghost"
+                className={aiBusy ? "opacity-50 pointer-events-none" : ""}
+              />
+            )}
+            {isAdmin && isPending && (
+              <>
+                <IconButton
+                  icon="ri-check-line"
+                  title={t("ai.comment_publish", { defaultValue: "发布" })}
+                  onClick={() => aiAction(`/ai/comment/pending/${comment.id}/publish`)}
+                  variant="ghost"
+                  className={aiBusy ? "opacity-50 pointer-events-none" : ""}
+                />
+                <IconButton
+                  icon="ri-close-line"
+                  title={t("ai.comment_discard", { defaultValue: "丢弃" })}
+                  onClick={() => aiAction(`/ai/comment/pending/${comment.id}/discard`)}
+                  variant="ghost"
+                  className={aiBusy ? "opacity-50 pointer-events-none" : ""}
+                />
+              </>
+            )}
             {canDelete && (
               <IconButton
                 icon="ri-delete-bin-line"

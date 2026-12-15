@@ -1421,6 +1421,23 @@
     "cover_auto": "Cover: first image in content",
     "cover_clear": "Clear",
     "image_enabled": "AI image generation (cover / file manager, Flux free quota)",
-    "image_model": "Image model"
+    "image_model": "Image model",
+    "comment_mode": "Comment reply automation",
+    "comment_mode_0": "0 Off",
+    "comment_mode_1": "1 Draft review (recommended)",
+    "comment_mode_2": "2 Whitelist semi-auto",
+    "comment_mode_3": "3 Full auto (caution)",
+    "comment_mode_hint": "AI replies under its own identity, never impersonating the blogger. Review drafts below or on the article page.",
+    "comment_keywords": "Semi-auto whitelist keywords",
+    "comment_keywords_ph": "Comma separated; empty = no keyword required",
+    "comment_full_auto_confirm": "Full auto: AI will publish comment replies directly (rate limits and link clamping still apply). Enable?",
+    "comment_pending_title": "Pending AI reply drafts",
+    "comment_pending_empty": "No pending drafts.",
+    "comment_publish": "Publish",
+    "comment_discard": "Discard",
+    "comment_published": "AI reply published",
+    "comment_badge": "AI reply",
+    "comment_pending_badge": "Pending draft",
+    "comment_draft_btn": "AI draft"
   }
 }
