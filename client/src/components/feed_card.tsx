@@ -250,10 +250,13 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                     </p>
                 </div>
                     
-                {/* 标签区域 - 统一为没标签时的高度，确保摘要区域一致 */}
-                <div className="mt-auto pt-1.5 border-t border-line-subtle/60 shrink-0 h-[30px]">
+                {/* 标签区域 - 统一为没标签时的高度，确保摘要区域一致。
+                    高度须含 border(1)+pt(6)+按钮(24)+底部余量(4)=35px：
+                    旧 h-[30px] 在 border-box 下内容区只剩 23px，按钮下边缘被裁 1px，
+                    shadow/hover scale/focus ring 也被行内 overflow-hidden 切掉 */}
+                <div className="mt-auto pt-1.5 border-t border-line-subtle/60 shrink-0 h-[35px]">
                     {hashtags.length > 0 ? (
-                        <div className="flex flex-row flex-nowrap overflow-hidden items-center gap-1 h-6">
+                        <div className="flex flex-row flex-nowrap overflow-x-clip items-center gap-1 h-6">
                             {/* 网格固定高度：标签单行截断+计数，旧实现 flex-wrap 全量被卡片裁切 */}
                             {hashtags.slice(0, viewMode === 'list' ? 2 : 3).map(({id, name}) => (
                                 <div key={id} className="animate-fadeIn min-w-0">
