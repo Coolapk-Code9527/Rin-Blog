@@ -300,15 +300,17 @@ export function usePublishFeed() {
   return useMutation({
     mutationFn: async (data: PublishFeedData) => {
       let response;
+      // id 只用于选择更新路由，后端创建/更新 body schema 都不接受该字段。
+      const { id, ...body } = data;
 
-      if (data.id) {
+      if (id) {
         // 更新文章
-        response = await client.feed({ id: data.id.toString() }).post(data, {
+        response = await client.feed({ id: id.toString() }).post(body, {
           headers: headersWithAuth()
         });
       } else {
         // 创建新文章
-        response = await client.feed.index.post(data, {
+        response = await client.feed.index.post(body, {
           headers: headersWithAuth()
         });
       }

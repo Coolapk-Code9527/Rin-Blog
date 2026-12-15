@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   makeUploadToken,
   uploadPlaceholder,
@@ -108,5 +110,18 @@ describe("自动保存/历史/离开提醒基线（P0-9）", () => {
     expect(shouldWarnBeforeUnload({ dirty: false, isPublishing: false, pathname: "/writing" })).toBe(false);
     expect(shouldWarnBeforeUnload({ dirty: true, isPublishing: true, pathname: "/writing" })).toBe(false);
     expect(shouldWarnBeforeUnload({ dirty: true, isPublishing: false, pathname: "/feed/1" })).toBe(false);
+  });
+});
+
+describe("发布/更新请求体", () => {
+  test("id 只进更新路由，不进后端严格校验的 body", () => {
+    const src = readFileSync(
+      join(import.meta.dir, "..", "client/src/hooks/useQueries.ts"),
+      "utf8",
+    );
+    expect(src).toContain("const { id, ...body } = data;");
+    expect(src).toContain("client.feed({ id: id.toString() }).post(body");
+    expect(src).toContain("client.feed.index.post(body");
+    expect(src).not.toContain("client.feed({ id: data.id.toString() }).post(data");
   });
 });
