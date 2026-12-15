@@ -23,6 +23,9 @@ export const app = () => new Elysia({ aot: false })
         origin: [
             /^https:\/\/blog\.115694\.xyz$/,
             /^https:\/\/gblog\.115694\.xyz$/,
+            /^https:\/\/vercel\.blog\.115694\.xyz$/,
+            /^https:\/\/rin-blog-f0y\.pages\.dev$/,
+            /^https:\/\/115694\.xyz$/,
             /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
         ],
         methods: '*',
