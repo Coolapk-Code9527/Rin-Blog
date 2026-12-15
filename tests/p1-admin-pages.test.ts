@@ -177,7 +177,7 @@ describe("管理页交互源码断言（P1）", () => {
     expect(writing).toContain("editorLoadFailed");
     expect(writing).toContain("fallbackTextareaRef");
     expect(writing).toContain("flex flex-col lg:flex-row");
-    expect(writing).toContain("sticky bottom-2 z-40 mt-4 lg:hidden");
+    expect(writing).toContain("sticky bottom-2 z-40 mt-3 lg:hidden");
     // 工具栏收敛：常用常显 + 溢出菜单，44 按钮不再平铺
     expect(writing).toContain("primaryActions");
     expect(writing).toContain("overflowGroups");

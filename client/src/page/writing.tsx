@@ -294,7 +294,7 @@ const scrollbarStyles = `
 
   @media (max-width: 640px) {
     .editor-container {
-      height: calc(100vh - 280px) !important; /* 为移动端功能面板留出更多空间 */
+      height: calc(100dvh - 144px) !important; /* 顶栏64+底部操作栏约64+间距，正文尽量占满首屏 */
     }
 
     /* 移动端功能面板优化 */
@@ -364,18 +364,18 @@ const scrollbarStyles = `
 
     .writing-main-area,
     .writing-sidebar {
-      min-height: 600px !important; /* 桌面端最小高度 */
+      min-height: min(600px, calc(100dvh - 96px)) !important;
     }
 
-    /* 确保编辑器和功能面板高度完全一致 */
+    /* 编辑器与功能面板同高：顶栏64+上下间距32，容器贴近页脚分隔线不留大空白 */
     .editor-container {
-      height: calc(100vh - 200px) !important;
-      max-height: calc(100vh - 150px) !important;
+      height: calc(100dvh - 96px) !important;
+      max-height: none !important;
     }
 
     .mobile-function-panel {
-      height: calc(100vh - 200px) !important;
-      max-height: calc(100vh - 150px) !important;
+      height: calc(100dvh - 96px) !important;
+      max-height: none !important;
     }
 
     .mobile-preview-buttons {
@@ -423,11 +423,11 @@ const scrollbarStyles = `
 
   @media (min-width: 641px) and (max-width: 768px) {
     .editor-container {
-      height: calc(100vh - 200px) !important; /* 与右侧面板统一高度 */
+      height: calc(100dvh - 112px) !important; /* 与右侧面板统一高度 */
     }
 
     .mobile-function-panel {
-      height: calc(100vh - 200px) !important; /* 与左侧编辑器统一高度 */
+      height: calc(100dvh - 112px) !important; /* 与左侧编辑器统一高度 */
     }
 
     /* 专注模式工具栏隐藏 */
@@ -445,11 +445,11 @@ const scrollbarStyles = `
 
   @media (min-width: 769px) and (max-width: 1024px) {
     .editor-container {
-      height: calc(100vh - 200px) !important; /* 与右侧面板统一高度 */
+      height: calc(100dvh - 112px) !important; /* 与右侧面板统一高度 */
     }
 
     .mobile-function-panel {
-      height: calc(100vh - 200px) !important; /* 与左侧编辑器统一高度 */
+      height: calc(100dvh - 112px) !important; /* 与左侧编辑器统一高度 */
     }
 
     /* 专注模式工具栏隐藏 */
@@ -467,11 +467,11 @@ const scrollbarStyles = `
 
   @media (min-width: 1025px) {
     .editor-container {
-      height: calc(100vh - 200px) !important; /* 与右侧面板统一高度 */
+      height: calc(100dvh - 96px) !important; /* 与右侧面板统一高度 */
     }
 
     .mobile-function-panel {
-      height: calc(100vh - 200px) !important; /* 与左侧编辑器统一高度 */
+      height: calc(100dvh - 96px) !important; /* 与左侧编辑器统一高度 */
     }
 
     /* 专注模式工具栏隐藏 */
@@ -552,7 +552,7 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAi
   return (
     <div className="w-full">
       {/* 标题区域 - 减小高度和内边距 */}
-      <div className="relative border border-line-subtle rounded-lg p-2">
+      <div className="relative border border-line-subtle rounded-lg px-2 py-0.5">
         <input
           type="text"
           value={title}
@@ -562,7 +562,8 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAi
         />
       </div>
       {/* 封面区（第3期 AI 生图）：显式封面保存后不被正文首图覆盖，清除则回到首图 */}
-      <div className="relative border border-line-subtle rounded-lg px-2 py-1 mt-1.5 flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row gap-1.5 mt-1.5">
+      <div className="relative border border-line-subtle rounded-lg px-2 py-1 flex items-center gap-2 sm:w-[42%] shrink-0 min-w-0">
         {cover
           ? <img src={cover} alt="" className="w-16 h-10 object-cover rounded-md border border-line-subtle shrink-0" />
           : <span className="w-16 h-10 rounded-md border border-dashed border-line-subtle inline-flex items-center justify-center text-ink-disabled shrink-0"><i className="ri-image-line" aria-hidden="true"></i></span>}
@@ -584,7 +585,7 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAi
       </div>
       {/* 摘要编辑入口：summary 一直参与发布/草稿，但此前无任何输入框，
           只能被服务器值填充、无法修改（P1 摘要无入口） */}
-      <div className="relative border border-line-subtle rounded-lg px-2 py-1 mt-1.5">
+      <div className="relative border border-line-subtle rounded-lg px-2 py-1 flex-1 min-w-0">
         <label className="flex items-center gap-1.5 text-xs text-ink-3" htmlFor="writing-summary">
           <i className="ri-file-text-line" aria-hidden="true"></i>
           {t('summary', { defaultValue: '摘要' })}
@@ -600,10 +601,11 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAi
           id="writing-summary"
           value={summary}
           onChange={handleSummaryChange}
-          rows={2}
+          rows={1}
           placeholder={t('writing.summary_placeholder', { defaultValue: '文章摘要（留空则自动截取正文）' })}
           className="w-full text-sm bg-transparent border-none outline-none resize-y placeholder:text-ink-disabled text-ink focus:ring-0 py-0.5"
         />
+      </div>
       </div>
     </div>
   );
@@ -2566,10 +2568,9 @@ export function WritingPage({ id }: { id?: number }) {
             <div className="flex-1 lg:flex-[3] writing-main-area">
               {/* 编辑器卡片 - 统一卡片样式，高度与右侧面板对齐 */}
               <div
-                className={`${editorGlassClass} rounded-2xl shadow-enhanced overflow-hidden editor-container mobile-editor-card h-[calc(100dvh-260px)] lg:h-[calc(100vh-200px)]`}
+                className={`${editorGlassClass} rounded-2xl shadow-enhanced overflow-hidden editor-container mobile-editor-card h-[calc(100dvh-144px)] lg:h-[calc(100dvh-96px)]`}
                 style={{
-                  minHeight: '400px',
-                  maxHeight: 'calc(100dvh - 150px)',
+                  minHeight: 'min(480px, calc(100dvh - 144px))',
                   display: 'grid',
                   gridTemplateRows: 'auto auto auto auto 1fr', // 前4行自适应，最后一行占剩余空间
                   gridTemplateColumns: '1fr'
@@ -2919,9 +2920,8 @@ export function WritingPage({ id }: { id?: number }) {
             <div className="w-full lg:w-[280px] lg:flex-shrink-0 writing-sidebar">
               <div className={`${sidebarGlassClass} rounded-2xl shadow-enhanced border border-line-subtle/60 overflow-hidden flex flex-col mobile-function-panel`}
                 style={{
-                  height: 'calc(100vh - 200px)', // 与左侧编辑器完全相同的高度
-                  minHeight: '400px', // 移动端最小高度调整
-                  maxHeight: 'calc(100vh - 150px)' // 与左侧编辑器完全相同的最大高度
+                  height: 'calc(100dvh - 96px)', // 与左侧编辑器完全相同的高度（窄屏由 CSS 改 auto）
+                  minHeight: 'min(480px, calc(100dvh - 96px))',
                 }}
               >
                 {/* 高级工具区域 - 移除背景颜色 */}
@@ -3084,7 +3084,7 @@ export function WritingPage({ id }: { id?: number }) {
           {/* 窄屏固定操作栏（P1：发布区屏外）：编辑器占满首屏时发布按钮
               原本在右侧面板底部、要滚过整个编辑器才够得着；窄屏 sticky
               底栏常驻保存状态/私密切换/发布，桌面端隐藏（面板内已有）。 */}
-          <div className="sticky bottom-2 z-40 mt-4 lg:hidden">
+          <div className="sticky bottom-2 z-40 mt-3 lg:hidden">
             <div className={`${sidebarGlassClass} rounded-2xl shadow-enhanced-lg border border-line-subtle/60 px-3 py-2 flex items-center gap-3`} style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
               <span className="text-xs text-ink-3 shrink-0" aria-live="polite">{saveStatus}</span>
               <label className="flex items-center gap-1.5 text-xs text-ink-2 shrink-0 min-h-touch cursor-pointer">

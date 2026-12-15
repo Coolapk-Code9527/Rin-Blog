@@ -1,6 +1,7 @@
 // AI 生图弹窗（第3期）：提示词→Flux 预览→确认才存 R2 登记文件。
 // 封面区与文件管理共用；onSaved 回调拿文件 URL，放弃不落库。
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { endpoint } from "../main";
 import { headersWithAuth } from "../utils/auth";
@@ -50,10 +51,13 @@ export function AiImageModal({ open, initialPrompt, parentPath, onClose, onSaved
         finally { setBusy(""); }
     };
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" role="dialog" aria-modal="true"
+    // Portal 到 body：写作页毛玻璃容器（backdrop-filter）会劫持 fixed 定位、
+    // overflow-hidden 还会裁切，弹窗嵌在里面必然超出/被切；z-modal 高于顶栏。
+    return createPortal(
+        <div className="fixed inset-0 z-modal flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" role="dialog" aria-modal="true"
             aria-label={t("ai.image_title", { defaultValue: "AI 生图" })}>
-            <div className="w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-surface p-4 space-y-3">
+            <div className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-surface p-4">
+              <div className="overflow-y-auto min-h-0 space-y-3 pr-0.5">
                 <div className="flex items-center gap-2">
                     <i className="ri-sparkling-line text-brand-text" aria-hidden="true"></i>
                     <h3 className="text-base font-semibold text-ink">{t("ai.image_title", { defaultValue: "AI 生图" })}</h3>
@@ -67,8 +71,9 @@ export function AiImageModal({ open, initialPrompt, parentPath, onClose, onSaved
                     className="w-full rounded-lg border border-line-subtle bg-transparent px-3 py-2 text-sm text-ink outline-none focus:border-brand resize-y" />
                 {error && <p className="text-xs text-error" role="alert">{error}</p>}
                 {preview && <img src={preview} alt={t("ai.image_preview_alt", { defaultValue: "AI 生成预览" })}
-                    className="w-full aspect-square object-cover rounded-lg border border-line-subtle" />}
-                <div className="flex flex-wrap gap-2">
+                    className="w-full max-h-[38dvh] object-contain rounded-lg border border-line-subtle bg-surface-secondary" />}
+              </div>
+                <div className="flex flex-wrap gap-2 shrink-0 pt-3">
                     <button type="button" onClick={generate} disabled={!!busy || !prompt.trim()}
                         className="min-h-touch rounded-lg px-4 py-2 text-sm font-medium bg-brand text-white disabled:opacity-50">
                         {busy === "gen" ? t("ai.generating", { defaultValue: "生成中…" })
@@ -87,10 +92,11 @@ export function AiImageModal({ open, initialPrompt, parentPath, onClose, onSaved
                         {t("cancel", { defaultValue: "取消" })}
                     </button>
                 </div>
-                <p className="text-xs text-ink-3">
+                <p className="text-xs text-ink-3 shrink-0 pt-2">
                     {t("ai.image_hint", { defaultValue: "Workers AI Flux 免费额度生成，预览不落库，确认使用才存入文件管理。" })}
                 </p>
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 }

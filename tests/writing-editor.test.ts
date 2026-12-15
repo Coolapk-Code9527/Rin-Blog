@@ -125,3 +125,29 @@ describe("发布/更新请求体", () => {
     expect(src).not.toContain("client.feed({ id: data.id.toString() }).post(data");
   });
 });
+
+describe("写作页布局（正文放大/底部空白/生图弹窗）", () => {
+  const writing = readFileSync(join(import.meta.dir, "..", "client/src/page/writing.tsx"), "utf8");
+  const aiImage = readFileSync(join(import.meta.dir, "..", "client/src/components/ai-image.tsx"), "utf8");
+
+  test("编辑器容器占满视口高度，不再扣 200/260/280px 留大空白", () => {
+    expect(writing).toContain("h-[calc(100dvh-144px)] lg:h-[calc(100dvh-96px)]");
+    expect(writing).not.toContain("100dvh-260px");
+    expect(writing).not.toContain("100vh - 200px");
+    expect(writing).not.toContain("100vh - 280px");
+  });
+
+  test("封面与摘要同行紧凑排布，给正文让高度", () => {
+    expect(writing).toContain("flex flex-col sm:flex-row gap-1.5 mt-1.5");
+    expect(writing).toContain("rows={1}");
+  });
+
+  test("生图弹窗 Portal 到 body + z-modal + 预览限高，不被毛玻璃容器劫持裁切", () => {
+    expect(aiImage).toContain("createPortal(");
+    expect(aiImage).toContain("document.body");
+    expect(aiImage).toContain("z-modal");
+    expect(aiImage).toContain("max-h-[92dvh] flex flex-col");
+    expect(aiImage).toContain("max-h-[38dvh] object-contain");
+    expect(aiImage).not.toContain("aspect-square");
+  });
+});
