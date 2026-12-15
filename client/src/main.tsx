@@ -37,7 +37,17 @@ if (!isDev && !endpoint) {
 
 // OAuth URL同样从API端点派生，确保endpoint不为空
 export const oauth_url = endpoint ? endpoint + '/user/github' : '/user/github';
-export const client = treaty<ServerType>(endpoint) as unknown as ApiClient;
+// GET 请求 15 秒超时：此前无超时，网络抖动/回源慢时请求可挂几十秒，
+// 列表表现为无限骨架屏/加载失败；超时后走 queryClient 重试。写操作不限制。
+const fetcherWithTimeout: typeof fetch = (input, init) => {
+  const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+  if (method !== 'GET' || init?.signal) return fetch(input, init);
+  const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+    ? AbortSignal.timeout(15000)
+    : undefined;
+  return fetch(input, { ...init, signal });
+};
+export const client = treaty<ServerType>(endpoint, { fetcher: fetcherWithTimeout }) as unknown as ApiClient;
 
 // 注入配置更新传输层（ConfigUpdateManager 不再反向 import main，断循环导入）
 configUpdateManager.configure({

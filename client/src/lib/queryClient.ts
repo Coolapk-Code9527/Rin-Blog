@@ -20,9 +20,9 @@ export const queryClient = new QueryClient({
         if (error?.status >= 400 && error?.status < 500) {
           return false; // 客户端错误不重试
         }
-        return failureCount < 2; // 最多重试2次
+        return failureCount < 3; // 网络/5xx 最多重试3次
       },
-      retryDelay: attemptIndex => Math.min(1000 * 2 ** attemptIndex, 30000), // 指数退避
+      retryDelay: attemptIndex => Math.min(800 * 2 ** attemptIndex, 5000), // 指数退避，上限5秒
       refetchOnMount: 'always',         // 组件挂载时总是重新获取，确保数据新鲜
     },
     mutations: {

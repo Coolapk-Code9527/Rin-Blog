@@ -199,22 +199,42 @@ export function imageUrlToFilePath(url: string): string | null {
 
 // 批量按 URL 查图片宽高（一次 inArray 查询）：存量文件 width/height 为 NULL
 // 时不返回，前端走原定高容器；失败不影响列表/详情返回
+// dims isolate 内存缓存（含负缓存）：存量图片 width/height 为 NULL 时每次列表
+// MISS 都白查一次 D1；5 分钟内同 path 直接命中内存，新上传图片最迟 5 分钟补上
+const dimsCache = new Map<string, { dims: { width: number, height: number } | null, exp: number }>();
 export async function getImageDims(db: any, urls: (string | null | undefined)[]): Promise<Map<string, { width: number, height: number }>> {
     const map = new Map<string, { width: number, height: number }>();
     const pathToUrl = new Map<string, string>();
+    const now = Date.now();
     for (const url of urls) {
         if (!url || map.has(url)) continue;
         const path = imageUrlToFilePath(url);
-        if (path) pathToUrl.set(path, url);
+        if (!path) continue;
+        const hit = dimsCache.get(path);
+        if (hit && hit.exp > now) {
+            if (hit.dims) map.set(url, hit.dims);
+        } else {
+            pathToUrl.set(path, url);
+        }
     }
     if (pathToUrl.size === 0) return map;
     try {
         const rows = await db.select({ path: files.path, width: files.width, height: files.height })
             .from(files).where(inArray(files.path, [...pathToUrl.keys()].slice(0, 200)));
+        const found = new Set<string>();
         for (const row of rows) {
             const url = pathToUrl.get(row.path);
-            if (url && row.width && row.height) map.set(url, { width: row.width, height: row.height });
+            if (url && row.width && row.height) {
+                const dims = { width: row.width, height: row.height };
+                map.set(url, dims);
+                dimsCache.set(row.path, { dims, exp: now + 5 * 60 * 1000 });
+                found.add(row.path);
+            }
         }
+        for (const path of pathToUrl.keys()) {
+            if (!found.has(path)) dimsCache.set(path, { dims: null, exp: now + 5 * 60 * 1000 });
+        }
+        if (dimsCache.size > 1000) dimsCache.clear();
     } catch { /* dims 是增强信息，查失败不拖垮主接口 */ }
     return map;
 }
@@ -254,30 +274,18 @@ export function FeedService() {
                     const effectiveSort = resolveFeedListSort(sort, sortByTime);
                     
                     let cacheKey = '';
+                    let size: any = null;
                     let hasNext = false;
                     let page_num = 0;
                     let feed_list = [];
                     
                     const where = type === 'draft' ? eq(feeds.draft, 1) : type === 'unlisted' ? and(eq(feeds.draft, 0), eq(feeds.listed, 0)) : and(eq(feeds.draft, 0), eq(feeds.listed, 1));
                     
-                    const size = await db.select({ count: count() }).from(feeds).where(where);
-                    if (size[0].count === 0) {
-                        // 设置缓存控制头
-                        const maxAgeSeconds = Math.floor(SERVER_CACHE_CONFIG.FEEDS.LIST / 1000);
-                        const emptyResult = {
-                            size: 0,
-                            data: [],
-                            hasNext: false,
-                            cursor: null
-                        };
-                        const headers = await HttpCacheControl.getFullCacheHeaders(emptyResult, maxAgeSeconds, true);
-                        Object.entries(headers).forEach(([key, value]) => {
-                            set.headers[key] = value;
-                        });
-                        
-                        return emptyResult;
-                    }
-                    
+                    // count 与列表查询互不依赖：惰性启动、与 findMany 并行，
+                    // 且页码分支命中内存缓存时根本不查 count（原先串行挡在最前，
+                    // 缓存命中也要先付一次 D1 往返）
+                    let sizePromise: Promise<any> | null = null;
+                    const getSize = () => (sizePromise ??= db.select({ count: count() }).from(feeds).where(where));
                     if (cursor) {
                         // 游标分页不使用缓存，因为数据是动态的
                         if (effectiveSort === 'popular') {
@@ -318,7 +326,7 @@ export function FeedService() {
                         // 优化：添加更严格的限制和超时保护
                         const maxLimit = limit_num + 1; // 移除限制：允许获取请求数量+1用于判断hasNext
 
-                        const feedsData = await db.query.feeds.findMany({
+                        const [size, feedsData] = await Promise.all([getSize(), db.query.feeds.findMany({
                             where: and(where, cursorCondition),
                             columns: feedListColumns(admin),
                             with: {
@@ -335,14 +343,17 @@ export function FeedService() {
                             },
                             orderBy: feedListOrderBy(effectiveSort),
                             limit: maxLimit,
-                        });
+                        })]);
 
-                        // 批量获取访问统计数据，避免N+1查询问题
+                        // 访问统计与回填/dims 互不依赖，并行省一次 D1 往返
                         const feedIds = feedsData.map(f => f.id);
-                        const visitStatsMap = await getBatchVisitStats(db, feedIds);
-
-                        await backfillSummaryCover(db, feedsData as any);
-                        const coverDims = await getImageDims(db, feedsData.map((f: any) => f.cover));
+                        const [visitStatsMap, coverDims] = await Promise.all([
+                            getBatchVisitStats(db, feedIds),
+                            (async () => {
+                                await backfillSummaryCover(db, feedsData as any);
+                                return getImageDims(db, feedsData.map((f: any) => f.cover));
+                            })(),
+                        ]);
                         const processedFeeds = feedsData.map((row: any) => toFeedListItem(row, visitStatsMap.get(row.id), coverDims));
 
                         feed_list = processedFeeds;
@@ -398,8 +409,8 @@ export function FeedService() {
                             return cached;
                         }
 
-                        // 如果缓存不存在或已过期，从数据库获取
-                        const feedsData = await db.query.feeds.findMany({
+                        // 如果缓存不存在或已过期，从数据库获取（count 与列表并行）
+                        const feedsDataPromise = db.query.feeds.findMany({
                         where: where,
                         columns: feedListColumns(admin),
                         with: {
@@ -418,13 +429,18 @@ export function FeedService() {
                         offset: page_num * limit_num,
                         limit: limit_num + 1,
                     });
+                    const [sizeRows, feedsData] = await Promise.all([getSize(), feedsDataPromise]);
+                    size = sizeRows;
 
-                    // 批量获取访问统计数据，避免N+1查询问题
+                    // 访问统计与回填/dims 并行
                     const feedIds2 = feedsData.map(f => f.id);
-                    const visitStatsMap2 = await getBatchVisitStats(db, feedIds2);
-
-                    await backfillSummaryCover(db, feedsData as any);
-                    const coverDims2 = await getImageDims(db, feedsData.map((f: any) => f.cover));
+                    const [visitStatsMap2, coverDims2] = await Promise.all([
+                        getBatchVisitStats(db, feedIds2),
+                        (async () => {
+                            await backfillSummaryCover(db, feedsData as any);
+                            return getImageDims(db, feedsData.map((f: any) => f.cover));
+                        })(),
+                    ]);
                     const processedFeeds2 = feedsData.map((row: any) => toFeedListItem(row, visitStatsMap2.get(row.id), coverDims2));
 
                     feed_list = processedFeeds2;
@@ -446,11 +462,6 @@ export function FeedService() {
                         limit: limit_num
                     }
                     
-                    if (type === undefined || type === 'normal' || type === '') {
-                        // 性能优化：缓存正常文章数据
-                        await cache.set(cacheKey, data);
-                    }
-
                     // 添加缓存控制头
                     const result = {
                         size: size[0].count as number,
@@ -463,7 +474,13 @@ export function FeedService() {
 
                     // 生成ETag并设置HTTP缓存控制头
                     const maxAgeSeconds = Math.floor(SERVER_CACHE_CONFIG.FEEDS.LIST / 1000);
-                    const etag = await HttpCacheControl.generateETag(result);
+                    // ETag 只用 id/更新时间/总数等小字段，不再对整页 JSON 做 SHA-1
+                    const etag = await HttpCacheControl.generateETag({
+                        ids: result.data.map((f: any) => f.id).join(','),
+                        size: result.size,
+                        latest: result.data.reduce((m: number, f: any) => Math.max(m, new Date(f.updatedAt || f.createdAt).getTime() || 0), 0),
+                        pv: result.data.reduce((m: number, f: any) => m + (f.pv || 0), 0),
+                    });
                     const headers = HttpCacheControl.getCacheControlHeaders(maxAgeSeconds, true);
                     headers['ETag'] = etag;
                     

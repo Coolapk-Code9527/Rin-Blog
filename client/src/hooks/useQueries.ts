@@ -37,15 +37,17 @@ function createApiError(response: any, defaultMessage: string = 'API request fai
   }
 
   if (response.error) {
-    // 安全地提取错误信息
+    // 安全地提取错误信息，并把 HTTP status 挂到 Error 上，
+    // 否则 queryClient 的「4xx 不重试」判定永远拿不到 status
     const errorValue = response.error.value;
-    if (typeof errorValue === 'string') {
-      return new Error(errorValue);
-    } else if (typeof errorValue === 'object' && errorValue !== null && 'message' in errorValue) {
-      return new Error((errorValue as any).message);
-    } else {
-      return new Error(`${defaultMessage}: ${JSON.stringify(errorValue)}`);
-    }
+    const message = typeof errorValue === 'string'
+      ? errorValue
+      : (typeof errorValue === 'object' && errorValue !== null && 'message' in errorValue)
+        ? (errorValue as any).message
+        : `${defaultMessage}: ${JSON.stringify(errorValue)}`;
+    const error = new Error(message) as Error & { status?: number };
+    error.status = (response.error as any).status;
+    return error;
   }
   return new Error(defaultMessage);
 }

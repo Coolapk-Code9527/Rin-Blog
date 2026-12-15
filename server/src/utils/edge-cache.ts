@@ -16,10 +16,40 @@ export function edgeCacheable(request: Request): boolean {
     return false;
 }
 
+// 新鲜期 60s 内直接 HIT；60s~10min 之间先返回旧值、后台刷新（SWR），
+// 低流量博客每个数据中心缓存各自独立、60s 纯 TTL 命中率极低，
+// SWR 让过期后的第一个请求也不用等回源。存储 TTL 取 stale 上限。
+export const EDGE_FRESH_SECONDS = 60;
+export const EDGE_STALE_SECONDS = 600;
+
+export type EdgeFreshness = 'fresh' | 'stale' | 'expired';
+export function edgeFreshness(storedAtMs: number, nowMs: number): EdgeFreshness {
+    const ageSeconds = (nowMs - storedAtMs) / 1000;
+    if (ageSeconds <= EDGE_FRESH_SECONDS) return 'fresh';
+    if (ageSeconds <= EDGE_STALE_SECONDS) return 'stale';
+    return 'expired';
+}
+
+const ALLOWED_ORIGINS = new Set([
+    'https://blog.115694.xyz',
+    'https://gblog.115694.xyz',
+]);
+
 export function edgeCacheKey(request: Request, version: number): Request {
     const url = new URL(request.url);
-    url.searchParams.set('__edge_v', String(version));
-    url.searchParams.set('__edge_origin', request.headers.get('origin') || '');
+    // key 归一化：参数排序、去掉服务端不用的 lightweight、默认 type 折叠，
+    // 避免同一列表因参数顺序/冗余参数碎成多份缓存
+    const params = new URLSearchParams();
+    const entries = [...url.searchParams.entries()]
+        .filter(([k, v]) => k !== 'lightweight' && !(k === 'type' && v === 'normal'))
+        .sort(([a], [b]) => a.localeCompare(b));
+    for (const [k, v] of entries) params.append(k, v);
+    // Origin 只区分自有域名（CORS 头不同）；其余 Origin/无 Origin 响应头一致，
+    // 统一归桶，避免爬虫/工具的各种 Origin 把缓存碎片化
+    const origin = request.headers.get('origin') || '';
+    params.set('__edge_v', String(version));
+    params.set('__edge_origin', ALLOWED_ORIGINS.has(origin) ? origin : '');
+    url.search = params.toString();
     return new Request(url.toString(), { method: 'GET' });
 }
 

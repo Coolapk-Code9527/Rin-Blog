@@ -192,3 +192,26 @@ describe("file-ops P0 止血纯函数", () => {
     expect(moves).toHaveLength(5);
   });
 });
+
+import { edgeFreshness } from "../server/src/utils/edge-cache";
+describe("edge cache SWR 与 key 归一化", () => {
+  const req = (url: string, init?: RequestInit) => new Request(url, init);
+  test("新鲜/过期可用/失效三档", () => {
+    const now = 1_000_000_000;
+    expect(edgeFreshness(now - 30_000, now)).toBe("fresh");
+    expect(edgeFreshness(now - 120_000, now)).toBe("stale");
+    expect(edgeFreshness(now - 700_000, now)).toBe("expired");
+  });
+  test("参数顺序/lightweight/默认 type 不碎片化", () => {
+    const a = edgeCacheKey(req("https://x/feed/?page=1&limit=10&type=normal&lightweight=true&sort=latest", { headers: { origin: "https://blog.115694.xyz" } }), 1).url;
+    const b = edgeCacheKey(req("https://x/feed/?sort=latest&limit=10&page=1", { headers: { origin: "https://blog.115694.xyz" } }), 1).url;
+    expect(a).toBe(b);
+  });
+  test("非自有 Origin 归桶，自有域名分开", () => {
+    const evil = edgeCacheKey(req("https://x/feed/", { headers: { origin: "https://evil.example" } }), 1).url;
+    const none = edgeCacheKey(req("https://x/feed/"), 1).url;
+    const blog = edgeCacheKey(req("https://x/feed/", { headers: { origin: "https://blog.115694.xyz" } }), 1).url;
+    expect(evil).toBe(none);
+    expect(blog).not.toBe(none);
+  });
+});

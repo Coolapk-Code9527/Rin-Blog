@@ -8,7 +8,7 @@ import { friendCrontab } from "./services/friends";
 import { rssCrontab } from "./services/rss";
 import { CacheImpl } from "./utils/cache";
 import { dbToken, envToken } from "./utils/di";
-import { edgeCacheable, edgeCacheKey, isMutationPath } from "./utils/edge-cache";
+import { edgeCacheable, edgeCacheKey, edgeFreshness, EDGE_FRESH_SECONDS, EDGE_STALE_SECONDS, isMutationPath } from "./utils/edge-cache";
 import { logEvent, logError } from "./utils/log";
 
 const APP_VERSION = "2026-12-14-reliability";
@@ -40,7 +40,28 @@ function initContainer(env: Env) {
 // key 含 Origin（CORS 响应头随 Origin 变）与本地版本号（写操作 bump 失效本 DC），
 // 跨数据中心靠短 TTL 收敛。workers.dev 域名 Cache API 不生效，自定义域名才有效。
 let edgeVersion = 1;
-const EDGE_TTL_SECONDS = 60;
+// SWR 后台刷新去重（同一 key 同时只刷一次）
+const revalidating = new Set<string>();
+
+function edgeResponse(hit: Response, state: string): Response {
+    const headers = new Headers(hit.headers);
+    headers.set('X-Edge-Cache', state);
+    headers.set('Cache-Control', `public, max-age=${EDGE_FRESH_SECONDS}, s-maxage=${EDGE_FRESH_SECONDS}, stale-while-revalidate=${EDGE_STALE_SECONDS}`);
+    return new Response(hit.body, { status: hit.status, headers });
+}
+
+async function storeEdge(cache: Cache, cacheKey: Request, response: Response): Promise<Response> {
+    const headers = new Headers(response.headers);
+    // 存储 TTL 用 stale 上限，浏览器/CDN 侧仍按新鲜期+ SWR 语义
+    headers.set('Cache-Control', `public, max-age=${EDGE_STALE_SECONDS}, s-maxage=${EDGE_STALE_SECONDS}`);
+    headers.set('X-Edge-Stored-At', String(Date.now()));
+    headers.set('X-Edge-Cache', 'MISS');
+    const toCache = new Response(response.clone().body, { status: 200, headers });
+    await cache.put(cacheKey, toCache).catch(() => {});
+    const outHeaders = new Headers(headers);
+    outHeaders.set('Cache-Control', `public, max-age=${EDGE_FRESH_SECONDS}, s-maxage=${EDGE_FRESH_SECONDS}, stale-while-revalidate=${EDGE_STALE_SECONDS}`);
+    return new Response(response.body, { status: response.status, headers: outHeaders });
+}
 
 
 
@@ -110,9 +131,29 @@ export default {
             try {
                 const hit = await cache.match(cacheKey);
                 if (hit) {
-                    const headers = new Headers(hit.headers);
-                    headers.set('X-Edge-Cache', 'HIT');
-                    return new Response(hit.body, { status: hit.status, headers });
+                    const storedAt = Number(hit.headers.get('x-edge-stored-at') || 0);
+                    const freshness = storedAt ? edgeFreshness(storedAt, Date.now()) : 'fresh';
+                    if (freshness === 'fresh') return edgeResponse(hit, 'HIT');
+                    if (freshness === 'stale') {
+                        // 先返回旧值，后台回源刷新同一 key，下一个请求即新值
+                        const keyUrl = cacheKey.url;
+                        if (!revalidating.has(keyUrl)) {
+                            revalidating.add(keyUrl);
+                            const refreshRequest = request.clone();
+                            ctx?.waitUntil((async () => {
+                                try {
+                                    initContainer(env);
+                                    const fresh = await getApp().handle(refreshRequest);
+                                    if (fresh.status === 200 && !fresh.headers.has('set-cookie')) {
+                                        await storeEdge(cache, cacheKey, fresh);
+                                    }
+                                } catch { /* 刷新失败保留旧值 */ }
+                                finally { revalidating.delete(keyUrl); }
+                            })());
+                        }
+                        return edgeResponse(hit, 'HIT-STALE');
+                    }
+                    // expired：落到回源
                 }
             } catch { /* Cache API 不可用时直通 */ }
         }
@@ -135,13 +176,9 @@ export default {
         }
 
         if (cache && cacheKey && response.status === 200 && !response.headers.has('set-cookie')) {
-            const headers = new Headers(response.headers);
-            headers.set('Cache-Control', `public, max-age=${EDGE_TTL_SECONDS}, s-maxage=${EDGE_TTL_SECONDS}`);
-            headers.set('X-Edge-Cache', 'MISS');
-            const toCache = new Response(response.clone().body, { status: 200, headers });
-            const stored = new Response(response.body, { status: response.status, headers });
-            ctx?.waitUntil(cache.put(cacheKey, toCache).catch(() => {}));
-            return stored;
+            // await put 再返回：waitUntil 异步写在低流量下常被 isolate 回收
+            // 抢先，表现为刚 MISS 过下一次还是 MISS；put 本身是本地操作不慢
+            return storeEdge(cache, cacheKey, response);
         }
         return response;
     },
