@@ -3,7 +3,8 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**"],
+      "passThroughEnv": ["API_URL", "NAME", "DESCRIPTION", "AVATAR", "PAGE_SIZE"]
     },
     "dev": {
       "cache": false,
