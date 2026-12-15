@@ -69,9 +69,11 @@ export function Header({ children }: { children?: React.ReactNode }) {
                     <Link aria-label={t('home')} href="/"
                         className="flex flex-row items-center hover:opacity-90 transition-all duration-200 transform hover:scale-[0.98] group pl-2"
                     >
-                        <img 
-                            src={process.env.AVATAR} 
-                            alt="Avatar" 
+                        {/* 站点头像图床有防盗链（仅放行 blog 域名），镜像域名 403；
+                            走兜底链：AVATAR 失败自动降级 author.avatar → 首字母，不再破图 */}
+                        <AvatarWithFallback
+                            src={process.env.AVATAR}
+                            name={process.env.NAME}
                             className="w-10 h-10 rounded-xl border-2 border-line-subtle shadow-sm group-hover:shadow-md transition-all duration-200"
                         />
                         <div className="flex flex-col justify-center items-start ml-3">

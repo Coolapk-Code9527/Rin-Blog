@@ -88,7 +88,7 @@ async function healthResponse(env: Env): Promise<Response> {
     return Response.json(body, { status: dbOk ? 200 : 503, headers: { 'Cache-Control': 'no-store' } });
 }
 
-const CLIENT_ERROR_ORIGINS = [/^https:\/\/blog\.115694\.xyz$/, /^https:\/\/gblog\.115694\.xyz$/, /^https:\/\/vercel\.blog\.115694\.xyz$/, /^https:\/\/rin-blog-f0y\.pages\.dev$/, /^https:\/\/115694\.xyz$/, /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+const CLIENT_ERROR_ORIGINS = [/^https:\/\/blog\.115694\.xyz$/, /^https:\/\/gblog\.115694\.xyz$/, /^https:\/\/vercel\.blog\.115694\.xyz$/, /^https:\/\/fastly\.blog\.115694\.xyz$/, /^https:\/\/one\.blog\.115694\.xyz$/, /^https:\/\/rin-blog-f0y\.pages\.dev$/, /^https:\/\/115694\.xyz$/, /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 async function clientErrorResponse(request: Request): Promise<Response> {
     const origin = request.headers.get('origin') || '';
     const headers: Record<string, string> = {};
