@@ -16,6 +16,8 @@ export interface AiSettings {
     baseUrl: string;
     summaryAuto: boolean;
     writingEnabled: boolean; // 写作优化分功能开关（第2期）
+    imageEnabled: boolean;   // AI 生图分功能开关（第3期）
+    imageModel: string;      // Workers AI 生图模型（Flux 免费额度）
     dailyLimit: number;      // 每日调用次数硬上限（$0 预算下的硬闸）
     dailyNeurons: number;    // Workers AI 每日 Neurons 估算上限（免费 10000）
     budgetUsd: number;       // 月预算硬上限，默认 0=只用免费额度
@@ -29,6 +31,8 @@ export const AI_DEFAULTS: AiSettings = {
     baseUrl: "",
     summaryAuto: true,
     writingEnabled: true,
+    imageEnabled: true,
+    imageModel: "@cf/black-forest-labs/flux-1-schnell",
     dailyLimit: 200,
     dailyNeurons: 10000,
     budgetUsd: 0,
@@ -49,6 +53,8 @@ export function normalizeAiSettings(raw: Record<string, unknown>): AiSettings {
         baseUrl: typeof raw["ai.base_url"] === "string" ? raw["ai.base_url"].trim() : "",
         summaryAuto: bool(raw["ai.summary_auto"], AI_DEFAULTS.summaryAuto),
         writingEnabled: bool(raw["ai.writing_enabled"], AI_DEFAULTS.writingEnabled),
+        imageEnabled: bool(raw["ai.image_enabled"], AI_DEFAULTS.imageEnabled),
+        imageModel: typeof raw["ai.image_model"] === "string" && raw["ai.image_model"].trim() ? raw["ai.image_model"].trim() : AI_DEFAULTS.imageModel,
         dailyLimit: Math.floor(num(raw["ai.daily_limit"], AI_DEFAULTS.dailyLimit, 1, 10000)),
         dailyNeurons: Math.floor(num(raw["ai.daily_neurons"], AI_DEFAULTS.dailyNeurons, 100, 1000000)),
         budgetUsd: num(raw["ai.budget_usd"], AI_DEFAULTS.budgetUsd, 0, 1000),
@@ -69,6 +75,8 @@ export function aiSettingsToConfig(s: AiSettings): Record<string, unknown> {
         "ai.base_url": s.baseUrl,
         "ai.summary_auto": s.summaryAuto,
         "ai.writing_enabled": s.writingEnabled,
+        "ai.image_enabled": s.imageEnabled,
+        "ai.image_model": s.imageModel,
         "ai.daily_limit": s.dailyLimit,
         "ai.daily_neurons": s.dailyNeurons,
         "ai.budget_usd": s.budgetUsd,
@@ -435,4 +443,69 @@ export async function enqueueSummary(feedId: number, hash: string, force = false
     if (!queue?.send) return false;
     await queue.send({ type: "summary", feedId, contentHash: hash, force } satisfies AiSummaryJob);
     return true;
+}
+
+// ---- AI 生图（第3期）：Workers AI Flux 免费额度，预览后才存 R2 ----
+// Flux-1-schnell 1024x1024/4步实测约 173 Neurons/张，免费额度约 57 张/天。
+export const IMAGE_NEURONS_EST = 173;
+export const IMAGE_PROMPT_LIMIT = 2048;
+export const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+
+export function validateImagePrompt(prompt: string): { ok: true; prompt: string } | { ok: false; error: string } {
+    const p = (prompt || "").trim();
+    if (!p) return { ok: false, error: "提示词为空" };
+    if (p.length > IMAGE_PROMPT_LIMIT) return { ok: false, error: `提示词超过 ${IMAGE_PROMPT_LIMIT} 字上限` };
+    return { ok: true, prompt: p };
+}
+
+// Workers AI 生图响应结构不一：{image: base64} / {result:{image}} /
+// ReadableStream / Uint8Array / ArrayBuffer，统一提取为字节。
+export async function extractAiImage(resp: any): Promise<Uint8Array | null> {
+    const b64 = typeof resp?.image === "string" ? resp.image
+        : typeof resp?.result?.image === "string" ? resp.result.image : null;
+    if (b64) {
+        try { return unb64(b64.replace(/^data:image\/[a-z]+;base64,/, "")); } catch { return null; }
+    }
+    if (resp instanceof Uint8Array) return resp;
+    if (resp instanceof ArrayBuffer) return new Uint8Array(resp);
+    if (resp && typeof resp.getReader === "function") {
+        const buf = await new Response(resp).arrayBuffer();
+        return new Uint8Array(buf);
+    }
+    return null;
+}
+
+// 图片魔数校验：只接受 JPEG/PNG/WebP，防把任意 base64 存进图床。
+export function sniffImageMime(bytes: Uint8Array): string | null {
+    if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+    if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+    if (bytes.length > 12 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return "image/webp";
+    return null;
+}
+
+export async function generateImage(prompt: string): Promise<{ bytes: Uint8Array; mimeType: string }> {
+    const valid = validateImagePrompt(prompt);
+    if (!valid.ok) throw new Error(valid.error);
+    const settings = await loadAiSettings();
+    if (!settings.imageEnabled) throw new Error("AI 生图已在设置页 AI 标签关闭");
+    // 生图固定走 Workers AI Flux 免费额度（外部兼容接口无统一生图协议，
+    // $0 预算下不走付费生图）；预算判定按 workers-ai 口径。
+    const budget = checkBudget({ ...settings, provider: "workers-ai" }, await usageToday());
+    if (!budget.ok) throw new Error(budget.error);
+    const ai = (getEnv() as any).AI;
+    if (!ai?.run) throw new Error("未绑定 Workers AI（部署时在 wrangler 配置 [ai] binding = \"AI\"）");
+    const started = Date.now();
+    try {
+        const resp = await ai.run(settings.imageModel, { prompt: valid.prompt, steps: 4 });
+        const bytes = await extractAiImage(resp);
+        if (!bytes || bytes.length === 0) throw new Error("AI 生图返回为空");
+        if (bytes.length > IMAGE_MAX_BYTES) throw new Error("AI 生图文件过大，已丢弃");
+        const mimeType = sniffImageMime(bytes);
+        if (!mimeType) throw new Error("AI 生图返回的不是有效图片");
+        await recordUsage({ feature: "image", provider: "workers-ai", model: settings.imageModel, status: "ok", neuronsEst: IMAGE_NEURONS_EST, durationMs: Date.now() - started });
+        return { bytes, mimeType };
+    } catch (error) {
+        await recordUsage({ feature: "image", provider: "workers-ai", model: settings.imageModel, status: "error", durationMs: Date.now() - started, error: error instanceof Error ? error.message : String(error) });
+        throw error;
+    }
 }

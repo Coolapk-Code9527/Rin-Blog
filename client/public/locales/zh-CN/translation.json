@@ -1408,6 +1408,19 @@
     "writing_accept": "接受替换",
     "writing_need_content": "先写点正文再用 AI",
     "writing_need_selection": "先选中一段文本再扩写/缩写",
-    "writing_changed": "原文在生成期间已被改动，未覆盖，请重新生成"
+    "writing_changed": "原文在生成期间已被改动，未覆盖，请重新生成",
+    "image_title": "AI 生图",
+    "image_generate": "生成预览",
+    "image_regenerate": "重新生成",
+    "image_use": "使用这张",
+    "image_saving": "保存中…",
+    "image_prompt_placeholder": "描述想要的画面，英文效果更好，如：a calm lake at dawn, minimalist illustration",
+    "image_preview_alt": "AI 生成预览",
+    "image_hint": "Workers AI Flux 免费额度生成，预览不落库，确认使用才存入文件管理。",
+    "image_cover": "AI 生成封面",
+    "cover_auto": "封面：自动取正文首图",
+    "cover_clear": "清除",
+    "image_enabled": "AI 生图（封面/文件管理，Flux 免费额度）",
+    "image_model": "生图模型"
   }
 }

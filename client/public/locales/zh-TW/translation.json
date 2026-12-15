@@ -1408,6 +1408,19 @@
     "writing_accept": "接受替換",
     "writing_need_content": "先寫點正文再用 AI",
     "writing_need_selection": "先選中一段文字再擴寫/縮寫",
-    "writing_changed": "原文在生成期間已被改動，未覆蓋，請重新生成"
+    "writing_changed": "原文在生成期間已被改動，未覆蓋，請重新生成",
+    "image_title": "AI 生圖",
+    "image_generate": "生成預覽",
+    "image_regenerate": "重新生成",
+    "image_use": "使用這張",
+    "image_saving": "保存中…",
+    "image_prompt_placeholder": "描述想要的畫面，英文效果更好",
+    "image_preview_alt": "AI 生成預覽",
+    "image_hint": "Workers AI Flux 免費額度生成，預覽不落庫，確認使用才存入檔案管理。",
+    "image_cover": "AI 生成封面",
+    "cover_auto": "封面：自動取正文首圖",
+    "cover_clear": "清除",
+    "image_enabled": "AI 生圖（封面/檔案管理，Flux 免費額度）",
+    "image_model": "生圖模型"
   }
 }

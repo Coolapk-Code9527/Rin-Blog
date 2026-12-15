@@ -22,6 +22,7 @@ import { UnifiedContainer } from '../UnifiedContainer';
 // 导入FileItem类型
 import type { FileItem } from '../../types/api';
 import { uploadFiles } from '../../utils/fileUpload';
+import { AiImageModal } from '../ai-image';
 import { summarizeUploadResults } from '../../utils/uploadResult';
 import { toggleFileSelection, singleFileSelection, trimSelectionForSingle, countOffPageSelection } from '../../utils/fileSelection';
 import {
@@ -156,6 +157,7 @@ export function FileManager({
   const folderNameInputRef = useRef<HTMLInputElement>(null);
   const cleanupTimersRef = useRef<NodeJS.Timeout[]>([]);
   const [showNewFolderDialog, setShowNewFolderDialog] = useState<boolean>(false);
+  const [aiImageOpen, setAiImageOpen] = useState<boolean>(false);
   
   // 使用缓存Hook的错误状态，不再需要手动管理
   const errorMessage = cacheError ? String(cacheError) : null;
@@ -1581,6 +1583,15 @@ export function FileManager({
               className="min-w-touch min-h-touch"
               disabled={isSyncing}
             />
+            <Button
+              onClick={() => setAiImageOpen(true)}
+              variant="secondary"
+              ariaLabel={t('ai.image_title', { defaultValue: 'AI 生图' })}
+              className="min-h-touch"
+            >
+              <i className="ri-sparkling-line text-base" aria-hidden="true"></i>
+              <span>{t('ai.image_title', { defaultValue: 'AI 生图' })}</span>
+            </Button>
             {/* 唯一主按钮：上传（带文字、品牌填充、最右位置稳定） */}
             <div className="relative">
               <Button
@@ -1601,6 +1612,9 @@ export function FileManager({
                 accept={allowedTypes ? allowedTypes.map(type => type + '/*').join(',') : undefined}
               />
             </div>
+            <AiImageModal open={aiImageOpen} parentPath={currentPath === '/' ? '/ai-images' : currentPath}
+              onClose={() => setAiImageOpen(false)}
+              onSaved={() => refreshFiles()} />
           </div>
         </div>
 

@@ -1408,6 +1408,19 @@
     "writing_accept": "承認して置換",
     "writing_need_content": "先に本文を書いてください",
     "writing_need_selection": "先にテキストを選択してください",
-    "writing_changed": "生成中に原文が変更されたため上書きしませんでした。再生成してください。"
+    "writing_changed": "生成中に原文が変更されたため上書きしませんでした。再生成してください。",
+    "image_title": "AI画像生成",
+    "image_generate": "プレビュー生成",
+    "image_regenerate": "再生成",
+    "image_use": "この画像を使う",
+    "image_saving": "保存中…",
+    "image_prompt_placeholder": "生成したい画面を説明してください",
+    "image_preview_alt": "AI生成プレビュー",
+    "image_hint": "Workers AI Flux 無料枠で生成。確認するまで保存されません。",
+    "image_cover": "AIカバー生成",
+    "cover_auto": "カバー：本文の最初の画像",
+    "cover_clear": "クリア",
+    "image_enabled": "AI画像生成（カバー/ファイル管理、Flux無料枠）",
+    "image_model": "画像モデル"
   }
 }

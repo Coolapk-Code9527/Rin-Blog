@@ -12,6 +12,8 @@ interface PublishFeedData {
   content: string;
   summary: string;
   summarySource?: string;
+  cover?: string;
+  coverSource?: string;
   alias?: string;
   tags: string[];
   draft: boolean;

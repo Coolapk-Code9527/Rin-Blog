@@ -1408,6 +1408,19 @@
     "writing_accept": "Accept & replace",
     "writing_need_content": "Write something first",
     "writing_need_selection": "Select some text first",
-    "writing_changed": "Original changed during generation; not overwritten. Regenerate."
+    "writing_changed": "Original changed during generation; not overwritten. Regenerate.",
+    "image_title": "AI Image",
+    "image_generate": "Generate preview",
+    "image_regenerate": "Regenerate",
+    "image_use": "Use this image",
+    "image_saving": "Saving…",
+    "image_prompt_placeholder": "Describe the image, e.g. a calm lake at dawn, minimalist illustration",
+    "image_preview_alt": "AI generated preview",
+    "image_hint": "Generated with Workers AI Flux free quota. Preview is not stored until you confirm.",
+    "image_cover": "AI cover",
+    "cover_auto": "Cover: first image in content",
+    "cover_clear": "Clear",
+    "image_enabled": "AI image generation (cover / file manager, Flux free quota)",
+    "image_model": "Image model"
   }
 }

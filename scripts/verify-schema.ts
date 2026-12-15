@@ -13,7 +13,7 @@ const typ = remote ? "remote" : "local";
 // 期望结构：与 server/src/db/schema.ts + server/sql 链保持同步，改 schema 时同步更新此处
 const EXPECTED: Record<string, string[]> = {
   users: ["id", "username", "openid", "avatar", "permission", "created_at", "updated_at"],
-  feeds: ["id", "alias", "title", "content", "summary", "summary_source", "content_hash", "ai_summary_status", "cover", "listed", "draft", "top", "uid", "created_at", "updated_at"],
+  feeds: ["id", "alias", "title", "content", "summary", "summary_source", "content_hash", "ai_summary_status", "cover", "cover_source", "listed", "draft", "top", "uid", "created_at", "updated_at"],
   comments: ["id", "feed_id", "user_id", "nickname", "parent_id", "status", "source", "content", "created_at", "updated_at"],
   hashtags: ["id", "name", "description", "created_at", "updated_at"],
   feed_hashtags: ["feed_id", "hashtag_id", "created_at", "updated_at"],

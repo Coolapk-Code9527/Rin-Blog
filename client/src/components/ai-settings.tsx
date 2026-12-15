@@ -8,7 +8,8 @@ import { useToast } from "../hooks/useToast";
 
 interface AiSettingsState {
     enabled: boolean; provider: string; model: string; baseUrl: string;
-    summaryAuto: boolean; writingEnabled: boolean; dailyLimit: number; dailyNeurons: number;
+    summaryAuto: boolean; writingEnabled: boolean; imageEnabled: boolean; imageModel: string;
+    dailyLimit: number; dailyNeurons: number;
     budgetUsd: number; externalFreeTier: boolean;
 }
 
@@ -105,6 +106,14 @@ export function AiSettings() {
                     <input type="checkbox" checked={form.writingEnabled ?? true} onChange={(e) => set("writingEnabled", e.target.checked)} className="w-5 h-5" />
                     <span className="text-sm text-ink">{t("ai.writing_enabled", { defaultValue: "写作优化（润色/扩写/缩写/标题/标签）" })}</span>
                 </label>
+                <label className="flex items-center gap-3 min-h-touch cursor-pointer">
+                    <input type="checkbox" checked={form.imageEnabled ?? true} onChange={(e) => set("imageEnabled", e.target.checked)} className="w-5 h-5" />
+                    <span className="text-sm text-ink">{t("ai.image_enabled", { defaultValue: "AI 生图（封面/文件管理，Flux 免费额度）" })}</span>
+                </label>
+                <div>
+                    <label className={labelCls}>{t("ai.image_model", { defaultValue: "生图模型" })}</label>
+                    <input className={inputCls} value={form.imageModel ?? "@cf/black-forest-labs/flux-1-schnell"} onChange={(e) => set("imageModel", e.target.value)} />
+                </div>
                 <label className="flex items-center gap-3 min-h-touch cursor-pointer">
                     <input type="checkbox" checked={form.summaryAuto} onChange={(e) => set("summaryAuto", e.target.checked)} className="w-5 h-5" />
                     <span className="text-sm text-ink">{t("ai.summary_auto", { defaultValue: "发文自动生成摘要（人工摘要不覆盖）" })}</span>

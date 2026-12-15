@@ -131,7 +131,7 @@ import { encodeFeedCursor, parseFeedCursor } from "../utils/feed-cursor";
 import {getDB} from "../utils/di";
 import {extractImage} from "../utils/image";
 import {markdownToPlainText} from "../utils/markdown";
-import {computeSummaryCover, backfillSummaryCover} from "../utils/feed-precompute";
+import {computeSummaryCover, backfillSummaryCover, resolveCover} from "../utils/feed-precompute";
 import {bindTagToPost} from "./tag";
 import {contentHash} from "../utils/ai";
 import {maybeAutoSummary} from "./ai";
@@ -632,7 +632,7 @@ export function FeedService() {
                         limit: 500, // CPU防护：时间轴只取最近500篇
                     }))
                 })
-                .post('/', async ({ admin, set, uid, body: { title, alias, listed, content, summary, summarySource, draft, tags, createdAt } }) => {
+                .post('/', async ({ admin, set, uid, body: { title, alias, listed, content, summary, summarySource, cover, coverSource, draft, tags, createdAt } }) => {
                     const db: DB = getDB();
                     if (!admin) {
                         set.status = 403;
@@ -668,6 +668,7 @@ export function FeedService() {
                     // 留空自动截取=excerpt（可被 AI 摘要替换）
                     const resolvedSource = summary?.trim()
                         ? (summarySource === 'ai' ? 'ai' : 'manual') : 'excerpt';
+                    const resolvedCover = resolveCover({ cover, coverSource, precomputedCover: precomputed.cover });
                     const result = await db.insert(feeds).values({
                         title,
                         content,
@@ -675,7 +676,8 @@ export function FeedService() {
                         summarySource: resolvedSource,
                         contentHash: await contentHash(content),
                         aiSummaryStatus: resolvedSource === 'ai' ? 'done' : 'idle',
-                        cover: precomputed.cover,
+                        cover: resolvedCover.cover,
+                        coverSource: resolvedCover.coverSource,
                         uid,
                         alias,
                         listed: listed ? 1 : 0,
@@ -725,6 +727,8 @@ export function FeedService() {
                         content: t.String(),
                         summary: t.String(),
                         summarySource: t.Optional(t.String()),
+                        cover: t.Optional(t.String()),
+                        coverSource: t.Optional(t.String()),
                         alias: t.Optional(t.String()),
                         draft: t.Boolean(),
                         listed: t.Boolean(),
@@ -1023,7 +1027,7 @@ export function FeedService() {
                     set,
                     uid,
                     params: { id },
-                    body: { title, listed, content, summary, summarySource, alias, draft, top, tags, createdAt }
+                    body: { title, listed, content, summary, summarySource, cover, coverSource, alias, draft, top, tags, createdAt }
                 }) => {
                     const db: DB = getDB();
 
@@ -1055,6 +1059,11 @@ export function FeedService() {
                         : !summary.trim() ? 'excerpt'
                         : summary === feed.summary ? feed.summarySource
                         : (summarySource === 'ai' ? 'ai' : 'manual');
+                    const resolvedCover = resolveCover({
+                        cover, coverSource,
+                        existingCover: feed.cover, existingSource: (feed as any).coverSource,
+                        precomputedCover: precomputed ? precomputed.cover : (feed.cover ?? ''),
+                    });
                     const newHash = content !== undefined ? await contentHash(content) : undefined;
                     const contentChanged = newHash !== undefined && newHash !== feed.contentHash;
                     await db.update(feeds).set({
@@ -1065,7 +1074,8 @@ export function FeedService() {
                         contentHash: newHash,
                         aiSummaryStatus: resolvedSource === 'ai' && !contentChanged ? 'done'
                             : contentChanged && resolvedSource !== 'manual' ? 'idle' : undefined,
-                        cover: precomputed ? precomputed.cover : undefined,
+                        cover: resolvedCover.cover,
+                        coverSource: resolvedCover.coverSource,
                         alias,
                         top,
                         listed: listed ? 1 : 0,
@@ -1103,6 +1113,8 @@ export function FeedService() {
                         content: t.Optional(t.String()),
                         summary: t.Optional(t.String()),
                         summarySource: t.Optional(t.String()),
+                        cover: t.Optional(t.String()),
+                        coverSource: t.Optional(t.String()),
                         listed: t.Boolean(),
                         draft: t.Optional(t.Boolean()),
                         createdAt: t.Optional(t.Date()),

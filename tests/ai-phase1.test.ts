@@ -84,7 +84,7 @@ describe("AI 响应文本提取（推理模型空正文回归）", () => {
     test("调用关思考并放大 max_tokens", () => {
         const src = fs.readFileSync(path.join(import.meta.dir, "..", "server/src/utils/ai.ts"), "utf8");
         expect(src).toContain("enable_thinking: false");
-        expect(src).toContain("max_tokens: 2048");
+        expect(src).toContain("maxTokens = 2048");
     });
 });
 

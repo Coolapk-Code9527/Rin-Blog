@@ -4,16 +4,19 @@
 import { and, desc, eq, ne, or } from "drizzle-orm";
 import Elysia, { t } from "elysia";
 import type { DB } from "../_worker";
-import { aiUsage, feeds } from "../db/schema";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { aiUsage, feeds, files } from "../db/schema";
 import { setup } from "../setup";
 import {
     aiSettingsToConfig, apiKeyStatus, contentHash, enqueueSummary,
-    generateSummary, generateText, generateWriting, isWritingAction,
+    generateImage, generateSummary, generateText, generateWriting, isWritingAction,
+    sniffImageMime, IMAGE_MAX_BYTES,
     loadAiSettings, normalizeAiSettings,
     saveApiKey, usageToday, validateBaseUrl,
 } from "../utils/ai";
 import { PublicCache, ServerConfig } from "../utils/cache";
 import { getDB, getEnv } from "../utils/di";
+import { createS3Client, normalizePath } from "../utils/s3";
 import { logError, logEvent } from "../utils/log";
 
 async function queueSummaryForFeed(db: DB, feedId: number, force: boolean) {
@@ -57,6 +60,8 @@ export function AiService() {
                     "ai.model": body.model, "ai.base_url": body.baseUrl,
                     "ai.summary_auto": body.summaryAuto,
                     "ai.writing_enabled": body.writingEnabled ?? true,
+                    "ai.image_enabled": body.imageEnabled ?? true,
+                    "ai.image_model": body.imageModel ?? "",
                     "ai.daily_limit": body.dailyLimit,
                     "ai.daily_neurons": body.dailyNeurons, "ai.budget_usd": body.budgetUsd,
                     "ai.external_free_tier": body.externalFreeTier,
@@ -85,6 +90,8 @@ export function AiService() {
                     enabled: t.Boolean(), provider: t.String(), model: t.String(),
                     baseUrl: t.String(), summaryAuto: t.Boolean(),
                     writingEnabled: t.Optional(t.Boolean()),
+                    imageEnabled: t.Optional(t.Boolean()),
+                    imageModel: t.Optional(t.String()),
                     dailyLimit: t.Number(), dailyNeurons: t.Number(),
                     budgetUsd: t.Number(), externalFreeTier: t.Boolean(),
                     apiKey: t.Optional(t.String()), clearApiKey: t.Optional(t.Boolean()),
@@ -131,6 +138,64 @@ export function AiService() {
             }, { body: t.Object({
                 action: t.String(), text: t.String(),
                 title: t.Optional(t.String()),
+            }) })
+            // AI 生图（第3期）：预览只返回 base64 不落库，选图确认后 /image/save 存 R2 登记 files
+            .post("/image/preview", async ({ admin, set, body }) => {
+                if (!admin) { set.status = 401; return "Unauthorized"; }
+                try {
+                    const { bytes, mimeType } = await generateImage(body.prompt || "");
+                    let bin = "";
+                    for (let i = 0; i < bytes.length; i += 0x8000)
+                        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+                    return { image: `data:${mimeType};base64,${btoa(bin)}`, mimeType, size: bytes.length };
+                } catch (error) {
+                    const msg = error instanceof Error ? error.message : String(error);
+                    set.status = /为空|超过|关闭|未启用|上限|额度/.test(msg) ? 400 : 502;
+                    return { error: msg };
+                }
+            }, { body: t.Object({ prompt: t.String() }) })
+            .post("/image/save", async ({ admin, set, body }) => {
+                if (!admin) { set.status = 401; return "Unauthorized"; }
+                try {
+                    const b64 = (body.image || "").replace(/^data:image\/[a-z]+;base64,/, "");
+                    if (!b64) { set.status = 400; return { error: "图片为空" }; }
+                    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+                    if (bytes.length > IMAGE_MAX_BYTES) { set.status = 413; return { error: "图片过大" }; }
+                    const mimeType = sniffImageMime(bytes);
+                    if (!mimeType) { set.status = 400; return { error: "不是有效图片（仅 JPEG/PNG/WebP）" }; }
+                    const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+                    const digest = await crypto.subtle.digest("SHA-256", bytes);
+                    const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+                    const parentPath = normalizePath(body.parentPath || "/ai-images");
+                    if (parentPath.includes("..")) { set.status = 400; return { error: "父路径不合法" }; }
+                    const name = (body.name || `ai-${hash.slice(0, 8)}.${ext}`).replace(/[\\/]/g, "_");
+                    const s3Key = `${parentPath.replace(/^\//, "")}/${hash}`;
+                    const env = getEnv() as any;
+                    await createS3Client().send(new PutObjectCommand({
+                        Bucket: env.S3_BUCKET, Key: s3Key, Body: bytes,
+                        ContentType: mimeType,
+                        ContentDisposition: `attachment; filename="${name}"`,
+                    }));
+                    const filePath = normalizePath(`${parentPath}/${hash}`);
+                    const db = getDB();
+                    const exist = await db.select({ id: files.id }).from(files).where(eq(files.path, filePath));
+                    const values = {
+                        path: filePath, name, size: bytes.length, mimeType,
+                        userId: 1, hash, parentPath, width: 1024, height: 1024,
+                    };
+                    const result = exist.length > 0
+                        ? await db.update(files).set(values).where(eq(files.path, filePath)).returning({ id: files.id })
+                        : await db.insert(files).values(values).returning({ id: files.id });
+                    const host = (env.S3_ACCESS_HOST || env.S3_ENDPOINT || "").replace(/\/+$/, "");
+                    return { id: result[0].id, path: filePath, url: `${host}/${s3Key}`, name, size: bytes.length, mimeType };
+                } catch (error) {
+                    set.status = 502;
+                    return { error: error instanceof Error ? error.message : String(error) };
+                }
+            }, { body: t.Object({
+                image: t.String(),
+                parentPath: t.Optional(t.String()),
+                name: t.Optional(t.String()),
             }) })
             .post("/summary/generate/:id", async ({ admin, set, params, body }) => {
                 if (!admin) { set.status = 401; return "Unauthorized"; }

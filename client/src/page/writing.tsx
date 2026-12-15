@@ -37,6 +37,7 @@ import { generateImageThumbnail, isImageFile, measureImageSize } from '../utils/
 import { uploadThumbnailBlob } from '../utils/fileUpload';
 import { PageContainer } from '../components/container';
 import { AiWritingDrawer, type AiWritingAction, type AiWritingRequest } from '../components/ai-writing';
+import { AiImageModal } from '../components/ai-image';
 import { makeUploadToken, uploadPlaceholder, findUploadPlaceholder, processUploadQueue, SaveTracker, shouldWarnBeforeUnload, planFeedHydration, replaceUploadPlaceholder, removeUploadPlaceholder, type FeedField } from '../utils/writingEditor';
 import { isPlausibleUploadUrl } from '../utils/uploadResult';
 import { TOKENS } from '../lib/tokens';
@@ -510,14 +511,17 @@ interface ExtendedFeed extends Feed {
 }
 
 // 优化的文章信息编辑器 - 移到组件外部避免重新创建
-function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAiSummary }: {
+function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAiSummary, cover, onCoverChange }: {
   title: string;
   setTitle: (title: string) => void;
   summary: string;
   setSummary: (summary: string) => void;
   content: string;
   onAiSummary: (summary: string) => void;
+  cover: string;
+  onCoverChange: (cover: string, source: string) => void;
 }): JSX.Element {
+  const [aiImageOpen, setAiImageOpen] = useState(false);
   const { t } = useTranslation();
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState('');
@@ -556,6 +560,27 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAi
           placeholder={t('writing.title_placeholder')}
           className="w-full min-h-touch text-lg font-bold bg-transparent border-none outline-none placeholder:text-ink-disabled text-ink focus:ring-0 py-1"
         />
+      </div>
+      {/* 封面区（第3期 AI 生图）：显式封面保存后不被正文首图覆盖，清除则回到首图 */}
+      <div className="relative border border-line-subtle rounded-lg px-2 py-1 mt-1.5 flex items-center gap-2">
+        {cover
+          ? <img src={cover} alt="" className="w-16 h-10 object-cover rounded-md border border-line-subtle shrink-0" />
+          : <span className="w-16 h-10 rounded-md border border-dashed border-line-subtle inline-flex items-center justify-center text-ink-disabled shrink-0"><i className="ri-image-line" aria-hidden="true"></i></span>}
+        <span className="text-xs text-ink-3 min-w-0 truncate">{cover || t('ai.cover_auto', { defaultValue: '封面：自动取正文首图' })}</span>
+        <button type="button" onClick={() => setAiImageOpen(true)}
+          className="ml-auto min-h-touch px-2 rounded-md text-xs font-medium text-brand-text inline-flex items-center gap-1 shrink-0">
+          <i className="ri-sparkling-line" aria-hidden="true"></i>
+          {t('ai.image_cover', { defaultValue: 'AI 生成封面' })}
+        </button>
+        {cover && (
+          <button type="button" onClick={() => onCoverChange('', 'excerpt')}
+            className="min-h-touch px-2 rounded-md text-xs text-ink-3 shrink-0">
+            {t('ai.cover_clear', { defaultValue: '清除' })}
+          </button>
+        )}
+        <AiImageModal open={aiImageOpen} initialPrompt={title} parentPath="/ai-images"
+          onClose={() => setAiImageOpen(false)}
+          onSaved={(file) => onCoverChange(file.url, 'ai')} />
       </div>
       {/* 摘要编辑入口：summary 一直参与发布/草稿，但此前无任何输入框，
           只能被服务器值填充、无法修改（P1 摘要无入口） */}
@@ -1793,6 +1818,9 @@ export function WritingPage({ id }: { id?: number }) {
   const [title, setTitle] = cache.useCache("title", "");
   const [summary, setSummary] = cache.useCache("summary", "");
   const [summarySource, setSummarySource] = useState<string>("manual");
+  const [cover, setCover] = useState<string>("");
+  const [coverSource, setCoverSource] = useState<string>("excerpt");
+  const [coverTouched, setCoverTouched] = useState(false);
   const [tags, setTags] = cache.useCache("tags", "");
   const [alias, setAlias] = cache.useCache("alias", "");
   const [draft, setDraft] = useState(false);
@@ -2261,6 +2289,7 @@ export function WritingPage({ id }: { id?: number }) {
       content,
       summary,
       summarySource,
+      ...(coverTouched ? { cover, coverSource } : {}),
       alias,
       tags: tagsplit,
       draft,
@@ -2376,6 +2405,10 @@ export function WritingPage({ id }: { id?: number }) {
     if (plan.tags !== undefined) setTags(plan.tags);
     if (plan.alias !== undefined) setAlias(plan.alias);
     if (plan.summary !== undefined) setSummary(plan.summary);
+    const ext = extendedFeedData as any;
+    if (!coverTouched && (ext.coverSource === 'ai' || ext.coverSource === 'manual') && ext.cover) {
+      setCover(ext.cover); setCoverSource(ext.coverSource);
+    }
     if (plan.content !== undefined) {
       setContent(plan.content);
       latestRef.current = { ...latestRef.current, content: plan.content };
@@ -2684,7 +2717,9 @@ export function WritingPage({ id }: { id?: number }) {
                   <div className="min-h-[28px] flex items-center">
                     <ArticleInfoEditor title={title} setTitle={(v) => { markTouched('title'); setTitle(v); }} summary={summary} content={content}
                     setSummary={(v) => { markTouched('summary'); setSummarySource('manual'); setSummary(v); }}
-                    onAiSummary={(v) => { markTouched('summary'); setSummarySource('ai'); setSummary(v); }} />
+                    onAiSummary={(v) => { markTouched('summary'); setSummarySource('ai'); setSummary(v); }}
+                    cover={cover}
+                    onCoverChange={(v, src) => { setCover(v); setCoverSource(src); setCoverTouched(true); }} />
                   </div>
                 </div>
 

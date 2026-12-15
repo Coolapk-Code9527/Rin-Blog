@@ -16,6 +16,8 @@ export const feeds = sqliteTable("feeds", {
     aiSummaryStatus: text("ai_summary_status").default("idle").notNull(),
     // 预计算封面图 URL：写入时由 extractImage 算好；''=已计算无图，NULL=存量待回填
     cover: text("cover"),
+    // AI 生图（第3期）：封面来源 excerpt/ai/manual，ai/manual 封面保存文章时不被正文首图覆盖
+    coverSource: text("cover_source").default("excerpt").notNull(),
     content: text("content").notNull(),
     listed: integer("listed").default(1).notNull(),
     draft: integer("draft").default(1).notNull(),

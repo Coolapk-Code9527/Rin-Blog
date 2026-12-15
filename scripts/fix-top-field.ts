@@ -122,6 +122,10 @@ export async function ensureSchema(typ: Typ, db: string) {
             console.log("Adding content_hash column to feeds")
             await exec(typ, db, `ALTER TABLE feeds ADD COLUMN content_hash TEXT`)
         }
+        if (!cols.has('cover_source')) {
+            console.log("Adding cover_source column to feeds")
+            await exec(typ, db, `ALTER TABLE feeds ADD COLUMN cover_source TEXT DEFAULT 'excerpt' NOT NULL`)
+        }
         if (!cols.has('ai_summary_status')) {
             console.log("Adding ai_summary_status column to feeds")
             await exec(typ, db, `ALTER TABLE feeds ADD COLUMN ai_summary_status TEXT DEFAULT 'idle' NOT NULL`)
