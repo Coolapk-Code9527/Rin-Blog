@@ -9,7 +9,10 @@ import { comments, feedFiles, feedHashtags, feeds, files, friends, hashtags, vis
 import { getDB } from "./di";
 import { markdownToPlainText } from "./markdown";
 import { usageToday } from "./ai";
-import { ClientConfig } from "./cache";
+import {
+    effectiveSettingValue, formatSettingValue, readRawConfig,
+    SETTING_KEYS, SETTINGS_REGISTRY, type SettingScope,
+} from "./settings-registry";
 import {
     PROPOSE_TOOL_NAMES, PROPOSE_TOOL_TO_KIND, proposeAction, type ActionCard,
 } from "./ai-actions";
@@ -60,7 +63,10 @@ async function shapeArticles(rows: any[]) {
     }));
 }
 
-export type ToolContext = { conversationId?: number | null; uid?: number };
+export type ToolContext = {
+    conversationId?: number | null; uid?: number;
+    userTexts?: string[]; // 主人原话，设置 URL 来源规则核对用
+};
 type ToolDef = {
     description: string;
     parameters: Record<string, unknown>;
@@ -258,20 +264,49 @@ const READ_ONLY_TOOLS: Record<string, ToolDef> = {
             };
         },
     },
-    get_site_config: {
-        description: "读站点公开配置（只读，client 配置；prefix 按键前缀过滤）。不含服务端/AI 设置与任何密钥，配置写操作不提供工具。",
+    get_settings_schema: {
+        description: "读设置白名单菜单（只读）：可改键的标签/类型/现值/确认等级；带 prefix（如 music.）时附影响说明/可选值/默认值。改设置前必须先读它（建议带 prefix）；菜单外键（footer/ai.*/webhook 等）永不开放。",
         parameters: obj({ prefix: { type: "string" } }),
         async execute(args) {
             const prefix = str(args.prefix, 50);
-            const all = await ClientConfig().all();
-            const sensitive = /(secret|token|password|api[_-]?key|webhook|private)/i;
-            const entries = [...all.entries()]
-                .filter(([k]) => !sensitive.test(k) && (!prefix || k.startsWith(prefix)))
-                .sort(([a], [b]) => a.localeCompare(b))
-                .slice(0, 60)
-                .map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 200)
-                    : JSON.stringify(v)?.slice(0, 200)]);
-            return { config: Object.fromEntries(entries), truncated: all.size > entries.length };
+            const db = getDB();
+            const rawByScope = new Map<SettingScope, Record<string, unknown>>();
+            for (const scope of ["client", "server"] as const)
+                rawByScope.set(scope, await readRawConfig(db, scope));
+            const settings = SETTINGS_REGISTRY
+                .filter((d) => !prefix || d.key.startsWith(prefix))
+                .map((d) => {
+                    const cur = effectiveSettingValue(d, rawByScope.get(d.scope)!);
+                    return {
+                        key: d.key, label: d.label, type: d.type,
+                        danger: d.danger === "high" ? "L2" : "L1",
+                        current: d.type === "announcements"
+                            ? formatSettingValue(d, cur.effective) : cur.effective,
+                        // 全量菜单带 effect 会超工具结果上限被截断成坏 JSON，
+                        // 无 prefix 只给精简版，带 prefix 给全量说明
+                        ...(prefix ? {
+                            effect: d.effect,
+                            ...(d.options ? { options: d.options } : {}),
+                            default: d.type === "announcements" ? "[]" : d.defaultValue,
+                        } : {}),
+                    };
+                });
+            return { settings };
+        },
+    },
+    get_site_config: {
+        description: "读站点设置现值（只读，仅白名单注册表内键；prefix 按键前缀过滤）。不含 footer/ai.*/webhook/密钥；改设置用 propose_update_settings 生成待确认卡。",
+        parameters: obj({ prefix: { type: "string" } }),
+        async execute(args) {
+            const prefix = str(args.prefix, 50);
+            const db = getDB();
+            const rawByScope = new Map<SettingScope, Record<string, unknown>>();
+            for (const scope of ["client", "server"] as const)
+                rawByScope.set(scope, await readRawConfig(db, scope));
+            const entries = SETTINGS_REGISTRY
+                .filter((d) => !prefix || d.key.startsWith(prefix))
+                .map((d) => [d.key, effectiveSettingValue(d, rawByScope.get(d.scope)!).effective] as const);
+            return { config: Object.fromEntries(entries) };
         },
     },
 };
@@ -346,6 +381,15 @@ const PROPOSE_DEFS: Record<string, { description: string; parameters: Record<str
     propose_reorder_friends: {
         description: "提议调整友链顺序（ids 为目标顺序的友链 id 数组，未列出的不变；只生成待确认卡）。",
         parameters: obj({ ids: { type: "array", items: { type: "number" } } }, ["ids"]),
+    },
+    propose_update_settings: {
+        description: "提议修改站点设置（只生成待确认 diff 卡，主人确认才落库；含 L2 功能/外链项时高危需额外确认）。changes=[{key,value}]≤5 项，key 只能取 get_settings_schema 菜单内键（footer/ai.*/webhook 永不开放）；布尔必须真布尔；URL 类新值只能用主人对话里给的或文件管理已有的地址，禁止自创；announcements.data 传结构化数组 [{title,content,priority?}]。只在主人明确要求改设置时调用，禁止主动优化配置。",
+        parameters: obj({
+            changes: {
+                type: "array", maxItems: 5,
+                items: obj({ key: { type: "string", enum: SETTING_KEYS }, value: {} }, ["key", "value"]),
+            },
+        }, ["changes"]),
     },
     propose_sync_file_refs: {
         description: "提议同步文章文件引用：增补缺失关联+清陈旧关联，不删文件（只生成待确认卡）。",

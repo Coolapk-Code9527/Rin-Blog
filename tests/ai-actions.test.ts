@@ -463,15 +463,22 @@ describe("已发布编辑与补齐项", () => {
         expect(await db.query.friends.findFirst({ where: eq(friends.id, idA) })).toBeUndefined();
     });
 
-    test("get_site_config 只读公开配置，敏感键过滤；search 标签过滤在 limit 前", async () => {
+    test("get_site_config 只读白名单键，footer/ai/敏感键不泄露；search 标签过滤在 limit 前", async () => {
         const { db, pubId } = await setup();
-        const { ClientConfig } = await import("../server/src/utils/cache");
-        await ClientConfig().set("site.name", "测试站", false);
-        await ClientConfig().set("site.api_token", "should-not-leak", false);
-        const r = await executeAiTool("get_site_config", { prefix: "site." }, { uid: 1 });
+        await db.insert(schema.info).values({
+            key: "config:client",
+            value: JSON.stringify({
+                "author.name": "测试站", "site.api_token": "should-not-leak",
+                footer: "<script>evil</script>", "ai.budget": 999,
+            }),
+        });
+        const r = await executeAiTool("get_site_config", { prefix: "author." }, { uid: 1 });
         expect(r.ok).toBe(true);
         expect(r.result).toContain("测试站");
-        expect(r.result).not.toContain("should-not-leak");
+        const all = await executeAiTool("get_site_config", {}, { uid: 1 });
+        expect(all.result).not.toContain("should-not-leak");
+        expect(all.result).not.toContain("evil");
+        expect(all.result).not.toContain("ai.budget");
         const search = await executeAiTool("search_articles", { tag: "技术", limit: 1 }, { uid: 1 });
         expect(JSON.parse(search.result).articles.map((a: any) => a.id)).toEqual([pubId]);
         expect(db).toBeDefined();

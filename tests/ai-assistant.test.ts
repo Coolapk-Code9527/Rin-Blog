@@ -35,8 +35,8 @@ describe("parseToolCalls", () => {
 describe("工具注册表边界（只读 + propose 写）", () => {
     test("只读检索工具不变，写工具全部 propose_*，无直接写/删除/发布/SQL/密钥工具", () => {
         expect([...READ_ONLY_TOOL_NAMES].sort()).toEqual([
-            "get_article", "get_file_refs", "get_site_config", "get_stats",
-            "list_comments", "list_drafts", "list_files", "list_friends",
+            "get_article", "get_file_refs", "get_settings_schema", "get_site_config",
+            "get_stats", "list_comments", "list_drafts", "list_files", "list_friends",
             "list_tags", "search_articles",
         ]);
         expect([...PROPOSE_TOOL_NAMES].sort()).toEqual([
@@ -49,6 +49,7 @@ describe("工具注册表边界（只读 + propose 写）", () => {
             "propose_set_tags", "propose_sync_file_refs",
             "propose_unpublish_article", "propose_update_article",
             "propose_update_draft", "propose_update_friend",
+            "propose_update_settings",
         ]);
         expect(AI_TOOL_NAMES.length).toBe(READ_ONLY_TOOL_NAMES.length + PROPOSE_TOOL_NAMES.length);
         for (const name of PROPOSE_TOOL_NAMES) {

@@ -65,5 +65,9 @@ export function edgeCacheKey(request: Request, version: number): Request {
 }
 
 export function isMutationPath(pathname: string, method: string): boolean {
-    return method !== 'GET' && /^\/(feed|tag|config)(\/|$)/.test(pathname);
+    if (method === 'GET') return false;
+    if (/^\/(feed|tag|config)(\/|$)/.test(pathname)) return true;
+    // AI 待确认卡确认/撤销会改文章/标签/设置等公开数据，同样 bump
+    // 本 DC 边缘缓存版本（此前漏了，改完最长等 SWR 10 分钟才生效）
+    return /^\/ai\/actions\/\d+\/(confirm|undo)$/.test(pathname);
 }

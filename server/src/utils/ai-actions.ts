@@ -23,6 +23,13 @@ import { getDB } from "./di";
 import { computeSummaryCover, resolveCover } from "./feed-precompute";
 import { extractFileReferences, filterFileReferences } from "./file-references";
 import { normalizePath } from "./s3";
+import { getEnv } from "./di";
+import {
+    assembleAnnouncements, effectiveSettingValue, forbiddenSettingReason,
+    formatSettingValue, MAX_SETTING_CHANGES, readRawConfig, sameSettingValue,
+    settingDef, validateSettingValue, writeRawConfig,
+    type SettingDef, type SettingScope,
+} from "./settings-registry";
 
 export const ACTION_KINDS = [
     "create_draft", "update_draft", "update_article", "publish_article",
@@ -30,6 +37,7 @@ export const ACTION_KINDS = [
     "rename_tag", "publish_comment_draft", "discard_comment_draft",
     "reply_comment", "delete_comment", "sync_file_refs",
     "create_friend", "update_friend", "delete_friend", "reorder_friends",
+    "update_settings",
 ] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 export type ActionDanger = "normal" | "high";
@@ -58,6 +66,7 @@ export const PROPOSE_TOOL_TO_KIND: Record<string, ActionKind> = {
     propose_update_friend: "update_friend",
     propose_delete_friend: "delete_friend",
     propose_reorder_friends: "reorder_friends",
+    propose_update_settings: "update_settings",
 };
 export const PROPOSE_TOOL_NAMES = Object.keys(PROPOSE_TOOL_TO_KIND);
 
@@ -73,8 +82,10 @@ export const LIMITS = {
 // 引用时 high（无引用删空标签 normal）；其余 normal，卡片确认即闸门。
 export function dangerFor(
     kind: ActionKind,
-    opts: { tagRefs?: number; published?: boolean } = {},
+    opts: { tagRefs?: number; published?: boolean; settingsHigh?: boolean } = {},
 ): ActionDanger {
+    // 设置参数：任一 L2 键整卡 high 二次确认，纯 L1 normal
+    if (kind === "update_settings") return opts.settingsHigh ? "high" : "normal";
     if (kind === "publish_article" || kind === "publish_comment_draft"
         || kind === "delete_draft" || kind === "discard_comment_draft"
         || kind === "delete_comment" || kind === "delete_friend") return "high";
@@ -180,7 +191,8 @@ export function shapeAction(row: any, now = Date.now()) {
 }
 export type ActionCard = ReturnType<typeof shapeAction>;
 
-type Ctx = { conversationId?: number | null; uid?: number; now?: number };
+// userTexts：本会话主人原话（历史 user 消息+本轮），URL 来源规则核对用
+type Ctx = { conversationId?: number | null; uid?: number; now?: number; userTexts?: string[] };
 type ProposeResult = { ok: true; action: ActionCard } | { ok: false; error: string };
 type ActionResult = {
     ok: boolean; statusCode: number; action?: ActionCard; error?: string;
@@ -674,6 +686,94 @@ export async function proposeAction(
             summary = `增补 ${addIds.length} 条缺失关联、清除 ${removeIds.length} 条陈旧关联，不删任何文件。确认后才执行。`;
             break;
         }
+        case "update_settings": {
+            // C1+C2：白名单注册表唯一入口。键枚举外一律拒（L3 明示理由），
+            // 值强校验、no-op 拦截、单卡 ≤5 键、URL 来源规则；diff 卡
+            // 写人话标签+旧→新+影响，主人确认才落库（execute 重读复核）。
+            if (!Array.isArray(a.changes) || !a.changes.length)
+                return err("changes 必须是 [{key, value}] 数组（key 只能取 get_settings_schema 注册表内的键）");
+            if (a.changes.length > MAX_SETTING_CHANGES)
+                return err(`一次最多改 ${MAX_SETTING_CHANGES} 个设置，请拆分提议`);
+            const seen = new Set<string>();
+            const defs: { def: SettingDef; value: unknown }[] = [];
+            for (const raw of a.changes) {
+                if (!raw || typeof raw !== "object" || typeof raw.key !== "string")
+                    return err("changes 每项必须是 {key, value}");
+                const key = raw.key.trim();
+                if (seen.has(key)) return err(`键 ${key} 重复提议`);
+                seen.add(key);
+                const def = settingDef(key);
+                if (!def) return err(forbiddenSettingReason(key)
+                    ?? `键 ${key} 不在白名单注册表内（先用 get_settings_schema 看菜单，不得编造键名）`);
+                if (!Object.prototype.hasOwnProperty.call(raw, "value"))
+                    return err(`${key} 缺 value`);
+                const v = validateSettingValue(def, raw.value);
+                if (!v.ok) return err(v.error);
+                defs.push({ def, value: v.value });
+            }
+            const rawByScope = new Map<SettingScope, Record<string, unknown>>();
+            for (const scope of new Set(defs.map((d) => d.def.scope)))
+                rawByScope.set(scope, await readRawConfig(db, scope));
+            const changes: any[] = [];
+            for (const { def, value } of defs) {
+                const before = effectiveSettingValue(def, rawByScope.get(def.scope)!);
+                // 公告：结构化数组拼装为落库 JSON 字符串再比对/落卡
+                const after = def.type === "announcements"
+                    ? assembleAnnouncements(value as any, before.stored, ctx.now ?? Date.now())
+                    : value;
+                const annCore = (v: unknown) => {
+                    try {
+                        const arr = typeof v === "string" ? JSON.parse(v || "[]") : v;
+                        return Array.isArray(arr)
+                            ? arr.map((x: any) => [x?.title, x?.content, x?.priority ?? "normal"]) : null;
+                    } catch { return null; }
+                };
+                if (sameSettingValue(before.effective, after)
+                    || (def.type === "announcements"
+                        && sameSettingValue(annCore(before.effective), annCore(after))))
+                    return err(`${def.key}（${def.label}）提议值与现值相同（${formatSettingValue(def, before.effective)}），无需生成卡片`);
+                // URL 来源规则：非空新 URL 须主人原话给过、文件管理已有
+                // （站内路径或其公开 URL）、或等于现值；模型自创一律拒。
+                if (def.type === "url" && after) {
+                    const url = after as string;
+                    const inUserText = (ctx.userTexts ?? []).some((t) => t.includes(url));
+                    let inFiles = false;
+                    if (!inUserText) {
+                        let pathname = "";
+                        try { pathname = decodeURIComponent(new URL(url).pathname); } catch { /* 已校验 http */ }
+                        const env: any = (() => { try { return getEnv(); } catch { return {}; } })();
+                        const host = String(env.S3_ACCESS_HOST || env.S3_ENDPOINT || "").replace(/\/+$/, "");
+                        const candidates = [pathname, pathname.replace(/^\//, "")].filter(Boolean);
+                        if (candidates.length) {
+                            const rows = await db.select({ path: files.path }).from(files)
+                                .where(inArray(files.path, candidates.flatMap((p) => [p, `/${p.replace(/^\//, "")}`])));
+                            inFiles = rows.some((r: any) =>
+                                url === r.path || url === `${host}${r.path.startsWith("/") ? r.path : `/${r.path}`}`
+                                || (host && url.startsWith(`${host}/`) && pathname === r.path));
+                        }
+                    }
+                    if (!inUserText && !inFiles)
+                        return err(`${def.key}（${def.label}）的 URL 不是主人对话里给的、也不在文件管理中，拒绝建卡（防模型编造/盗链地址）。请主人把地址发到对话里，或先用 list_files 找到文件管理已有文件再提议其公开 URL`);
+                }
+                changes.push({
+                    key: def.key, label: def.label, scope: def.scope,
+                    type: def.type, danger: def.danger, effect: def.effect,
+                    before: { exists: before.exists, value: before.exists ? before.stored : null },
+                    beforeEffective: before.effective, after,
+                });
+            }
+            danger = dangerFor(kind, { settingsHigh: changes.some((c) => c.danger === "high") });
+            payload = { changes };
+            snapshot = { changes: changes.map((c) => ({
+                key: c.key, scope: c.scope, before: c.before, after: c.after,
+            })) };
+            title = `修改站点设置（${changes.length} 项）`;
+            summary = changes.map((c) => {
+                const def = settingDef(c.key)!;
+                return `${c.label}：${formatSettingValue(def, c.beforeEffective)} → ${formatSettingValue(def, c.after)}（${c.effect}）`;
+            }).join("；") + `。确认后才落库${danger === "high" ? "（含功能/外链项，高危需额外确认）" : ""}，执行后可撤销；各镜像最长约 10 分钟内生效。`;
+            break;
+        }
     }
 
     const now = ctx.now ?? Date.now();
@@ -990,6 +1090,33 @@ async function executeAction(db: any, row: any, uid: number): Promise<any> {
             await clearFeedCache(feed.id, feed.alias);
             return { feedId: feed.id, ...refs };
         }
+        case "update_settings": {
+            // 强制重读最新整包逐键复核快照（主人可能已在设置页手改），
+            // 任一 stale 整卡失效不执行；只合并白名单键写回、回读校验。
+            // 边缘缓存 bump 由 _worker 对 confirm/undo 路径统一做。
+            const byScope = new Map<SettingScope, Record<string, unknown>>();
+            for (const c of payload.changes) {
+                if (!byScope.has(c.scope)) byScope.set(c.scope, await readRawConfig(db, c.scope));
+                const raw = byScope.get(c.scope)!;
+                const def = settingDef(c.key);
+                if (!def) stale(`键 ${c.key} 已不在白名单注册表`);
+                const cur = effectiveSettingValue(def!, raw);
+                if (cur.exists !== c.before.exists
+                    || (cur.exists && !sameSettingValue(cur.stored, c.before.value)))
+                    stale(`设置 ${c.key} 已被修改（现值 ${formatSettingValue(def!, cur.effective)}）`);
+            }
+            for (const c of payload.changes) byScope.get(c.scope)![c.key] = c.after;
+            for (const [scope, data] of byScope) await writeRawConfig(db, scope, data);
+            for (const c of payload.changes) {
+                const back = await readRawConfig(db, c.scope);
+                if (!sameSettingValue(back[c.key], c.after))
+                    throw new Error(`设置 ${c.key} 写后回读不一致`);
+            }
+            return {
+                changed: payload.changes.map((c: any) => c.key),
+                message: `已修改 ${payload.changes.length} 项设置（${payload.changes.map((c: any) => c.label).join("、")}），各镜像最长约 10 分钟内生效；设置页若开着请刷新再改，免旧页面覆盖。`,
+            };
+        }
     }
     throw new Error(`未知 action kind: ${kind}`);
 }
@@ -1014,6 +1141,14 @@ async function undoNeedsDanger(db: any, row: any): Promise<string | null> {
         if (friend && friend.accepted) return "该友链已通过且前台可见，撤销将删除它，需 confirmDanger";
     }
     if (row.kind === "reply_comment") return "撤销将删除已发布的 AI 回复，需 confirmDanger";
+    if (row.kind === "update_settings") {
+        // 执行后主人又手改过任一键：撤销会覆盖手改值，须二次确认明示
+        for (const c of payload.changes ?? []) {
+            const raw = await readRawConfig(db, c.scope);
+            if (!sameSettingValue(raw[c.key] ?? null, c.after ?? null))
+                return `设置 ${c.key} 在执行后已被修改，撤销将覆盖现值恢复到改前，需 confirmDanger`;
+        }
+    }
     return null;
 }
 
@@ -1242,6 +1377,22 @@ async function undoActionExec(db: any, row: any): Promise<any> {
             await restoreFileRefs(db, feed.id, snapshot.fileRefs);
             await clearFeedCache(feed.id, feed.alias);
             return { feedId: feed.id, restored: true };
+        }
+        case "update_settings": {
+            // 按快照恢复改前状态：原本不存在的键删除（回落默认值），
+            // 原本存在恢复原值（含空串）；只动卡内键，不整包回滚。
+            const byScope = new Map<SettingScope, Record<string, unknown>>();
+            for (const c of snapshot.changes ?? []) {
+                if (!byScope.has(c.scope)) byScope.set(c.scope, await readRawConfig(db, c.scope));
+                const raw = byScope.get(c.scope)!;
+                if (c.before.exists) raw[c.key] = c.before.value;
+                else delete raw[c.key];
+            }
+            for (const [scope, data] of byScope) await writeRawConfig(db, scope, data);
+            return {
+                restored: (snapshot.changes ?? []).map((c: any) => c.key),
+                message: "设置已恢复到修改前，各镜像最长约 10 分钟内生效。",
+            };
         }
     }
     throw new Error(`未知 action kind: ${row.kind}`);

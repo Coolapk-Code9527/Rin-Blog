@@ -14,6 +14,10 @@ import { headersWithAuth } from "../utils/auth";
 
 interface ToolTrace { name: string; args: Record<string, unknown>; summary: string }
 type ActionStatus = "pending" | "executed" | "rejected" | "failed" | "undone" | "expired";
+interface SettingChange {
+    key: string; label: string; danger?: string; effect?: string;
+    beforeEffective?: unknown; after?: unknown;
+}
 interface AiAction {
     id: string | number;
     kind: string;
@@ -25,6 +29,7 @@ interface AiAction {
     expiresAt?: string;
     result?: unknown;
     error?: string | null;
+    payload?: { changes?: SettingChange[] } | null;
 }
 interface Msg { role: "user" | "assistant"; content: string; toolCalls?: ToolTrace[]; actionIds?: string[] }
 interface Conv { id: number; title: string; updatedAt: string }
@@ -61,6 +66,7 @@ function normalizeAction(raw: any): AiAction | null {
         expiresAt: raw.expiresAt,
         result: raw.result,
         error: raw.error ?? null,
+        payload: raw.payload ?? raw.payloadPreview ?? null,
     };
 }
 
@@ -317,6 +323,43 @@ export function AiAssistant() {
                     <p className="mt-1 text-sm text-ink-2 leading-relaxed whitespace-pre-wrap break-words">
                         {action.summary}
                     </p>
+                )}
+                {action.kind === "update_settings" && Array.isArray(action.payload?.changes) && (
+                    <ul className="mt-2 space-y-1.5" aria-label={t("ai.action_settings_diff", { defaultValue: "设置变更明细" })}>
+                        {action.payload.changes.map((c) => {
+                            const fmt = (v: unknown) => v === true ? t("ai.action_settings_on", { defaultValue: "开" })
+                                : v === false ? t("ai.action_settings_off", { defaultValue: "关" })
+                                : v === "" || v === null || v === undefined
+                                    ? t("ai.action_settings_empty", { defaultValue: "（空）" })
+                                    : String(v);
+                            const after = typeof c.after === "string" ? c.after : "";
+                            const isImage = (c.key === "background.url" || c.key === "author.avatar")
+                                && /^https?:\/\//.test(after);
+                            return (
+                                <li key={c.key} className="rounded-lg border border-line-subtle px-2.5 py-1.5 text-sm">
+                                    <span className="font-medium text-ink">{c.label}</span>
+                                    {c.danger === "high" && (
+                                        <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded-full bg-error/10 text-error-text border border-error/30">
+                                            {t("ai.action_high_danger", { defaultValue: "高危" })}
+                                        </span>
+                                    )}
+                                    <span className="block mt-0.5 text-ink-2 break-words">
+                                        {fmt(c.beforeEffective)} → <span className="text-ink font-medium">{fmt(c.after)}</span>
+                                    </span>
+                                    {isImage && (
+                                        <img src={after} alt={c.label} loading="lazy"
+                                            className="mt-1.5 max-h-32 w-auto rounded-lg border border-line-subtle object-cover" />
+                                    )}
+                                    {c.key === "music.url" && /^https?:\/\//.test(after) && (
+                                        <a href={after} target="_blank" rel="noreferrer"
+                                            className="mt-1 inline-block text-brand-text underline break-all">
+                                            {t("ai.action_settings_preview_audio", { defaultValue: "试听新音乐链接" })}
+                                        </a>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
                 )}
                 {expires && !Number.isNaN(expires.getTime()) && (
                     <p className="mt-1 text-xs text-ink-3">

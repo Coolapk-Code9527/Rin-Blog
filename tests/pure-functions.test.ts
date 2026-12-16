@@ -123,6 +123,11 @@ describe("edge cache 判定与 key", () => {
     expect(isMutationPath("/config/client", "POST")).toBe(true);
     expect(isMutationPath("/feed", "GET")).toBe(false);
     expect(isMutationPath("/files", "POST")).toBe(false);
+    // AI 卡确认/撤销改公开数据（文章/设置），须 bump 边缘缓存版本
+    expect(isMutationPath("/ai/actions/12/confirm", "POST")).toBe(true);
+    expect(isMutationPath("/ai/actions/12/undo", "POST")).toBe(true);
+    expect(isMutationPath("/ai/actions/12/reject", "POST")).toBe(false);
+    expect(isMutationPath("/ai/chat", "POST")).toBe(false);
   });
 });
 
