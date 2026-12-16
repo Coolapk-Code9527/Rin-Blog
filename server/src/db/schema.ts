@@ -202,3 +202,21 @@ export const aiUsage = sqliteTable("ai_usage", {
     feedId: integer("feed_id"),
     createdAt: created_at,
 });
+
+// AI 助手会话（A期只读）：只存管理员对话，可续聊/一键删除；
+// 内容含文章节选属私密数据，不进公开缓存。tool_calls 存 JSON 审计轨迹。
+export const aiConversations = sqliteTable("ai_conversations", {
+    id: integer("id").primaryKey(),
+    title: text("title").default("").notNull(),
+    createdAt: created_at,
+    updatedAt: updated_at,
+});
+export const aiMessages = sqliteTable("ai_messages", {
+    id: integer("id").primaryKey(),
+    conversationId: integer("conversation_id")
+        .references(() => aiConversations.id, { onDelete: 'cascade' }).notNull(),
+    role: text("role").notNull(), // user/assistant
+    content: text("content").notNull(),
+    toolCalls: text("tool_calls"), // JSON [{name,args,summary}]
+    createdAt: created_at,
+});

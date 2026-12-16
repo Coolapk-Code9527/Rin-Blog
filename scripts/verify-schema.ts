@@ -23,6 +23,8 @@ const EXPECTED: Record<string, string[]> = {
   ai_usage: ["id", "feature", "provider", "model", "status", "neurons_est", "duration_ms", "error", "feed_id", "created_at"],
   visits: ["id", "feed_id", "ip", "created_at"],
   feed_files: ["feed_id", "file_id", "relation_type", "display_order", "created_at"],
+  ai_conversations: ["id", "title", "created_at", "updated_at"],
+  ai_messages: ["id", "conversation_id", "role", "content", "tool_calls", "created_at"],
 };
 
 // D1 rows_read 治理索引（0012 / ensureSchema D1_INDEX_SQL）：缺失说明迁移未跑，
@@ -37,6 +39,7 @@ const EXPECTED_INDEXES = [
   "idx_comments_source_status_id",
   "idx_feed_files_file",
   "idx_ai_usage_created_neurons",
+  "idx_ai_messages_conversation",
 ];
 
 async function query(sql: string): Promise<any[]> {

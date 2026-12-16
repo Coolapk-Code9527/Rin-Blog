@@ -1438,6 +1438,24 @@
     "comment_published": "AI reply published",
     "comment_badge": "AI reply",
     "comment_pending_badge": "Pending draft",
-    "comment_draft_btn": "AI draft"
+    "comment_draft_btn": "AI draft",
+    "assistant_title": "AI Assistant",
+    "assistant_readonly": "Read-only",
+    "assistant_ctx_article": "Current article",
+    "assistant_ctx_writing": "Writing",
+    "assistant_ctx_files": "Files",
+    "assistant_history": "History",
+    "assistant_new": "New chat",
+    "assistant_delete": "Delete chat",
+    "assistant_no_history": "No past chats",
+    "assistant_hint": "Chat about anything, or ask me to look up articles, files, comments and stats. Read-only for now — nothing will be changed.",
+    "assistant_chip_recent": "What did I write recently?",
+    "assistant_chip_unreferenced": "Which files are unreferenced?",
+    "assistant_chip_pending": "Any pending comments?",
+    "assistant_chip_stats": "How is the blog doing?",
+    "assistant_thinking": "Thinking/searching…",
+    "assistant_placeholder": "Chat, or ask me to look up blog data…",
+    "assistant_send": "Send",
+    "assistant_enabled": "AI assistant drawer (read-only lookup + chat)"
   }
 }

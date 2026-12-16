@@ -20,6 +20,7 @@ export interface AiSettings {
     imageModel: string;      // Workers AI 生图模型（Flux 免费额度）
     commentMode: number;     // 评论回复档位（第4期）：0关闭 1草稿待审(默认) 2白名单半自动 3全自动
     commentKeywords: string; // 档位2白名单关键词（逗号分隔，空=不要求命中）
+    assistantEnabled: boolean; // AI 助手抽屉（A期只读）分功能开关
     dailyLimit: number;      // 每日调用次数硬上限（$0 预算下的硬闸）
     dailyNeurons: number;    // Workers AI 每日 Neurons 估算上限（免费 10000）
     budgetUsd: number;       // 月预算硬上限，默认 0=只用免费额度
@@ -37,6 +38,7 @@ export const AI_DEFAULTS: AiSettings = {
     imageModel: "@cf/black-forest-labs/flux-1-schnell",
     commentMode: 1,
     commentKeywords: "",
+    assistantEnabled: true,
     dailyLimit: 200,
     dailyNeurons: 10000,
     budgetUsd: 0,
@@ -61,6 +63,7 @@ export function normalizeAiSettings(raw: Record<string, unknown>): AiSettings {
         imageModel: typeof raw["ai.image_model"] === "string" && raw["ai.image_model"].trim() ? raw["ai.image_model"].trim() : AI_DEFAULTS.imageModel,
         commentMode: Math.floor(num(raw["ai.comment_mode"], AI_DEFAULTS.commentMode, 0, 3)),
         commentKeywords: typeof raw["ai.comment_keywords"] === "string" ? raw["ai.comment_keywords"].slice(0, 500) : "",
+        assistantEnabled: bool(raw["ai.assistant_enabled"], AI_DEFAULTS.assistantEnabled),
         dailyLimit: Math.floor(num(raw["ai.daily_limit"], AI_DEFAULTS.dailyLimit, 1, 10000)),
         dailyNeurons: Math.floor(num(raw["ai.daily_neurons"], AI_DEFAULTS.dailyNeurons, 100, 1000000)),
         budgetUsd: num(raw["ai.budget_usd"], AI_DEFAULTS.budgetUsd, 0, 1000),
@@ -85,6 +88,7 @@ export function aiSettingsToConfig(s: AiSettings): Record<string, unknown> {
         "ai.image_model": s.imageModel,
         "ai.comment_mode": s.commentMode,
         "ai.comment_keywords": s.commentKeywords,
+        "ai.assistant_enabled": s.assistantEnabled,
         "ai.daily_limit": s.dailyLimit,
         "ai.daily_neurons": s.dailyNeurons,
         "ai.budget_usd": s.budgetUsd,
@@ -594,4 +598,115 @@ export async function enqueueCommentReply(commentId: number): Promise<boolean> {
     if (!queue?.send) return false;
     await queue.send({ type: "comment", commentId } satisfies AiCommentJob);
     return true;
+}
+
+// ---- AI 助手对话（A期只读）：多轮 messages + function calling ----
+// 与 generateText 共用 provider/预算/用量（feature=chat）；单轮调用一次，
+// 工具循环由服务层驱动并钳制总次数。模型只能提出工具调用，执行与校验
+// 全在服务端白名单工具层（utils/ai-tools.ts），本期无任何写工具。
+export interface ChatMessage {
+    role: "system" | "user" | "assistant" | "tool";
+    content: string;
+    tool_calls?: unknown[];
+    tool_call_id?: string;
+    name?: string;
+}
+export interface ParsedToolCall { id: string; name: string; args: Record<string, unknown> }
+export interface ChatCompletionResult { text: string; toolCalls: ParsedToolCall[]; rawAssistant: ChatMessage }
+
+// tool_calls 解析：兼容 OpenAI choices[0].message.tool_calls、Workers AI
+// 顶层/result.tool_calls、arguments 为 JSON 字符串或对象、function 缺失的
+// 扁平结构。解析不出名字的调用丢弃，参数非法 JSON 按空对象处理（由工具
+// 层校验报错回填模型纠正），绝不把原始字符串当代码/SQL 执行。
+export function parseToolCalls(resp: any): ParsedToolCall[] {
+    const raw = resp?.choices?.[0]?.message?.tool_calls
+        ?? resp?.result?.choices?.[0]?.message?.tool_calls
+        ?? resp?.tool_calls ?? resp?.result?.tool_calls ?? [];
+    if (!Array.isArray(raw)) return [];
+    const out: ParsedToolCall[] = [];
+    raw.forEach((call: any, i: number) => {
+        const name = call?.function?.name ?? call?.name;
+        if (typeof name !== "string" || !name) return;
+        let args: Record<string, unknown> = {};
+        const rawArgs = call?.function?.arguments ?? call?.arguments ?? call?.args ?? {};
+        if (rawArgs && typeof rawArgs === "object") args = rawArgs;
+        else if (typeof rawArgs === "string" && rawArgs.trim()) {
+            try { const parsed = JSON.parse(rawArgs); if (parsed && typeof parsed === "object") args = parsed; } catch { args = {}; }
+        }
+        out.push({ id: typeof call?.id === "string" && call.id ? call.id : `call_${i}`, name, args });
+    });
+    return out;
+}
+
+export async function chatCompletion(
+    settings: AiSettings,
+    messages: ChatMessage[],
+    tools: unknown[],
+    feature = "chat",
+): Promise<ChatCompletionResult> {
+    const budget = checkBudget(settings, await usageToday());
+    if (!budget.ok) throw new Error(budget.error);
+    const started = Date.now();
+    const promptChars = messages.reduce((n, m) => n + (m.content?.length ?? 0), 0);
+    try {
+        let resp: any = null;
+        if (settings.provider === "workers-ai") {
+            const ai = (getEnv() as any).AI;
+            if (!ai?.run) throw new Error("未绑定 Workers AI（部署时在 wrangler 配置 [ai] binding = \"AI\"）");
+            // 与 generateText 同理关思考防正文为空；个别模型不认 tools/参数
+            // 时回退无工具纯对话（日常讨论仍可用，检索类问题会明说查不了）。
+            const attempts: Record<string, unknown>[] = [
+                { messages, tools, max_tokens: 2048, chat_template_kwargs: { enable_thinking: false }, reasoning_effort: "low" },
+                { messages, max_tokens: 4096 },
+            ];
+            let lastError: unknown = null;
+            for (const input of attempts) {
+                try { resp = await ai.run(settings.model, input); lastError = null; break; }
+                catch (error) { lastError = error; resp = null; }
+            }
+            if (!resp && lastError) throw lastError;
+        } else {
+            const valid = validateBaseUrl(settings.baseUrl);
+            if (!valid.ok) throw new Error(valid.error);
+            const apiKey = await loadApiKey();
+            if (!apiKey) throw new Error("未配置外部 API Key（设置页 AI 标签填写）");
+            const call = async (withTools: boolean) => fetch(`${valid.url}/chat/completions`, {
+                method: "POST", redirect: "manual",
+                headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+                body: JSON.stringify({
+                    model: settings.model, messages, max_tokens: 2048,
+                    ...(withTools ? { tools, tool_choice: "auto" } : {}),
+                }),
+            });
+            let httpResp = await call(true);
+            if (!httpResp.ok && httpResp.status >= 400 && httpResp.status < 500) {
+                // 外部 provider 不支持 tools 时降级纯对话，不整轮失败
+                await httpResp.text().catch(() => "");
+                httpResp = await call(false);
+            }
+            if (!httpResp.ok) throw new Error(`外部 provider 返回 ${httpResp.status}: ${(await httpResp.text()).slice(0, 200)}`);
+            resp = await httpResp.json();
+        }
+        const text = extractAiText(resp);
+        const toolCalls = parseToolCalls(resp);
+        if (!text && toolCalls.length === 0) throw new Error(describeEmptyAiResponse(resp));
+        const neuronsEst = settings.provider === "workers-ai"
+            ? estimateNeurons(promptChars, text.length + JSON.stringify(toolCalls).length) : 0;
+        await recordUsage({ feature, provider: settings.provider, model: settings.model, status: "ok", neuronsEst, durationMs: Date.now() - started });
+        return {
+            text, toolCalls,
+            rawAssistant: {
+                role: "assistant", content: text,
+                ...(toolCalls.length ? {
+                    tool_calls: toolCalls.map((c) => ({
+                        id: c.id, type: "function",
+                        function: { name: c.name, arguments: JSON.stringify(c.args) },
+                    })),
+                } : {}),
+            },
+        };
+    } catch (error) {
+        await recordUsage({ feature, provider: settings.provider, model: settings.model, status: "error", durationMs: Date.now() - started, error: error instanceof Error ? error.message : String(error) });
+        throw error;
+    }
 }

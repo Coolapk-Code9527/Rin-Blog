@@ -12,6 +12,7 @@ import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
 import { MODAL_Z_INDEX } from "../utils/modal-config";
 import { AvatarWithFallback } from "./avatar";
 import { Button, IconButton } from "./button";
+import { openAiAssistant } from "../utils/ai-assistant-event";
 
 
 export function Header({ children }: { children?: React.ReactNode }) {
@@ -665,6 +666,17 @@ function NavBar({ menu, onClick }: { menu: boolean, onClick?: () => void }) {
             <NavItem menu={menu} onClick={onClick} when={profile?.permission == true} title={t('settings.title')} iconKey="settings.title"
                 selected={location === "/settings"}
                 href="/settings" />
+            {profile?.permission == true && (
+                <button type="button"
+                    onClick={() => { onClick?.(); openAiAssistant(); }}
+                    className={menu
+                        ? "flex items-center gap-3 w-full min-h-touch px-3 py-2 rounded-lg text-sm text-ink-2 hover:bg-brand/10 hover:text-brand-text transition-colors"
+                        : "hidden lg:flex items-center gap-1 min-h-touch px-2 rounded-lg text-sm text-ink-2 hover:bg-brand/10 hover:text-brand-text transition-colors"}
+                    aria-label={t('ai.assistant_title', { defaultValue: 'AI 助手' })}>
+                    <i className="ri-sparkling-line" aria-hidden="true"></i>
+                    <span>{t('ai.assistant_title', { defaultValue: 'AI 助手' })}</span>
+                </button>
+            )}
         </div>
     )
 }
@@ -1160,6 +1172,14 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
                                         <span>{item.label}</span>
                                     </button>
                                 ))}
+                                {profile?.permission && (
+                                    <button type="button" role="menuitem"
+                                        onClick={() => { setIsOpen(false); openAiAssistant(); }}
+                                        className={menuItemClass}>
+                                        <i className="ri-sparkling-line text-brand-text" aria-hidden="true"></i>
+                                        <span>{t('ai.assistant_title', { defaultValue: 'AI 助手' })}</span>
+                                    </button>
+                                )}
                                 {adminItems.length > 0 && <div className="border-t border-line-subtle/60 my-1" aria-hidden="true"></div>}
                                 <button
                                     type="button"

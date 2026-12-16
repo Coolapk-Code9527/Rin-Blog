@@ -219,6 +219,11 @@ export async function ensureSchema(typ: Typ, db: string) {
         }
     }
 
+    // AI 助手 A期会话表（0013 同批，幂等建表）
+    await exec(typ, db, `CREATE TABLE IF NOT EXISTS ai_conversations (id integer PRIMARY KEY NOT NULL, title text DEFAULT '' NOT NULL, created_at integer DEFAULT (unixepoch()) NOT NULL, updated_at integer DEFAULT (unixepoch()) NOT NULL)`)
+    await exec(typ, db, `CREATE TABLE IF NOT EXISTS ai_messages (id integer PRIMARY KEY NOT NULL, conversation_id integer NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE, role text NOT NULL, content text NOT NULL, tool_calls text, created_at integer DEFAULT (unixepoch()) NOT NULL)`)
+    await exec(typ, db, `CREATE INDEX IF NOT EXISTS idx_ai_messages_conversation ON ai_messages(conversation_id, id)`)
+
     // 最后补索引：comments 可能刚重建（索引随旧表删除），此处统一收敛
     await ensureIndexes(typ, db)
 }

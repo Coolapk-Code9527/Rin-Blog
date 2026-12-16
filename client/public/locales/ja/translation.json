@@ -1438,6 +1438,24 @@
     "comment_published": "AI返信を公開しました",
     "comment_badge": "AI返信",
     "comment_pending_badge": "審査待ち下書き",
-    "comment_draft_btn": "AI下書き"
+    "comment_draft_btn": "AI下書き",
+    "assistant_title": "AIアシスタント",
+    "assistant_readonly": "読み取り専用",
+    "assistant_ctx_article": "現在の記事",
+    "assistant_ctx_writing": "執筆",
+    "assistant_ctx_files": "ファイル管理",
+    "assistant_history": "履歴",
+    "assistant_new": "新しい会話",
+    "assistant_delete": "会話を削除",
+    "assistant_no_history": "履歴はありません",
+    "assistant_hint": "日常の相談も、記事・ファイル・コメント・統計の検索もできます。今期は読み取り専用で、内容は変更されません。",
+    "assistant_chip_recent": "最近何を書いた？",
+    "assistant_chip_unreferenced": "参照されていないファイルは？",
+    "assistant_chip_pending": "承認待ちコメントは？",
+    "assistant_chip_stats": "ブログの状況は？",
+    "assistant_thinking": "考え中/検索中…",
+    "assistant_placeholder": "相談、またはブログデータを検索…",
+    "assistant_send": "送信",
+    "assistant_enabled": "AIアシスタント（読み取り専用検索+相談）"
   }
 }

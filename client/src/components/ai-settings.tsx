@@ -9,7 +9,7 @@ import { useToast } from "../hooks/useToast";
 interface AiSettingsState {
     enabled: boolean; provider: string; model: string; baseUrl: string;
     summaryAuto: boolean; writingEnabled: boolean; imageEnabled: boolean; imageModel: string;
-    commentMode: number; commentKeywords: string;
+    commentMode: number; commentKeywords: string; assistantEnabled: boolean;
     dailyLimit: number; dailyNeurons: number;
     budgetUsd: number; externalFreeTier: boolean;
 }
@@ -122,6 +122,10 @@ export function AiSettings() {
                 <label className="flex items-center gap-3 min-h-touch cursor-pointer">
                     <input type="checkbox" checked={form.writingEnabled ?? true} onChange={(e) => set("writingEnabled", e.target.checked)} className="w-5 h-5" />
                     <span className="text-sm text-ink">{t("ai.writing_enabled", { defaultValue: "写作优化（润色/扩写/缩写/标题/标签）" })}</span>
+                </label>
+                <label className="flex items-center gap-3 min-h-touch cursor-pointer">
+                    <input type="checkbox" checked={form.assistantEnabled ?? true} onChange={(e) => set("assistantEnabled", e.target.checked)} className="w-5 h-5" />
+                    <span className="text-sm text-ink">{t("ai.assistant_enabled", { defaultValue: "AI 助手抽屉（只读检索+日常讨论）" })}</span>
                 </label>
                 <label className="flex items-center gap-3 min-h-touch cursor-pointer">
                     <input type="checkbox" checked={form.imageEnabled ?? true} onChange={(e) => set("imageEnabled", e.target.checked)} className="w-5 h-5" />

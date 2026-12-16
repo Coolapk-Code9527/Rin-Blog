@@ -14,6 +14,8 @@ import { BackgroundProvider } from './context/BackgroundContext'
 import { BackgroundManager, GlassOverlay } from './components/BackgroundManager'
 import { FeedsPage } from './page/feeds'
 import { TOCHeader } from './components/toc-header'
+// AI 助手抽屉（A期只读）：管理员专属，按需加载不进访客首屏路径
+const AiAssistant = lazy(() => import('./components/ai-assistant').then((m) => ({ default: m.AiAssistant })))
 
 // 路由级分包：除首页外页面按需加载（writing 含 monaco、files 含 xlsx/mammoth/epub、
 // feed 含 markdown/mermaid 等重依赖不再进首屏主包）
@@ -681,6 +683,9 @@ function App() {
                 </div>
               )}
               <SimpleClickEffectCanvas />
+              {profile?.permission && (
+                <Suspense fallback={null}><AiAssistant /></Suspense>
+              )}
             </ProfileContext.Provider>
               </MusicProvider>
             </ExtendedConfigProvider>

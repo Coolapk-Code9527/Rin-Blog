@@ -1438,6 +1438,24 @@
     "comment_published": "AI 回覆已發布",
     "comment_badge": "AI 回覆",
     "comment_pending_badge": "待審草稿",
-    "comment_draft_btn": "AI 草稿"
+    "comment_draft_btn": "AI 草稿",
+    "assistant_title": "AI 助手",
+    "assistant_readonly": "唯讀",
+    "assistant_ctx_article": "目前文章",
+    "assistant_ctx_writing": "寫作頁",
+    "assistant_ctx_files": "檔案管理",
+    "assistant_history": "歷史會話",
+    "assistant_new": "新會話",
+    "assistant_delete": "刪除會話",
+    "assistant_no_history": "暫無歷史會話",
+    "assistant_hint": "可以日常討論，也可以讓我查文章、檔案、留言與統計。本期唯讀，不會改動任何內容。",
+    "assistant_chip_recent": "最近寫了什麼？",
+    "assistant_chip_unreferenced": "哪些檔案沒被引用？",
+    "assistant_chip_pending": "待審留言有哪些？",
+    "assistant_chip_stats": "部落格現在什麼情況？",
+    "assistant_thinking": "思考/查詢中…",
+    "assistant_placeholder": "聊聊，或讓我查部落格資料…",
+    "assistant_send": "傳送",
+    "assistant_enabled": "AI 助手抽屜（唯讀檢索+日常討論）"
   }
 }
