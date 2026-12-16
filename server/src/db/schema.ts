@@ -220,3 +220,26 @@ export const aiMessages = sqliteTable("ai_messages", {
     toolCalls: text("tool_calls"), // JSON [{name,args,summary}]
     createdAt: created_at,
 });
+
+// AI 助手 B期待确认卡：propose_* 只落卡不执行，管理员 confirm 才写库。
+// payload/snapshot/result 均 JSON 文本；snapshot 供 stale 复核与 undo 恢复，
+// 不对前端暴露。status: pending/executing/executed/rejected/expired/failed/
+// undoing/undone；danger: normal/high；expiresAt=创建+24h。
+export const aiPendingActions = sqliteTable("ai_pending_actions", {
+    id: integer("id").primaryKey(),
+    conversationId: integer("conversation_id")
+        .references(() => aiConversations.id, { onDelete: 'set null' }),
+    kind: text("kind").notNull(),
+    title: text("title").default("").notNull(),
+    summary: text("summary").default("").notNull(),
+    danger: text("danger").default("normal").notNull(),
+    status: text("status").default("pending").notNull(),
+    payload: text("payload").notNull(),
+    snapshot: text("snapshot"),
+    result: text("result"),
+    error: text("error"),
+    createdAt: created_at,
+    expiresAt: integer("expires_at", { mode: 'timestamp' }).notNull(),
+    updatedAt: updated_at,
+    executedAt: integer("executed_at", { mode: 'timestamp' }),
+});

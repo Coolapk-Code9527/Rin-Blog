@@ -125,7 +125,7 @@ export function AiSettings() {
                 </label>
                 <label className="flex items-center gap-3 min-h-touch cursor-pointer">
                     <input type="checkbox" checked={form.assistantEnabled ?? true} onChange={(e) => set("assistantEnabled", e.target.checked)} className="w-5 h-5" />
-                    <span className="text-sm text-ink">{t("ai.assistant_enabled", { defaultValue: "AI 助手抽屉（只读检索+日常讨论）" })}</span>
+                    <span className="text-sm text-ink">{t("ai.assistant_enabled", { defaultValue: "AI 助手抽屉（检索+讨论+待确认写操作）" })}</span>
                 </label>
                 <label className="flex items-center gap-3 min-h-touch cursor-pointer">
                     <input type="checkbox" checked={form.imageEnabled ?? true} onChange={(e) => set("imageEnabled", e.target.checked)} className="w-5 h-5" />

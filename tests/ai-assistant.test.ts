@@ -1,10 +1,12 @@
-// AI 助手 A期只读：tool_calls 解析、工具注册表只读边界、参数钳制、
-// 设置开关、admin-only 与访客零入口防回归。
+// AI 助手 A期只读 + B期待确认写：tool_calls 解析、工具注册表边界
+// （只读工具 + propose_* 写工具，无直接写工具）、参数钳制、设置开关、
+// admin-only 与访客零入口防回归。卡片执行/撤销集成测试见 ai-actions.test。
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { normalizeAiSettings, parseToolCalls } from "../server/src/utils/ai";
 import {
-    AI_TOOL_NAMES, clampLimit, executeAiTool, isReadOnlyTool,
+    AI_TOOL_NAMES, READ_ONLY_TOOL_NAMES, PROPOSE_TOOL_NAMES, clampLimit,
+    executeAiTool, isProposeTool, isReadOnlyTool,
     toolDefinitions, truncateToolResult, validId, TOOL_RESULT_LIMIT,
 } from "../server/src/utils/ai-tools";
 
@@ -30,15 +32,28 @@ describe("parseToolCalls", () => {
     });
 });
 
-describe("只读工具注册表边界", () => {
-    test("只有只读检索工具，无写/删除/发布/SQL/密钥工具", () => {
-        expect(AI_TOOL_NAMES.sort()).toEqual([
+describe("工具注册表边界（只读 + propose 写）", () => {
+    test("只读检索工具不变，写工具全部 propose_*，无直接写/删除/发布/SQL/密钥工具", () => {
+        expect([...READ_ONLY_TOOL_NAMES].sort()).toEqual([
             "get_article", "get_file_refs", "get_stats", "list_comments",
             "list_drafts", "list_files", "list_friends", "list_tags", "search_articles",
         ]);
+        expect([...PROPOSE_TOOL_NAMES].sort()).toEqual([
+            "propose_create_draft", "propose_delete_draft", "propose_delete_tag",
+            "propose_discard_comment_draft", "propose_publish_article",
+            "propose_publish_comment_draft", "propose_reply_comment",
+            "propose_set_tags", "propose_sync_file_refs",
+            "propose_unpublish_article", "propose_update_draft",
+        ]);
+        expect(AI_TOOL_NAMES.length).toBe(READ_ONLY_TOOL_NAMES.length + PROPOSE_TOOL_NAMES.length);
+        for (const name of PROPOSE_TOOL_NAMES) {
+            expect(isProposeTool(name)).toBe(true);
+            expect(isReadOnlyTool(name)).toBe(false);
+        }
         for (const forbidden of ["delete_article", "publish_article", "update_article",
-            "create_draft", "rename_file", "move_file", "run_sql", "get_settings", "update_settings"])
-            expect(isReadOnlyTool(forbidden)).toBe(false);
+            "create_draft", "delete_draft", "delete_tag", "set_tags", "reply_comment",
+            "rename_file", "move_file", "run_sql", "get_settings", "update_settings"])
+            expect(AI_TOOL_NAMES).not.toContain(forbidden);
     });
     test("toolDefinitions 为 function calling 格式", () => {
         const defs = toolDefinitions() as any[];
@@ -78,13 +93,25 @@ describe("设置与接线防回归", () => {
         expect(normalizeAiSettings({}).assistantEnabled).toBe(true);
         expect(normalizeAiSettings({ "ai.assistant_enabled": false }).assistantEnabled).toBe(false);
     });
-    test("/ai/chat admin-only + 工具上限 5 + 审计 feature", () => {
+    test("/ai/chat admin-only + 工具上限 5 + 审计 feature + actions 数组", () => {
         const svc = readFileSync("server/src/services/ai.ts", "utf8");
         expect(svc).toContain('.post("/chat"');
         expect(svc).toContain("assistantEnabled");
         expect(svc).toContain("toolTrace.length >= 5");
         expect(svc).toContain("chat:tool:${call.name}");
+        expect(svc).toContain("chat:action:${exec.action.kind}");
+        expect(svc).toContain("actions, usageToday");
+        expect(svc).toContain("待确认卡");
+        expect(svc).toContain("不得声称操作已完成");
         expect(svc).toContain('.delete("/chat/conversations/:id"');
+    });
+    test("B期 actions 接口 admin-only + confirmDanger", () => {
+        const svc = readFileSync("server/src/services/ai.ts", "utf8");
+        for (const route of ['.get("/actions"', '.post("/actions/:id/confirm"',
+            '.post("/actions/:id/reject"', '.post("/actions/:id/undo"'])
+            expect(svc).toContain(route);
+        expect(svc).toContain("confirmDanger");
+        expect(svc).toContain("chat:action:${r.kind}");
     });
     test("访客零入口：App 仅管理员挂载，header 入口仅 permission", () => {
         const app = readFileSync("client/src/App.tsx", "utf8");
@@ -94,8 +121,12 @@ describe("设置与接线防回归", () => {
         expect(header).toContain("openAiAssistant");
         expect(header).toContain("profile?.permission == true");
     });
-    test("会话表迁移 0013 + ensureSchema 双写", () => {
+    test("会话表迁移 0013 + 待确认卡迁移 0014 + ensureSchema/verify 双写", () => {
         expect(readFileSync("server/sql/0013.sql", "utf8")).toContain("ai_conversations");
         expect(readFileSync("scripts/fix-top-field.ts", "utf8")).toContain("ai_messages");
+        expect(readFileSync("server/sql/0014.sql", "utf8")).toContain("ai_pending_actions");
+        expect(readFileSync("scripts/fix-top-field.ts", "utf8")).toContain("ai_pending_actions");
+        expect(readFileSync("scripts/verify-schema.ts", "utf8")).toContain("ai_pending_actions");
+        expect(readFileSync("server/src/db/schema.ts", "utf8")).toContain("aiPendingActions");
     });
 });

@@ -1,12 +1,17 @@
-// AI 助手只读工具层（A期）：模型只能提出调用，服务端按白名单注册表
-// 校验参数后执行。全部只读——无写工具、无任意 SQL/URL、读不到密钥与
-// AI 设置；文章/评论/文件名是不可信数据，结果摘要化回填（列表钳制、
-// 正文节选），同时省 Neurons 与 D1 rows_read（走既有索引查询）。
+// AI 助手工具层（A期只读 + B期待确认写）：模型只能提出调用，服务端按
+// 白名单注册表校验参数后执行。只读工具直接检索；写操作只有 propose_*
+// 生成待确认卡（不动业务数据，管理员 confirm 才执行，见 ai-actions.ts），
+// 无直接写/删除/发布工具、无任意 SQL/URL、读不到密钥与 AI 设置；
+// 文章/评论/文件名是不可信数据，结果摘要化回填（列表钳制、正文节选），
+// 同时省 Neurons 与 D1 rows_read（走既有索引查询）。
 import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { comments, feedFiles, feedHashtags, feeds, files, friends, hashtags, visits } from "../db/schema";
 import { getDB } from "./di";
 import { markdownToPlainText } from "./markdown";
 import { usageToday } from "./ai";
+import {
+    PROPOSE_TOOL_NAMES, PROPOSE_TOOL_TO_KIND, proposeAction, type ActionCard,
+} from "./ai-actions";
 
 export const TOOL_RESULT_LIMIT = 6000; // 单工具结果回填上限（字符）
 export const TOOL_LIST_LIMIT = 20;
@@ -54,14 +59,16 @@ async function shapeArticles(rows: any[]) {
     }));
 }
 
+export type ToolContext = { conversationId?: number | null; uid?: number };
 type ToolDef = {
     description: string;
     parameters: Record<string, unknown>;
-    execute: (args: Record<string, unknown>) => Promise<unknown>;
+    execute: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>;
 };
-const obj = (properties: Record<string, unknown>) => ({ type: "object", properties });
+const obj = (properties: Record<string, unknown>, required: string[] = []) =>
+    ({ type: "object", properties, ...(required.length ? { required } : {}) });
 
-export const AI_TOOLS: Record<string, ToolDef> = {
+const READ_ONLY_TOOLS: Record<string, ToolDef> = {
     search_articles: {
         description: "按关键词/标签/状态检索文章（只读）。keyword 匹配标题/摘要/正文，status: all|published|draft|unlisted。",
         parameters: obj({
@@ -223,10 +230,10 @@ export const AI_TOOLS: Record<string, ToolDef> = {
         parameters: obj({ limit: { type: "number" } }),
         async execute(args) {
             const rows = await getDB().select({
-                name: hashtags.name, articles: sql<number>`COUNT(${feedHashtags.feedId})`,
+                id: hashtags.id, name: hashtags.name, articles: sql<number>`COUNT(${feedHashtags.feedId})`,
             }).from(hashtags).leftJoin(feedHashtags, eq(feedHashtags.hashtagId, hashtags.id))
                 .groupBy(hashtags.id).limit(clampLimit(args.limit, 20));
-            return { tags: rows.map((r) => ({ name: r.name, articles: Number(r.articles) })) };
+            return { tags: rows.map((r) => ({ id: r.id, name: r.name, articles: Number(r.articles) })) };
         },
     },
     list_friends: {
@@ -245,8 +252,74 @@ export const AI_TOOLS: Record<string, ToolDef> = {
     },
 };
 
+// B期写工具：全部 propose_*，只生成待确认卡不落业务库。描述里明示
+// 未确认不执行，防模型向主人谎称已完成；id 必须来自只读工具结果。
+const PROPOSE_DEFS: Record<string, { description: string; parameters: Record<string, unknown> }> = {
+    propose_create_draft: {
+        description: "提议新建草稿（只生成待确认卡，主人确认后才创建，不发布）。",
+        parameters: obj({ title: { type: "string" }, content: { type: "string" }, summary: { type: "string" }, tags: { type: "array", items: { type: "string" } } }, ["title", "content"]),
+    },
+    propose_update_draft: {
+        description: "提议修改草稿（仅草稿；只生成待确认卡）。至少给 title/content/summary/tags 之一。",
+        parameters: obj({ id: { type: "number" }, title: { type: "string" }, content: { type: "string" }, summary: { type: "string" }, tags: { type: "array", items: { type: "string" } } }, ["id"]),
+    },
+    propose_publish_article: {
+        description: "提议发布草稿文章（高危待确认卡，主人额外确认后才对外可见）。",
+        parameters: obj({ id: { type: "number" } }, ["id"]),
+    },
+    propose_unpublish_article: {
+        description: "提议下线已发布文章转回草稿（只生成待确认卡）。",
+        parameters: obj({ id: { type: "number" } }, ["id"]),
+    },
+    propose_delete_draft: {
+        description: "提议删除草稿（高危待确认卡；已发布文章不能删，先下线）。",
+        parameters: obj({ id: { type: "number" } }, ["id"]),
+    },
+    propose_set_tags: {
+        description: "提议设置文章标签（整表替换，空数组=清空；只生成待确认卡）。",
+        parameters: obj({ id: { type: "number" }, tags: { type: "array", items: { type: "string" } } }, ["id", "tags"]),
+    },
+    propose_delete_tag: {
+        description: "提议删除标签（id 或 name 来自 list_tags；有文章引用时高危）。只生成待确认卡。",
+        parameters: obj({ id: { type: "number" }, name: { type: "string" } }),
+    },
+    propose_publish_comment_draft: {
+        description: "提议发布待审 AI 评论草稿（高危待确认卡；content 可选为修改后文本）。",
+        parameters: obj({ id: { type: "number" }, content: { type: "string" } }, ["id"]),
+    },
+    propose_discard_comment_draft: {
+        description: "提议丢弃待审 AI 评论草稿（高危待确认卡，可撤销恢复）。",
+        parameters: obj({ id: { type: "number" } }, ["id"]),
+    },
+    propose_reply_comment: {
+        description: "提议以 AI 助手身份回复已发布评论（只生成待确认卡，确认后才发布；链接会被清洗）。",
+        parameters: obj({ commentId: { type: "number" }, content: { type: "string" } }, ["commentId", "content"]),
+    },
+    propose_sync_file_refs: {
+        description: "提议同步文章文件引用：增补缺失关联+清陈旧关联，不删文件（只生成待确认卡）。",
+        parameters: obj({ id: { type: "number" } }, ["id"]),
+    },
+};
+const PROPOSE_TOOLS: Record<string, ToolDef> = Object.fromEntries(
+    PROPOSE_TOOL_NAMES.map((name) => [name, {
+        ...PROPOSE_DEFS[name],
+        async execute(args: Record<string, unknown>, ctx: ToolContext) {
+            const r = await proposeAction(PROPOSE_TOOL_TO_KIND[name], args, ctx);
+            if (!r.ok) return { error: r.error };
+            return {
+                pendingAction: r.action,
+                note: "已生成待确认卡，尚未执行。必须告诉主人查看卡片并确认，不得声称操作已完成。",
+            };
+        },
+    }]),
+);
+
+export const AI_TOOLS: Record<string, ToolDef> = { ...READ_ONLY_TOOLS, ...PROPOSE_TOOLS };
 export const AI_TOOL_NAMES = Object.keys(AI_TOOLS);
-export const isReadOnlyTool = (name: string) => name in AI_TOOLS;
+export const READ_ONLY_TOOL_NAMES = Object.keys(READ_ONLY_TOOLS);
+export { PROPOSE_TOOL_NAMES };
+export const isReadOnlyTool = (name: string) => name in READ_ONLY_TOOLS;
+export const isProposeTool = (name: string) => name in PROPOSE_TOOLS;
 
 export function toolDefinitions() {
     return Object.entries(AI_TOOLS).map(([name, def]) => ({
@@ -256,15 +329,17 @@ export function toolDefinitions() {
 }
 
 // 执行单个工具：未知工具/参数错误返回 error 结果回填模型纠正，不抛错
-// 中断整轮；结果 JSON 化并截断。审计由服务层记 ai_usage。
+// 中断整轮；结果 JSON 化并截断。propose 成功时附带 action 卡片供服务层
+// 放入响应 actions 数组。审计由服务层记 ai_usage。
 export async function executeAiTool(
-    name: string, args: Record<string, unknown>,
-): Promise<{ ok: boolean; result: string; summary: string }> {
+    name: string, args: Record<string, unknown>, ctx: ToolContext = {},
+): Promise<{ ok: boolean; result: string; summary: string; action?: ActionCard }> {
     const def = AI_TOOLS[name];
-    if (!def) return { ok: false, result: JSON.stringify({ error: `未知工具 ${name}，本期只有只读工具` }), summary: "未知工具" };
+    if (!def) return { ok: false, result: JSON.stringify({ error: `未知工具 ${name}（写操作只能用 propose_* 生成待确认卡）` }), summary: "未知工具" };
     try {
-        const data = await def.execute(args && typeof args === "object" ? args : {});
+        const data = await def.execute(args && typeof args === "object" ? args : {}, ctx);
         const result = truncateToolResult(JSON.stringify(data));
+        const action = (data as any)?.pendingAction as ActionCard | undefined;
         const count = Array.isArray((data as any)?.articles) ? (data as any).articles.length
             : Array.isArray((data as any)?.files) ? (data as any).files.length
             : Array.isArray((data as any)?.comments) ? (data as any).comments.length
@@ -272,8 +347,9 @@ export async function executeAiTool(
             : Array.isArray((data as any)?.tags) ? (data as any).tags.length
             : Array.isArray((data as any)?.friends) ? (data as any).friends.length : null;
         const summary = (data as any)?.error ? String((data as any).error)
+            : action ? `已生成待确认卡 #${action.id}（${action.kind}，未执行）`
             : count !== null ? `查到 ${count} 条` : "已查询";
-        return { ok: !(data as any)?.error, result, summary };
+        return { ok: !(data as any)?.error, result, summary, action };
     } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         return { ok: false, result: JSON.stringify({ error: msg.slice(0, 200) }), summary: msg.slice(0, 80) };

@@ -224,6 +224,11 @@ export async function ensureSchema(typ: Typ, db: string) {
     await exec(typ, db, `CREATE TABLE IF NOT EXISTS ai_messages (id integer PRIMARY KEY NOT NULL, conversation_id integer NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE, role text NOT NULL, content text NOT NULL, tool_calls text, created_at integer DEFAULT (unixepoch()) NOT NULL)`)
     await exec(typ, db, `CREATE INDEX IF NOT EXISTS idx_ai_messages_conversation ON ai_messages(conversation_id, id)`)
 
+    // AI 助手 B期待确认卡（0014 同批，幂等建表；payload/snapshot/result 为 JSON）
+    await exec(typ, db, `CREATE TABLE IF NOT EXISTS ai_pending_actions (id integer PRIMARY KEY NOT NULL, conversation_id integer REFERENCES ai_conversations(id) ON DELETE SET NULL, kind text NOT NULL, title text DEFAULT '' NOT NULL, summary text DEFAULT '' NOT NULL, danger text DEFAULT 'normal' NOT NULL, status text DEFAULT 'pending' NOT NULL, payload text NOT NULL, snapshot text, result text, error text, created_at integer DEFAULT (unixepoch()) NOT NULL, expires_at integer NOT NULL, updated_at integer DEFAULT (unixepoch()) NOT NULL, executed_at integer)`)
+    await exec(typ, db, `CREATE INDEX IF NOT EXISTS idx_ai_pending_actions_status ON ai_pending_actions(status, id)`)
+    await exec(typ, db, `CREATE INDEX IF NOT EXISTS idx_ai_pending_actions_conversation ON ai_pending_actions(conversation_id, id)`)
+
     // 最后补索引：comments 可能刚重建（索引随旧表删除），此处统一收敛
     await ensureIndexes(typ, db)
 }
