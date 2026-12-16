@@ -47,35 +47,23 @@ async function getWebsiteStats(): Promise<WebsiteStats> {
     today.setHours(0, 0, 0, 0);
     const todayTimestamp = Math.floor(today.getTime() / 1000);
 
-    // 性能优化：使用Promise.all并行执行查询，减少总查询时间
-    const [totalStats, todayStats, firstVisit] = await Promise.all([
-      // 聚合查询所有统计数据
-      db
-        .select({
-          totalViews: sql<number>`COUNT(*)`,
-          totalVisitors: sql<number>`COUNT(DISTINCT ${visits.ip})`
-        })
-        .from(visits)
-        .then(result => result[0]),
-
-      // 查询今日统计数据
-      db
-        .select({
-          todayViews: sql<number>`COUNT(*)`,
-          todayVisitors: sql<number>`COUNT(DISTINCT ${visits.ip})`
-        })
-        .from(visits)
-        .where(sql`${visits.createdAt} >= ${todayTimestamp}`)
-        .then(result => result[0]),
-
-      // 计算运行天数 - 基于第一条访问记录
-      db
-        .select({
-          firstVisitTime: sql<number>`MIN(${visits.createdAt})`
-        })
-        .from(visits)
-        .then(result => result[0])
-    ]);
+    // D1 rows_read 治理（2026-12-16）：原三条查询各全表扫 visits 一遍
+    // （总计/今日/MIN），visits 1 万+ 行时每次重算烧 3.2 万 rows_read，
+    // 一天重算 138 次占免费档 500 万的约 80%。合并为一次条件聚合扫描，
+    // 走 idx_visits_created_ip 覆盖索引；配合 /stats/website 边缘缓存，
+    // 重算次数与单次成本同时压下来。
+    const [agg] = await db
+      .select({
+        totalViews: sql<number>`COUNT(*)`,
+        totalVisitors: sql<number>`COUNT(DISTINCT ${visits.ip})`,
+        todayViews: sql<number>`COALESCE(SUM(CASE WHEN ${visits.createdAt} >= ${todayTimestamp} THEN 1 ELSE 0 END), 0)`,
+        todayVisitors: sql<number>`COUNT(DISTINCT CASE WHEN ${visits.createdAt} >= ${todayTimestamp} THEN ${visits.ip} END)`,
+        firstVisitTime: sql<number | null>`MIN(${visits.createdAt})`,
+      })
+      .from(visits);
+    const totalStats = agg;
+    const todayStats = agg;
+    const firstVisit = agg;
 
     // 获取网站创建日期配置，优先使用配置的创建日期
     const config = ClientConfig();

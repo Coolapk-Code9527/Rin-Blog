@@ -5,6 +5,10 @@ export function edgeCacheable(request: Request): boolean {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path === '/config/client') return true;
+    // 页脚统计：公开聚合数据，原先不在边缘缓存名单，每页加载都可能回源
+    // 全表扫 visits 重算，是 D1 rows_read 打满的主因（2026-12-16）。
+    // 统计滞后 60s~10min（SWR）可接受，与列表 PV 滞后同口径。
+    if (path === '/stats/website') return true;
     if (path === '/tag' || path === '/tag/') return true;
     if (/^\/tag\/[^/]+$/.test(path)) return true;
     if (path === '/feed' || path === '/feed/' || path === '/feed/timeline') {
@@ -30,9 +34,16 @@ export function edgeFreshness(storedAtMs: number, nowMs: number): EdgeFreshness 
     return 'expired';
 }
 
+// 与 server.ts CORS 白名单保持一致：镜像域名各自的 CORS 头不同，
+// 必须分桶，否则先缓存的镜像响应头会被其他镜像拿到导致 CORS 失败
 const ALLOWED_ORIGINS = new Set([
     'https://blog.115694.xyz',
     'https://gblog.115694.xyz',
+    'https://vercel.blog.115694.xyz',
+    'https://fastly.blog.115694.xyz',
+    'https://one.blog.115694.xyz',
+    'https://rin-blog-f0y.pages.dev',
+    'https://115694.xyz',
 ]);
 
 export function edgeCacheKey(request: Request, version: number): Request {

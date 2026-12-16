@@ -93,6 +93,40 @@ async function rebuildComments(typ: Typ, db: string, cols: Map<string, any>) {
     }
 }
 
+// D1 rows_read 治理索引（2026-12-16，与 server/sql/0012.sql 同批）：
+// visits 是唯一大表（1 万+ 行），页脚统计/列表 PV·UV 全表扫曾一天烧满
+// 免费档 500 万 rows_read。覆盖索引让今日统计走范围扫、MIN 取首项、
+// PV·UV 不回表。纯 CREATE INDEX IF NOT EXISTS 可幂等表达，sql 链与此处双写。
+export const D1_INDEX_SQL: Record<string, string[]> = {
+    visits: [
+        `CREATE INDEX IF NOT EXISTS idx_visits_feed_ip ON visits(feed_id, ip)`,
+        `CREATE INDEX IF NOT EXISTS idx_visits_created_ip ON visits(created_at, ip)`,
+        // 旧单列索引被 (feed_id, ip) 前缀覆盖，删掉省插入索引写
+        `DROP INDEX IF EXISTS idx_visits_feed`,
+    ],
+    feeds: [`CREATE INDEX IF NOT EXISTS idx_feeds_alias ON feeds(alias)`],
+    hashtags: [`CREATE INDEX IF NOT EXISTS idx_hashtags_name ON hashtags(name)`],
+    users: [`CREATE INDEX IF NOT EXISTS idx_users_openid ON users(openid)`],
+    comments: [
+        `CREATE INDEX IF NOT EXISTS idx_comments_feed_status_created ON comments(feed_id, status, created_at)`,
+        `CREATE INDEX IF NOT EXISTS idx_comments_source_status_id ON comments(source, status, id)`,
+    ],
+    feed_files: [`CREATE INDEX IF NOT EXISTS idx_feed_files_file ON feed_files(file_id, feed_id)`],
+    ai_usage: [
+        `CREATE INDEX IF NOT EXISTS idx_ai_usage_created_neurons ON ai_usage(created_at, neurons_est)`,
+        `DROP INDEX IF EXISTS idx_ai_usage_created`,
+    ],
+}
+
+async function ensureIndexes(typ: Typ, db: string) {
+    for (const [table, sqls] of Object.entries(D1_INDEX_SQL)) {
+        if (!(await tableExists(typ, db, table))) continue
+        for (const sql of sqls) {
+            await exec(typ, db, sql)
+        }
+    }
+}
+
 export async function ensureSchema(typ: Typ, db: string) {
     // info 表 + migration_version 行（旧版只 UPDATE 不 INSERT，版本永远存不进去）
     await exec(typ, db, `CREATE TABLE IF NOT EXISTS info (key TEXT NOT NULL UNIQUE, value TEXT NOT NULL)`)
@@ -133,7 +167,7 @@ export async function ensureSchema(typ: Typ, db: string) {
     }
 
     await exec(typ, db, `CREATE TABLE IF NOT EXISTS ai_usage (id integer PRIMARY KEY NOT NULL, feature text NOT NULL, provider text NOT NULL, model text NOT NULL, status text NOT NULL, neurons_est integer DEFAULT 0 NOT NULL, duration_ms integer DEFAULT 0 NOT NULL, error text, feed_id integer, created_at integer DEFAULT (unixepoch()) NOT NULL)`)
-    await exec(typ, db, `CREATE INDEX IF NOT EXISTS idx_ai_usage_created ON ai_usage(created_at)`)
+    // ai_usage 索引并入 ensureIndexes 的覆盖索引 (created_at, neurons_est)
 
     if (await tableExists(typ, db, 'friends')) {
         const cols = await columns(typ, db, 'friends')
@@ -184,6 +218,9 @@ export async function ensureSchema(typ: Typ, db: string) {
             await exec(typ, db, `ALTER TABLE comments ADD COLUMN source TEXT DEFAULT 'user' NOT NULL`)
         }
     }
+
+    // 最后补索引：comments 可能刚重建（索引随旧表删除），此处统一收敛
+    await ensureIndexes(typ, db)
 }
 
 // 兼容旧调用点：收敛逻辑已并入 ensureSchema

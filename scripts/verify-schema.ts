@@ -21,7 +21,23 @@ const EXPECTED: Record<string, string[]> = {
   files: ["id", "path", "name", "size", "mime_type", "user_id", "thumbnail_hash", "width", "height", "access_level", "is_folder", "parent_path", "hash", "created_at", "modified_at"],
   info: ["key", "value"],
   ai_usage: ["id", "feature", "provider", "model", "status", "neurons_est", "duration_ms", "error", "feed_id", "created_at"],
+  visits: ["id", "feed_id", "ip", "created_at"],
+  feed_files: ["feed_id", "file_id", "relation_type", "display_order", "created_at"],
 };
+
+// D1 rows_read 治理索引（0012 / ensureSchema D1_INDEX_SQL）：缺失说明迁移未跑，
+// visits 全表扫会再次烧满免费档 rows_read
+const EXPECTED_INDEXES = [
+  "idx_visits_feed_ip",
+  "idx_visits_created_ip",
+  "idx_feeds_alias",
+  "idx_hashtags_name",
+  "idx_users_openid",
+  "idx_comments_feed_status_created",
+  "idx_comments_source_status_id",
+  "idx_feed_files_file",
+  "idx_ai_usage_created_neurons",
+];
 
 async function query(sql: string): Promise<any[]> {
   const out = await $`wrangler d1 execute ${DB_NAME} --${typ} --json --command ${sql}`.quiet().text();
@@ -71,6 +87,14 @@ const infoSql = tables.find((t) => t.name === "info")?.sql ?? "";
 if (infoSql && !/UNIQUE/i.test(infoSql)) {
   console.log("WARNING info 表无 UNIQUE 约束，migration_version/config 的 ON CONFLICT 会失败");
   problems++;
+}
+const indexRows = (await query(`SELECT name FROM sqlite_master WHERE type='index'`)) as any[];
+const indexNames = new Set(indexRows.map((r: any) => r.name));
+for (const idx of EXPECTED_INDEXES) {
+  if (!indexNames.has(idx)) {
+    console.log(`MISSING INDEX ${idx} (跑 bun scripts/migrate.ts 补齐)`);
+    problems++;
+  }
 }
 const version = await query(`SELECT value FROM info WHERE key='migration_version'`).catch(() => []);
 console.log(`migration_version = ${version[0]?.value ?? "(无)"}`);
