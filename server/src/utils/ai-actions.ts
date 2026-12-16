@@ -2,18 +2,21 @@
 // ai_pending_actions，不动业务数据），管理员 confirm 后服务端才执行真实
 // 写；reject 丢弃，executed 可 undo 按 snapshot 恢复。安全边界：
 // - 参数强校验：id 必须是正整数且目标真实存在（防模型编造 id），
-//   内容长度钳制，标签去重限量；update/delete 只允许草稿。
-// - danger=high（发布/删除/删有引用标签）confirm 必须带 confirmDanger。
+//   内容长度钳制，标签去重限量；删除文章只允许草稿（已发布先下线），
+//   编辑不限状态：草稿 normal、已发布/未列出 high（对外内容直接变化）。
+// - danger=high（发布/删除/改已发布/删有引用标签/删评论/删友链）
+//   confirm 必须带 confirmDanger。
 // - 仅 pending 可 confirm（条件更新 pending->executing 防重复执行），
 //   卡片 24h 过期失效；执行前按 snapshot 复核目标状态/内容 hash，
 //   已变化（stale）拒绝执行并标 failed，需重新 propose。
 // - 执行复用既有语义：摘要/封面预计算（feed-precompute）、标签绑定、
 //   文件引用同步（只增补缺失关联+清陈旧关联，永不删文件）、
 //   文章/标签/评论缓存清理。审计由服务层记 ai_usage chat:action:<kind>。
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
-    aiPendingActions, comments, feedFiles, feedHashtags, feeds, files, hashtags,
+    aiPendingActions, comments, feedFiles, feedHashtags, feeds, files, friends, hashtags,
 } from "../db/schema";
+import { isHttpUrl } from "./validation";
 import { contentHash, cleanCommentReply } from "./ai";
 import { PublicCache } from "./cache";
 import { getDB } from "./di";
@@ -22,9 +25,11 @@ import { extractFileReferences, filterFileReferences } from "./file-references";
 import { normalizePath } from "./s3";
 
 export const ACTION_KINDS = [
-    "create_draft", "update_draft", "publish_article", "unpublish_article",
-    "delete_draft", "set_tags", "delete_tag", "publish_comment_draft",
-    "discard_comment_draft", "reply_comment", "sync_file_refs",
+    "create_draft", "update_draft", "update_article", "publish_article",
+    "unpublish_article", "delete_draft", "set_tags", "delete_tag",
+    "rename_tag", "publish_comment_draft", "discard_comment_draft",
+    "reply_comment", "delete_comment", "sync_file_refs",
+    "create_friend", "update_friend", "delete_friend", "reorder_friends",
 ] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 export type ActionDanger = "normal" | "high";
@@ -34,7 +39,10 @@ export const ACTION_STATUSES = [
 
 export const PROPOSE_TOOL_TO_KIND: Record<string, ActionKind> = {
     propose_create_draft: "create_draft",
-    propose_update_draft: "update_draft",
+    // 旧工具名保留兼容（模型/历史习惯），与新名同映射 update_article：
+    // 编辑不限草稿/已发布，风险分级在 propose 时按状态定 danger。
+    propose_update_draft: "update_article",
+    propose_update_article: "update_article",
     propose_publish_article: "publish_article",
     propose_unpublish_article: "unpublish_article",
     propose_delete_draft: "delete_draft",
@@ -43,24 +51,63 @@ export const PROPOSE_TOOL_TO_KIND: Record<string, ActionKind> = {
     propose_publish_comment_draft: "publish_comment_draft",
     propose_discard_comment_draft: "discard_comment_draft",
     propose_reply_comment: "reply_comment",
+    propose_delete_comment: "delete_comment",
+    propose_rename_tag: "rename_tag",
     propose_sync_file_refs: "sync_file_refs",
+    propose_create_friend: "create_friend",
+    propose_update_friend: "update_friend",
+    propose_delete_friend: "delete_friend",
+    propose_reorder_friends: "reorder_friends",
 };
 export const PROPOSE_TOOL_NAMES = Object.keys(PROPOSE_TOOL_TO_KIND);
 
 export const ACTION_TTL_MS = 24 * 60 * 60 * 1000;
 export const LIMITS = {
     title: 200, content: 50000, summary: 500, tag: 50, tags: 20,
-    comment: 500, reply: 300,
+    comment: 500, reply: 300, alias: 100, cover: 500,
+    friendName: 20, friendDesc: 100, friendUrl: 500,
 } as const;
 
-// danger 判定（纯函数）：发布/删除恒 high；删标签仅有文章引用时 high
-// （无引用删空标签 normal）；其余 normal，卡片确认本身即闸门。
-export function dangerFor(kind: ActionKind, opts: { tagRefs?: number } = {}): ActionDanger {
+// danger 判定（纯函数）：发布/删除恒 high；编辑已发布/未列出文章 high
+// （对外可见内容确认后立即变化），编辑草稿 normal；删标签仅有文章
+// 引用时 high（无引用删空标签 normal）；其余 normal，卡片确认即闸门。
+export function dangerFor(
+    kind: ActionKind,
+    opts: { tagRefs?: number; published?: boolean } = {},
+): ActionDanger {
     if (kind === "publish_article" || kind === "publish_comment_draft"
-        || kind === "delete_draft" || kind === "discard_comment_draft") return "high";
+        || kind === "delete_draft" || kind === "discard_comment_draft"
+        || kind === "delete_comment" || kind === "delete_friend") return "high";
+    if ((kind === "update_article" || kind === "update_draft") && opts.published)
+        return "high";
     if (kind === "delete_tag") return (opts.tagRefs ?? 0) > 0 ? "high" : "normal";
     return "normal";
 }
+
+// 别名校验（纯函数）：空串=清除合法；禁空白/路径与查询字符、禁纯数字
+// （与 /feed/:id 数字 id 冲突）。返回归一化别名或 null（非法）。
+export function normalizeAlias(v: unknown): string | null {
+    if (typeof v !== "string") return null;
+    const alias = v.trim();
+    if (!alias) return "";
+    if (alias.length > LIMITS.alias || /[\s/?#\\]/.test(alias) || /^\d+$/.test(alias))
+        return null;
+    return alias;
+}
+// 封面校验：空串=清除回落正文首图；非空须 http/https 或站内绝对路径
+// （单斜杠开头，禁 // 协议相对与 .. 穿越），防 javascript:/data: 入库。
+export function validCover(v: unknown): string | null {
+    if (typeof v !== "string") return null;
+    const cover = v.trim();
+    if (!cover) return "";
+    if (cover.length > LIMITS.cover || /[\s\u0000-\u001f\u007f]/.test(cover)) return null;
+    if (isHttpUrl(cover)) return cover;
+    if (cover.startsWith("/") && !cover.startsWith("//") && !cover.includes(".."))
+        return cover;
+    return null;
+}
+const bool01 = (v: unknown): number | null =>
+    v === true || v === 1 ? 1 : v === false || v === 0 ? 0 : null;
 
 export function clampText(v: unknown, max: number): string {
     return typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -138,6 +185,12 @@ async function clearFeedCache(id: number, alias?: string | null) {
 async function clearCommentsCache(feedId: number) {
     try { await PublicCache().delete(`comments_feed:${feedId}`, false); } catch { /* 同上 */ }
 }
+async function clearFriendsCache() {
+    try { await PublicCache().delete("friends_list", false); } catch { /* 同上 */ }
+}
+const friendSnapshot = (f: any) => ({
+    ...f, createdAt: iso(f.createdAt), updatedAt: iso(f.updatedAt),
+});
 
 // ---- 标签绑定（与 services/tag.bindTagToPost 同语义：整表替换、
 // getOrCreate、限 20；此处本地实现避免 ai-actions -> tag -> feed -> ai
@@ -261,22 +314,36 @@ export async function proposeAction(
             if (!content) return err("content 不能为空");
             const tags = a.tags === undefined ? [] : normalizeTags(a.tags);
             if (!tags) return err("tags 必须是字符串数组");
+            const alias = a.alias === undefined ? "" : normalizeAlias(a.alias);
+            if (alias === null) return err("alias 不合法（禁空白/斜杠/纯数字，≤100 字）");
+            if (alias) {
+                const dup = await db.query.feeds.findFirst({ where: eq(feeds.alias, alias) });
+                if (dup) return err(`别名「${alias}」已被文章 ${dup.id} 占用`);
+            }
+            const cover = a.cover === undefined ? "" : validCover(a.cover);
+            if (cover === null) return err("cover 不合法（须 http/https 或站内 / 路径）");
+            const top = a.top === undefined ? 0 : bool01(a.top);
+            if (top === null) return err("top 必须是布尔值");
             payload = {
                 title: t, content, summary: clampText(a.summary, LIMITS.summary), tags,
+                alias, cover, top,
                 ...(rawContent.trim().length > LIMITS.content ? { truncated: true } : {}),
             };
             title = `新建草稿《${t}》`;
-            summary = `正文 ${content.length} 字${tags.length ? `，标签：${tags.join("、")}` : ""}。确认后才创建为草稿，不发布。`;
+            summary = `正文 ${content.length} 字${tags.length ? `，标签：${tags.join("、")}` : ""}${alias ? `，别名：${alias}` : ""}${top ? "，置顶" : ""}。确认后才创建为草稿，不发布。`;
             break;
         }
-        case "update_draft": {
+        case "update_draft":
+        case "update_article": {
             const r = await feedById(a.id);
             if ("error" in r) return err(r.error);
-            if (r.feed.draft !== 1) return err(`文章 ${r.feed.id} 已发布，只能修改草稿`);
+            const published = r.feed.draft !== 1;
+            danger = dangerFor(kind, { published });
             const has = (k: string) => Object.prototype.hasOwnProperty.call(a, k);
-            if (!has("title") && !has("content") && !has("summary") && !has("tags"))
-                return err("至少给出 title/content/summary/tags 之一");
-            payload = { id: r.feed.id };
+            const fields = ["title", "content", "summary", "tags", "alias", "top", "cover", "listed"];
+            if (!fields.some(has))
+                return err(`至少给出 ${fields.join("/")} 之一`);
+            payload = { id: r.feed.id, published };
             const changes: string[] = [];
             if (has("title")) {
                 payload.title = clampText(a.title, LIMITS.title);
@@ -288,7 +355,7 @@ export async function proposeAction(
                 payload.content = raw.trim().slice(0, LIMITS.content);
                 if (!payload.content) return err("content 不能为空");
                 if (raw.trim().length > LIMITS.content) payload.truncated = true;
-                changes.push(`正文→${payload.content.length} 字`);
+                changes.push(`正文 ${r.feed.content.length}→${payload.content.length} 字`);
             }
             if (has("summary")) {
                 payload.summary = clampText(a.summary, LIMITS.summary);
@@ -299,13 +366,43 @@ export async function proposeAction(
                 if (!payload.tags) return err("tags 必须是字符串数组");
                 changes.push(`标签→${payload.tags.join("、") || "（无）"}`);
             }
+            if (has("alias")) {
+                payload.alias = normalizeAlias(a.alias);
+                if (payload.alias === null) return err("alias 不合法（禁空白/斜杠/纯数字，≤100 字；空串=清除）");
+                if (payload.alias && payload.alias !== r.feed.alias) {
+                    const dup = await db.query.feeds.findFirst({ where: eq(feeds.alias, payload.alias) });
+                    if (dup && dup.id !== r.feed.id) return err(`别名「${payload.alias}」已被文章 ${dup.id} 占用`);
+                }
+                changes.push(payload.alias ? `别名→${payload.alias}` : "清除别名");
+            }
+            if (has("top")) {
+                payload.top = bool01(a.top);
+                if (payload.top === null) return err("top 必须是布尔值");
+                changes.push(payload.top ? "置顶" : "取消置顶");
+            }
+            if (has("cover")) {
+                payload.cover = validCover(a.cover);
+                if (payload.cover === null) return err("cover 不合法（须 http/https 或站内 / 路径；空串=清除回落首图）");
+                changes.push(payload.cover ? "更换封面" : "清除封面（回落正文首图）");
+            }
+            if (has("listed")) {
+                if (!published) return err("草稿不能改 listed（发布时自动列出；已发布才可在列出/未列出间切换）");
+                payload.listed = bool01(a.listed);
+                if (payload.listed === null) return err("listed 必须是布尔值");
+                changes.push(payload.listed ? "列出（首页可见）" : "未列出（仅直链可见）");
+            }
             snapshot = await feedSnapshot(db, r.feed);
             payload.before = {
                 title: r.feed.title, summary: r.feed.summary,
                 tags: snapshot.tags, contentChars: r.feed.content.length,
+                alias: r.feed.alias, top: r.feed.top, cover: r.feed.cover,
+                listed: r.feed.listed, draft: r.feed.draft,
             };
-            title = `修改草稿《${r.feed.title || r.feed.id}》`;
-            summary = `${changes.join("；")}。确认后才写入草稿。`;
+            const stateLabel = r.feed.draft === 1 ? "草稿" : r.feed.listed ? "已发布" : "未列出";
+            title = `修改${stateLabel}文章《${r.feed.title || r.feed.id}》`;
+            summary = `${changes.join("；")}。${published
+                ? "该文章对外可见，确认后立即生效（高危，需额外确认；执行后可撤销恢复）。"
+                : "确认后才写入草稿。"}`;
             break;
         }
         case "publish_article":
@@ -401,6 +498,138 @@ export async function proposeAction(
             summary = `以 AI 助手身份回复：「${content.slice(0, 80)}」。确认后才发布。`;
             break;
         }
+        case "rename_tag": {
+            const id = validActionId(a.id);
+            const name = clampText(a.name, LIMITS.tag);
+            const tag = id
+                ? await db.query.hashtags.findFirst({ where: eq(hashtags.id, id) })
+                : name
+                    ? await db.query.hashtags.findFirst({ where: eq(hashtags.name, name) })
+                    : null;
+            if (!tag) return err("标签不存在（id/name 须来自 list_tags 结果，不得编造）");
+            const has = (k: string) => Object.prototype.hasOwnProperty.call(a, k);
+            if (!has("newName") && !has("description"))
+                return err("至少给出 newName/description 之一");
+            payload = { id: tag.id, name: tag.name };
+            const changes: string[] = [];
+            if (has("newName")) {
+                payload.newName = clampText(a.newName, LIMITS.tag).replace(/^#+/, "").trim();
+                if (!payload.newName) return err("newName 不能为空");
+                if (payload.newName !== tag.name) {
+                    const dup = await db.query.hashtags.findFirst({ where: eq(hashtags.name, payload.newName) });
+                    if (dup) return err(`标签「${payload.newName}」已存在（id ${dup.id}），改名会冲突；如需合并请逐篇 set_tags 后删旧标签`);
+                }
+                changes.push(`「${tag.name}」→「${payload.newName}」`);
+            }
+            if (has("description")) {
+                payload.description = clampText(a.description, 200);
+                changes.push(payload.description ? "更新描述" : "清空描述");
+            }
+            snapshot = { tag: { id: tag.id, name: tag.name, description: tag.description } };
+            title = `修改标签「${tag.name}」`;
+            summary = `${changes.join("；")}。确认后才执行（文章绑定不变）。`;
+            break;
+        }
+        case "delete_comment": {
+            const id = validActionId(a.id);
+            if (!id) return err("id 必须是正整数（须来自 list_comments 结果）");
+            const row = await db.query.comments.findFirst({ where: eq(comments.id, id) });
+            if (!row) return err(`评论 ${id} 不存在`);
+            if (row.status === "pending")
+                return err("待审 AI 草稿请用 propose_discard_comment_draft 丢弃");
+            const children = await db.select({ id: comments.id }).from(comments)
+                .where(eq(comments.parentId, id));
+            snapshot = { comment: commentSnapshot(row), childIds: children.map((c: any) => c.id) };
+            payload = {
+                id: row.id, feedId: row.feedId, nickname: row.nickname,
+                content: row.content.slice(0, 200), childCount: children.length,
+            };
+            title = `删除评论（${row.nickname || "访客"}）`;
+            summary = `「${row.content.slice(0, 80)}」${children.length ? `，其 ${children.length} 条回复将提升为根评论` : ""}。确认后删除（高危，需额外确认；可撤销恢复）。`;
+            break;
+        }
+        case "create_friend":
+        case "update_friend": {
+            const has = (k: string) => Object.prototype.hasOwnProperty.call(a, k);
+            let exist: any = null;
+            if (kind === "update_friend") {
+                const id = validActionId(a.id);
+                if (!id) return err("id 必须是正整数（须来自 list_friends 结果）");
+                exist = await db.query.friends.findFirst({ where: eq(friends.id, id) });
+                if (!exist) return err(`友链 ${id} 不存在`);
+                if (!["name", "desc", "avatar", "url", "accepted"].some(has))
+                    return err("至少给出 name/desc/avatar/url/accepted 之一");
+            }
+            payload = kind === "update_friend" ? { id: exist.id } : {};
+            const changes: string[] = [];
+            const textField = (k: string, max: number, required: boolean) => {
+                if (kind === "create_friend" && !has(k)) return required ? `${k} 不能为空` : null;
+                if (!has(k)) return null;
+                const v = clampText(a[k], max);
+                if (required && !v) return `${k} 不能为空`;
+                payload[k] = v;
+                changes.push(`${k}→${v.slice(0, 60) || "（空）"}`);
+                return null;
+            };
+            for (const [k, max, req] of [
+                ["name", LIMITS.friendName, true], ["desc", LIMITS.friendDesc, kind === "create_friend"],
+                ["avatar", LIMITS.friendUrl, true], ["url", LIMITS.friendUrl, true],
+            ] as const) {
+                const e = textField(k, max, req);
+                if (e) return err(e);
+            }
+            if (kind === "create_friend" && (payload.avatar.length > 100 || payload.url.length > 100))
+                return err("新建友链 avatar/url ≤100 字（与友链申请接口同限）");
+            for (const k of ["url", "avatar"] as const) {
+                if (payload[k] !== undefined && !isHttpUrl(payload[k]))
+                    return err(`${k} 必须是 http/https URL`);
+            }
+            if (has("accepted") || kind === "create_friend") {
+                const accepted = a.accepted === undefined ? 1 : bool01(a.accepted);
+                if (accepted === null) return err("accepted 必须是布尔值");
+                payload.accepted = accepted;
+                changes.push(accepted ? "已通过（前台可见）" : "未通过（前台隐藏）");
+            }
+            if (exist) {
+                snapshot = { friend: friendSnapshot(exist) };
+                payload.before = {
+                    name: exist.name, desc: exist.desc, avatar: exist.avatar,
+                    url: exist.url, accepted: exist.accepted,
+                };
+                title = `修改友链「${exist.name}」`;
+                summary = `${changes.join("；")}。确认后才执行。`;
+            } else {
+                title = `新建友链「${payload.name}」`;
+                summary = `${payload.url}，${payload.accepted ? "已通过前台可见" : "未通过前台隐藏"}。确认后才创建（排到末尾）。`;
+            }
+            break;
+        }
+        case "delete_friend": {
+            const id = validActionId(a.id);
+            if (!id) return err("id 必须是正整数（须来自 list_friends 结果）");
+            const exist = await db.query.friends.findFirst({ where: eq(friends.id, id) });
+            if (!exist) return err(`友链 ${id} 不存在`);
+            snapshot = { friend: friendSnapshot(exist) };
+            payload = { id: exist.id, name: exist.name, url: exist.url };
+            title = `删除友链「${exist.name}」`;
+            summary = `${exist.url}。确认后删除（高危，需额外确认；可撤销恢复）。`;
+            break;
+        }
+        case "reorder_friends": {
+            if (!Array.isArray(a.ids) || !a.ids.length || a.ids.length > 500)
+                return err("ids 必须是 1–500 个友链 id 的数组（目标顺序，来自 list_friends）");
+            const ids = a.ids.map((v: unknown) => validActionId(v));
+            if (ids.some((v: number | null) => !v)) return err("ids 必须全部是正整数");
+            if (new Set(ids).size !== ids.length) return err("ids 不能重复");
+            const rows = await db.select().from(friends).where(inArray(friends.id, ids as number[]));
+            if (rows.length !== ids.length) return err("ids 含不存在的友链（不得编造）");
+            const byId = new Map(rows.map((r: any) => [r.id, r]));
+            snapshot = { sorts: (ids as number[]).map((id) => ({ id, sort: byId.get(id).sort })) };
+            payload = { ids, names: (ids as number[]).map((id) => byId.get(id).name) };
+            title = "调整友链顺序";
+            summary = `新顺序：${payload.names.join(" → ")}。确认后才执行（未列出的友链顺序不变）。`;
+            break;
+        }
         case "sync_file_refs": {
             const r = await feedById(a.id ?? a.feedId);
             if ("error" in r) return err(r.error);
@@ -478,7 +707,14 @@ async function executeAction(db: any, row: any, uid: number): Promise<any> {
     switch (kind) {
         case "create_draft": {
             const precomputed = computeSummaryCover(payload.content, payload.summary);
-            const resolvedCover = resolveCover({ precomputedCover: precomputed.cover });
+            const resolvedCover = resolveCover({
+                cover: payload.cover || undefined, coverSource: "manual",
+                precomputedCover: precomputed.cover,
+            });
+            if (payload.alias) {
+                const dup = await db.query.feeds.findFirst({ where: eq(feeds.alias, payload.alias) });
+                if (dup) stale(`别名「${payload.alias}」已被文章 ${dup.id} 占用`);
+            }
             const now = new Date();
             const inserted = await db.insert(feeds).values({
                 title: payload.title, content: payload.content,
@@ -487,7 +723,8 @@ async function executeAction(db: any, row: any, uid: number): Promise<any> {
                 contentHash: await contentHash(payload.content),
                 aiSummaryStatus: payload.summary ? "done" : "idle",
                 cover: resolvedCover.cover, coverSource: resolvedCover.coverSource,
-                uid, alias: null, listed: 0, draft: 1,
+                uid, alias: payload.alias || null, top: payload.top ?? 0,
+                listed: 0, draft: 1,
                 createdAt: now, updatedAt: now,
             }).returning({ id: feeds.id });
             const feedId = inserted[0].id;
@@ -496,21 +733,33 @@ async function executeAction(db: any, row: any, uid: number): Promise<any> {
             await clearFeedCache(feedId);
             return { feedId, status: "draft", fileRefs: refs };
         }
-        case "update_draft": {
+        case "update_draft":
+        case "update_article": {
             const feed = await getFeed(payload.id);
-            if (!feed) stale("草稿已不存在");
-            if (feed.draft !== 1) stale("文章已发布，不再是草稿");
+            if (!feed) stale("文章已不存在");
+            // 状态须与 propose 时一致：草稿卡不能在发布后偷偷改已发布，
+            // 已发布卡也不能在下线后按高危口径执行（重新 propose 定级）
+            if (feed.draft !== snapshot.feed.draft || feed.listed !== snapshot.feed.listed)
+                stale("文章发布状态已变化");
             if ((await contentHash(feed.content)) !== snapshot.contentHash
                 || feed.title !== snapshot.feed.title
                 || (feed.summary || "") !== (snapshot.feed.summary || "")
+                || (feed.alias || "") !== (snapshot.feed.alias || "")
+                || feed.top !== snapshot.feed.top
+                || (feed.cover || "") !== (snapshot.feed.cover || "")
                 || !sameSet(await tagsOfFeed(db, feed.id), snapshot.tags))
-                stale("草稿已被修改");
+                stale("文章已被修改");
+            if (payload.alias) {
+                const dup = await db.query.feeds.findFirst({ where: eq(feeds.alias, payload.alias) });
+                if (dup && dup.id !== feed.id) stale(`别名「${payload.alias}」已被文章 ${dup.id} 占用`);
+            }
             const content = payload.content ?? feed.content;
             const summaryInput = payload.summary !== undefined ? payload.summary : feed.summary;
             const precomputed = computeSummaryCover(content, summaryInput);
             const resolvedSource = payload.summary === undefined ? feed.summarySource
                 : !payload.summary ? "excerpt" : "ai";
             const resolvedCover = resolveCover({
+                cover: payload.cover, coverSource: "manual",
                 existingCover: feed.cover, existingSource: feed.coverSource,
                 precomputedCover: precomputed.cover,
             });
@@ -523,12 +772,22 @@ async function executeAction(db: any, row: any, uid: number): Promise<any> {
                     : newHash !== snapshot.contentHash && resolvedSource !== "manual" ? "idle"
                     : feed.aiSummaryStatus,
                 cover: resolvedCover.cover, coverSource: resolvedCover.coverSource,
+                alias: payload.alias !== undefined ? (payload.alias || null) : feed.alias,
+                top: payload.top !== undefined ? payload.top : feed.top,
+                listed: payload.listed !== undefined ? payload.listed : feed.listed,
                 updatedAt: new Date(),
             }).where(eq(feeds.id, feed.id));
             if (payload.tags) await bindTags(db, feed.id, payload.tags);
             if (payload.content !== undefined) await syncFileRefs(db, feed.id, content);
             await clearFeedCache(feed.id, feed.alias);
-            return { feedId: feed.id, status: "draft" };
+            if (payload.alias !== undefined && payload.alias !== feed.alias)
+                await clearFeedCache(feed.id, payload.alias || null);
+            return {
+                feedId: feed.id,
+                status: feed.draft === 1 ? "draft"
+                    : (payload.listed ?? feed.listed) ? "published" : "unlisted",
+                contentChanged: newHash !== snapshot.contentHash,
+            };
         }
         case "publish_article":
         case "unpublish_article": {
@@ -615,6 +874,95 @@ async function executeAction(db: any, row: any, uid: number): Promise<any> {
             await clearCommentsCache(parent.feedId);
             return { commentId: inserted[0].id, feedId: parent.feedId, parentId: parent.id };
         }
+        case "rename_tag": {
+            const tag = await db.query.hashtags.findFirst({ where: eq(hashtags.id, payload.id) });
+            if (!tag) stale("标签已不存在");
+            if (tag.name !== snapshot.tag.name
+                || (tag.description || "") !== (snapshot.tag.description || ""))
+                stale("标签已被修改");
+            if (payload.newName && payload.newName !== tag.name) {
+                const dup = await db.query.hashtags.findFirst({ where: eq(hashtags.name, payload.newName) });
+                if (dup) stale(`标签「${payload.newName}」已存在`);
+            }
+            await db.update(hashtags).set({
+                name: payload.newName ?? tag.name,
+                description: payload.description !== undefined
+                    ? (payload.description || null) : tag.description,
+                updatedAt: new Date(),
+            }).where(eq(hashtags.id, tag.id));
+            try {
+                const cache = PublicCache();
+                await cache.deletePrefix("feeds_");
+                await cache.delete("tags_list", false);
+            } catch { /* TTL 收敛 */ }
+            return { tagId: tag.id, name: payload.newName ?? tag.name };
+        }
+        case "delete_comment": {
+            const row2 = await db.query.comments.findFirst({ where: eq(comments.id, payload.id) });
+            if (!row2) stale("评论已不存在");
+            if (row2.status !== snapshot.comment.status
+                || row2.content !== snapshot.comment.content)
+                stale("评论已被修改");
+            // 回复提升为根评论（与 FK ON DELETE SET NULL 同语义，显式写
+            // 保证无 FK 约束的环境也一致；undo 按 childIds 恢复父级）
+            for (const childId of snapshot.childIds ?? [])
+                await db.update(comments).set({ parentId: null })
+                    .where(eq(comments.id, childId));
+            await db.delete(comments).where(eq(comments.id, row2.id));
+            await clearCommentsCache(row2.feedId);
+            return { commentId: row2.id, feedId: row2.feedId, deleted: true };
+        }
+        case "create_friend": {
+            const maxRow = await db.select({ m: sql<number>`COALESCE(MAX(${friends.sort}), 0)` }).from(friends);
+            const inserted = await db.insert(friends).values({
+                name: payload.name, desc: payload.desc, avatar: payload.avatar,
+                url: payload.url, uid, accepted: payload.accepted ?? 1,
+                sort: (maxRow[0]?.m ?? 0) + 10,
+            }).returning({ id: friends.id });
+            await clearFriendsCache();
+            return { friendId: inserted[0].id, name: payload.name };
+        }
+        case "update_friend": {
+            const exist = await db.query.friends.findFirst({ where: eq(friends.id, payload.id) });
+            if (!exist) stale("友链已不存在");
+            const b = snapshot.friend;
+            if (exist.name !== b.name || (exist.desc || "") !== (b.desc || "")
+                || exist.avatar !== b.avatar || exist.url !== b.url
+                || exist.accepted !== b.accepted)
+                stale("友链已被修改");
+            await db.update(friends).set({
+                name: payload.name ?? exist.name,
+                desc: payload.desc !== undefined ? payload.desc : exist.desc,
+                avatar: payload.avatar ?? exist.avatar,
+                url: payload.url ?? exist.url,
+                accepted: payload.accepted !== undefined ? payload.accepted : exist.accepted,
+                updatedAt: new Date(),
+            }).where(eq(friends.id, exist.id));
+            await clearFriendsCache();
+            return { friendId: exist.id, name: payload.name ?? exist.name };
+        }
+        case "delete_friend": {
+            const exist = await db.query.friends.findFirst({ where: eq(friends.id, payload.id) });
+            if (!exist) stale("友链已不存在");
+            if (exist.name !== snapshot.friend.name || exist.url !== snapshot.friend.url)
+                stale("友链已被修改");
+            await db.delete(friends).where(eq(friends.id, exist.id));
+            await clearFriendsCache();
+            return { friendId: exist.id, deleted: true };
+        }
+        case "reorder_friends": {
+            const rows = await db.select().from(friends)
+                .where(inArray(friends.id, payload.ids));
+            if (rows.length !== payload.ids.length) stale("友链已被删除");
+            const byId = new Map<number, any>(rows.map((r: any) => [r.id, r]));
+            for (const item of snapshot.sorts)
+                if (byId.get(item.id)?.sort !== item.sort) stale("友链顺序已被修改");
+            for (let i = 0; i < payload.ids.length; i++)
+                await db.update(friends).set({ sort: (i + 1) * 10, updatedAt: new Date() })
+                    .where(eq(friends.id, payload.ids[i]));
+            await clearFriendsCache();
+            return { ids: payload.ids };
+        }
         case "sync_file_refs": {
             const feed = await getFeed(payload.id);
             if (!feed) stale("文章已不存在");
@@ -642,9 +990,13 @@ async function undoNeedsDanger(db: any, row: any): Promise<string | null> {
         if (feed && (await contentHash(feed.content)) !== (await contentHash(payload.content || "")))
             return "该草稿内容已被修改，撤销将删除修改后内容，需 confirmDanger";
     }
-    if (row.kind === "update_draft") {
+    if (row.kind === "update_draft" || row.kind === "update_article") {
         const feed = await db.query.feeds.findFirst({ where: eq(feeds.id, payload.id) });
         if (feed && feed.draft === 0) return "该文章已发布，撤销将改动已发布内容，需 confirmDanger";
+    }
+    if (row.kind === "create_friend" && result.friendId) {
+        const friend = await db.query.friends.findFirst({ where: eq(friends.id, result.friendId) });
+        if (friend && friend.accepted) return "该友链已通过且前台可见，撤销将删除它，需 confirmDanger";
     }
     if (row.kind === "reply_comment") return "撤销将删除已发布的 AI 回复，需 confirmDanger";
     return null;
@@ -666,7 +1018,8 @@ async function undoActionExec(db: any, row: any): Promise<any> {
             }
             return { feedId: result.feedId ?? null, deleted: !!feed };
         }
-        case "update_draft": {
+        case "update_draft":
+        case "update_article": {
             const feed = await getFeed(payload.id);
             if (!feed) throw new Error("文章已不存在，无法撤销");
             const s = snapshot.feed;
@@ -674,7 +1027,8 @@ async function undoActionExec(db: any, row: any): Promise<any> {
                 title: s.title, content: s.content, summary: s.summary,
                 summarySource: s.summarySource, contentHash: s.contentHash,
                 aiSummaryStatus: s.aiSummaryStatus, cover: s.cover,
-                coverSource: s.coverSource, updatedAt: new Date(),
+                coverSource: s.coverSource, alias: s.alias, top: s.top,
+                listed: s.listed, updatedAt: new Date(),
             }).where(eq(feeds.id, feed.id));
             await bindTags(db, feed.id, snapshot.tags);
             await restoreFileRefs(db, feed.id, snapshot.fileRefs);
@@ -787,6 +1141,85 @@ async function undoActionExec(db: any, row: any): Promise<any> {
                 await clearCommentsCache(row2.feedId);
             }
             return { commentId: result.commentId ?? null, deleted: !!row2 };
+        }
+        case "rename_tag": {
+            const s = snapshot.tag;
+            const tag = await db.query.hashtags.findFirst({ where: eq(hashtags.id, s.id) });
+            if (!tag) throw new Error("标签已不存在，无法撤销");
+            if (tag.name !== s.name) {
+                const dup = await db.query.hashtags.findFirst({ where: eq(hashtags.name, s.name) });
+                if (dup) throw new Error(`标签「${s.name}」已被占用，无法恢复原名`);
+            }
+            await db.update(hashtags).set({
+                name: s.name, description: s.description, updatedAt: new Date(),
+            }).where(eq(hashtags.id, s.id));
+            try {
+                const cache = PublicCache();
+                await cache.deletePrefix("feeds_");
+                await cache.delete("tags_list", false);
+            } catch { /* TTL 收敛 */ }
+            return { tagId: s.id, name: s.name, restored: true };
+        }
+        case "delete_comment": {
+            const c = snapshot.comment;
+            const exist = await db.query.comments.findFirst({ where: eq(comments.id, c.id) });
+            if (!exist) {
+                if (!(await getFeed(c.feedId))) throw new Error("所属文章已不存在，无法恢复评论");
+                const parent = c.parentId
+                    ? await db.query.comments.findFirst({ where: eq(comments.id, c.parentId) }) : null;
+                await db.insert(comments).values({
+                    id: c.id, feedId: c.feedId, userId: c.userId,
+                    parentId: parent ? c.parentId : null, nickname: c.nickname,
+                    status: c.status, source: c.source, content: c.content,
+                    createdAt: new Date(c.createdAt), updatedAt: new Date(),
+                });
+                for (const childId of snapshot.childIds ?? [])
+                    await db.update(comments).set({ parentId: c.id })
+                        .where(eq(comments.id, childId));
+            }
+            await clearCommentsCache(c.feedId);
+            return { commentId: c.id, restored: true };
+        }
+        case "create_friend": {
+            const friend = result.friendId
+                ? await db.query.friends.findFirst({ where: eq(friends.id, result.friendId) }) : null;
+            if (friend) {
+                await db.delete(friends).where(eq(friends.id, friend.id));
+                await clearFriendsCache();
+            }
+            return { friendId: result.friendId ?? null, deleted: !!friend };
+        }
+        case "update_friend": {
+            const s = snapshot.friend;
+            const friend = await db.query.friends.findFirst({ where: eq(friends.id, s.id) });
+            if (!friend) throw new Error("友链已不存在，无法撤销");
+            await db.update(friends).set({
+                name: s.name, desc: s.desc, avatar: s.avatar, url: s.url,
+                accepted: s.accepted, updatedAt: new Date(),
+            }).where(eq(friends.id, s.id));
+            await clearFriendsCache();
+            return { friendId: s.id, restored: true };
+        }
+        case "delete_friend": {
+            const s = snapshot.friend;
+            const exist = await db.query.friends.findFirst({ where: eq(friends.id, s.id) });
+            if (!exist) {
+                await db.insert(friends).values({
+                    id: s.id, name: s.name, desc: s.desc, avatar: s.avatar,
+                    url: s.url, uid: s.uid, accepted: s.accepted,
+                    health: s.health, sort: s.sort,
+                    createdAt: new Date(s.createdAt), updatedAt: new Date(),
+                });
+            }
+            await clearFriendsCache();
+            return { friendId: s.id, restored: true };
+        }
+        case "reorder_friends": {
+            for (const item of snapshot.sorts)
+                await db.update(friends).set({ sort: item.sort, updatedAt: new Date() })
+                    .where(eq(friends.id, item.id));
+            await clearFriendsCache();
+            return { restored: true };
         }
         case "sync_file_refs": {
             const feed = await getFeed(payload.id);

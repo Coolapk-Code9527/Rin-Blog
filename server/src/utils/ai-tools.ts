@@ -9,6 +9,7 @@ import { comments, feedFiles, feedHashtags, feeds, files, friends, hashtags, vis
 import { getDB } from "./di";
 import { markdownToPlainText } from "./markdown";
 import { usageToday } from "./ai";
+import { ClientConfig } from "./cache";
 import {
     PROPOSE_TOOL_NAMES, PROPOSE_TOOL_TO_KIND, proposeAction, type ActionCard,
 } from "./ai-actions";
@@ -54,7 +55,7 @@ async function shapeArticles(rows: any[]) {
     return rows.map((r) => ({
         id: r.id, title: r.title, summary: (r.summary || "").slice(0, 200),
         status: r.draft ? "draft" : r.listed ? "published" : "unlisted",
-        top: !!r.top, tags: tags.get(r.id) ?? [],
+        alias: r.alias || null, top: !!r.top, tags: tags.get(r.id) ?? [],
         createdAt: iso(r.createdAt), updatedAt: iso(r.updatedAt),
     }));
 }
@@ -89,14 +90,14 @@ const READ_ONLY_TOOLS: Record<string, ToolDef> = {
             else if (status === "draft") conds.push(eq(feeds.draft, 1));
             else if (status === "unlisted") conds.push(eq(feeds.draft, 0), eq(feeds.listed, 0));
             else if (status !== "all") return { error: `未知 status: ${status}` };
-            let rows = await db.select(articleCols).from(feeds)
+            const tag = str(args.tag, 50);
+            if (tag) conds.push(inArray(feeds.id,
+                db.select({ feedId: feedHashtags.feedId }).from(feedHashtags)
+                    .innerJoin(hashtags, eq(feedHashtags.hashtagId, hashtags.id))
+                    .where(eq(hashtags.name, tag))));
+            const rows = await db.select(articleCols).from(feeds)
                 .where(conds.length ? and(...conds) : undefined)
                 .orderBy(desc(feeds.updatedAt)).limit(clampLimit(args.limit));
-            const tag = str(args.tag, 50);
-            if (tag) {
-                const shaped = await shapeArticles(rows);
-                return { articles: shaped.filter((a) => a.tags.includes(tag)) };
-            }
             return { articles: await shapeArticles(rows) };
         },
     },
@@ -110,7 +111,8 @@ const READ_ONLY_TOOLS: Record<string, ToolDef> = {
             if (!row) return { error: `文章 ${id} 不存在` };
             const [shaped] = await shapeArticles([row]);
             return {
-                ...shaped, summarySource: row.summarySource, cover: row.cover || null,
+                ...shaped, summarySource: row.summarySource,
+                cover: row.cover || null, coverSource: row.coverSource,
                 contentChars: row.content.length,
                 ...(args.includeContent ? { contentExcerpt: markdownToPlainText(row.content, 3000) } : {}),
             };
@@ -176,14 +178,19 @@ const READ_ONLY_TOOLS: Record<string, ToolDef> = {
         },
     },
     list_comments: {
-        description: "列评论（只读）：status pending=待审AI草稿 published=已发布 all=全部，默认 pending。",
+        description: "列评论（只读）：status pending=待审AI草稿 published=已发布 all=全部，默认 pending；feedId 可限定文章。",
         parameters: obj({
             status: { type: "string", enum: ["pending", "published", "all"] },
-            limit: { type: "number" },
+            feedId: { type: "number" }, limit: { type: "number" },
         }),
         async execute(args) {
             const status = str(args.status, 20) || "pending";
             if (!["pending", "published", "all"].includes(status)) return { error: `未知 status: ${status}` };
+            const feedId = args.feedId === undefined ? null : validId(args.feedId);
+            if (args.feedId !== undefined && !feedId) return { error: "feedId 必须是正整数" };
+            const conds: any[] = [];
+            if (status !== "all") conds.push(eq(comments.status, status));
+            if (feedId) conds.push(eq(comments.feedId, feedId));
             const rows = await getDB().select({
                 id: comments.id, feedId: comments.feedId, feedTitle: feeds.title,
                 nickname: comments.nickname, content: comments.content,
@@ -237,17 +244,34 @@ const READ_ONLY_TOOLS: Record<string, ToolDef> = {
         },
     },
     list_friends: {
-        description: "列友链（只读）：名称/网址/是否已通过/健康状态。",
+        description: "列友链（只读）：名称/描述/网址/头像/排序/是否已通过/健康状态。",
         parameters: obj({ limit: { type: "number" } }),
         async execute(args) {
             const rows = await getDB().select().from(friends)
                 .orderBy(friends.sort, friends.id).limit(clampLimit(args.limit, 20));
             return {
                 friends: rows.map((r) => ({
-                    id: r.id, name: r.name, url: r.url,
+                    id: r.id, name: r.name, desc: r.desc || "", url: r.url,
+                    avatar: r.avatar, sort: r.sort,
                     accepted: !!r.accepted, health: r.health || null,
                 })),
             };
+        },
+    },
+    get_site_config: {
+        description: "读站点公开配置（只读，client 配置；prefix 按键前缀过滤）。不含服务端/AI 设置与任何密钥，配置写操作不提供工具。",
+        parameters: obj({ prefix: { type: "string" } }),
+        async execute(args) {
+            const prefix = str(args.prefix, 50);
+            const all = await ClientConfig().all();
+            const sensitive = /(secret|token|password|api[_-]?key|webhook|private)/i;
+            const entries = [...all.entries()]
+                .filter(([k]) => !sensitive.test(k) && (!prefix || k.startsWith(prefix)))
+                .sort(([a], [b]) => a.localeCompare(b))
+                .slice(0, 60)
+                .map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 200)
+                    : JSON.stringify(v)?.slice(0, 200)]);
+            return { config: Object.fromEntries(entries), truncated: all.size > entries.length };
         },
     },
 };
@@ -256,12 +280,16 @@ const READ_ONLY_TOOLS: Record<string, ToolDef> = {
 // 未确认不执行，防模型向主人谎称已完成；id 必须来自只读工具结果。
 const PROPOSE_DEFS: Record<string, { description: string; parameters: Record<string, unknown> }> = {
     propose_create_draft: {
-        description: "提议新建草稿（只生成待确认卡，主人确认后才创建，不发布）。",
-        parameters: obj({ title: { type: "string" }, content: { type: "string" }, summary: { type: "string" }, tags: { type: "array", items: { type: "string" } } }, ["title", "content"]),
+        description: "提议新建草稿（只生成待确认卡，主人确认后才创建，不发布）。可带 alias/cover/top。",
+        parameters: obj({ title: { type: "string" }, content: { type: "string" }, summary: { type: "string" }, tags: { type: "array", items: { type: "string" } }, alias: { type: "string" }, cover: { type: "string" }, top: { type: "boolean" } }, ["title", "content"]),
+    },
+    propose_update_article: {
+        description: "提议修改文章（草稿/已发布/未列出均可；只生成待确认卡，已发布为高危需主人额外确认）。至少给 title/content/summary/tags/alias/top/cover/listed 之一；改已发布正文时须先 get_article 取原文再给完整新正文，不得只给片段冒充全文。",
+        parameters: obj({ id: { type: "number" }, title: { type: "string" }, content: { type: "string" }, summary: { type: "string" }, tags: { type: "array", items: { type: "string" } }, alias: { type: "string" }, top: { type: "boolean" }, cover: { type: "string" }, listed: { type: "boolean" } }, ["id"]),
     },
     propose_update_draft: {
-        description: "提议修改草稿（仅草稿；只生成待确认卡）。至少给 title/content/summary/tags 之一。",
-        parameters: obj({ id: { type: "number" }, title: { type: "string" }, content: { type: "string" }, summary: { type: "string" }, tags: { type: "array", items: { type: "string" } } }, ["id"]),
+        description: "同 propose_update_article（旧名兼容）：提议修改文章，草稿/已发布均可，只生成待确认卡。",
+        parameters: obj({ id: { type: "number" }, title: { type: "string" }, content: { type: "string" }, summary: { type: "string" }, tags: { type: "array", items: { type: "string" } }, alias: { type: "string" }, top: { type: "boolean" }, cover: { type: "string" }, listed: { type: "boolean" } }, ["id"]),
     },
     propose_publish_article: {
         description: "提议发布草稿文章（高危待确认卡，主人额外确认后才对外可见）。",
@@ -294,6 +322,30 @@ const PROPOSE_DEFS: Record<string, { description: string; parameters: Record<str
     propose_reply_comment: {
         description: "提议以 AI 助手身份回复已发布评论（只生成待确认卡，确认后才发布；链接会被清洗）。",
         parameters: obj({ commentId: { type: "number" }, content: { type: "string" } }, ["commentId", "content"]),
+    },
+    propose_rename_tag: {
+        description: "提议修改标签名/描述（id 或 name 来自 list_tags；只生成待确认卡，文章绑定不变）。",
+        parameters: obj({ id: { type: "number" }, name: { type: "string" }, newName: { type: "string" }, description: { type: "string" } }),
+    },
+    propose_delete_comment: {
+        description: "提议删除已发布评论（高危待确认卡，可撤销恢复；待审 AI 草稿用 discard）。",
+        parameters: obj({ id: { type: "number" } }, ["id"]),
+    },
+    propose_create_friend: {
+        description: "提议新建友链（只生成待确认卡；url/avatar 须 http/https，accepted 默认 true 前台可见）。",
+        parameters: obj({ name: { type: "string" }, desc: { type: "string" }, avatar: { type: "string" }, url: { type: "string" }, accepted: { type: "boolean" } }, ["name", "desc", "avatar", "url"]),
+    },
+    propose_update_friend: {
+        description: "提议修改友链（id 来自 list_friends；name/desc/avatar/url/accepted 至少一项；只生成待确认卡）。",
+        parameters: obj({ id: { type: "number" }, name: { type: "string" }, desc: { type: "string" }, avatar: { type: "string" }, url: { type: "string" }, accepted: { type: "boolean" } }, ["id"]),
+    },
+    propose_delete_friend: {
+        description: "提议删除友链（高危待确认卡，可撤销恢复）。",
+        parameters: obj({ id: { type: "number" } }, ["id"]),
+    },
+    propose_reorder_friends: {
+        description: "提议调整友链顺序（ids 为目标顺序的友链 id 数组，未列出的不变；只生成待确认卡）。",
+        parameters: obj({ ids: { type: "array", items: { type: "number" } } }, ["ids"]),
     },
     propose_sync_file_refs: {
         description: "提议同步文章文件引用：增补缺失关联+清陈旧关联，不删文件（只生成待确认卡）。",

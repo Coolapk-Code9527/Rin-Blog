@@ -35,15 +35,20 @@ describe("parseToolCalls", () => {
 describe("工具注册表边界（只读 + propose 写）", () => {
     test("只读检索工具不变，写工具全部 propose_*，无直接写/删除/发布/SQL/密钥工具", () => {
         expect([...READ_ONLY_TOOL_NAMES].sort()).toEqual([
-            "get_article", "get_file_refs", "get_stats", "list_comments",
-            "list_drafts", "list_files", "list_friends", "list_tags", "search_articles",
+            "get_article", "get_file_refs", "get_site_config", "get_stats",
+            "list_comments", "list_drafts", "list_files", "list_friends",
+            "list_tags", "search_articles",
         ]);
         expect([...PROPOSE_TOOL_NAMES].sort()).toEqual([
-            "propose_create_draft", "propose_delete_draft", "propose_delete_tag",
+            "propose_create_draft", "propose_create_friend",
+            "propose_delete_comment", "propose_delete_draft",
+            "propose_delete_friend", "propose_delete_tag",
             "propose_discard_comment_draft", "propose_publish_article",
-            "propose_publish_comment_draft", "propose_reply_comment",
+            "propose_publish_comment_draft", "propose_rename_tag",
+            "propose_reorder_friends", "propose_reply_comment",
             "propose_set_tags", "propose_sync_file_refs",
-            "propose_unpublish_article", "propose_update_draft",
+            "propose_unpublish_article", "propose_update_article",
+            "propose_update_draft", "propose_update_friend",
         ]);
         expect(AI_TOOL_NAMES.length).toBe(READ_ONLY_TOOL_NAMES.length + PROPOSE_TOOL_NAMES.length);
         for (const name of PROPOSE_TOOL_NAMES) {
@@ -113,13 +118,20 @@ describe("设置与接线防回归", () => {
         expect(svc).toContain("confirmDanger");
         expect(svc).toContain("chat:action:${r.kind}");
     });
-    test("访客零入口：App 仅管理员挂载，header 入口仅 permission", () => {
+    test("访客零入口：App 仅管理员挂载，悬浮按钮仅管理员，导航栏无助手入口", () => {
         const app = readFileSync("client/src/App.tsx", "utf8");
         expect(app).toContain("profile?.permission &&");
         expect(app).toContain("AiAssistant");
+        expect(app).toContain("AiAssistantButton");
+        const btn = readFileSync("client/src/components/ai-assistant-button.tsx", "utf8");
+        expect(btn).toContain("profile?.permission");
+        expect(btn).toContain("openAiAssistant");
+        expect(btn).toContain("8.5rem"); // 音乐按钮之上堆叠不重叠
         const header = readFileSync("client/src/components/header.tsx", "utf8");
-        expect(header).toContain("openAiAssistant");
-        expect(header).toContain("profile?.permission == true");
+        // NavBar 段内不得再有助手入口（头像菜单备用项在 NavBar 之外）
+        const navBar = header.slice(header.indexOf("function NavBar"), header.indexOf("function LanguageSwitch"));
+        expect(navBar).not.toContain("openAiAssistant");
+        expect(header).toContain("openAiAssistant"); // 头像菜单备用入口保留
     });
     test("会话表迁移 0013 + 待确认卡迁移 0014 + ensureSchema/verify 双写", () => {
         expect(readFileSync("server/sql/0013.sql", "utf8")).toContain("ai_conversations");

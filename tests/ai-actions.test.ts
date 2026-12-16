@@ -9,7 +9,7 @@ import { eq } from "drizzle-orm";
 import Container from "typedi";
 import * as schema from "../server/src/db/schema";
 import {
-    aiPendingActions, comments, feedFiles, feedHashtags, feeds, files, hashtags,
+    aiPendingActions, comments, feedFiles, feedHashtags, feeds, files, friends, hashtags,
 } from "../server/src/db/schema";
 import { CacheImpl } from "../server/src/utils/cache";
 import {
@@ -30,7 +30,7 @@ CREATE TABLE info (key text NOT NULL UNIQUE, value text NOT NULL);
 CREATE TABLE ai_usage (id integer PRIMARY KEY, feature text NOT NULL, provider text NOT NULL, model text NOT NULL, status text NOT NULL, neurons_est integer DEFAULT 0 NOT NULL, duration_ms integer DEFAULT 0 NOT NULL, error text, feed_id integer, created_at integer DEFAULT (unixepoch()) NOT NULL);
 CREATE TABLE ai_conversations (id integer PRIMARY KEY, title text DEFAULT '' NOT NULL, created_at integer DEFAULT (unixepoch()) NOT NULL, updated_at integer DEFAULT (unixepoch()) NOT NULL);
 CREATE TABLE ai_messages (id integer PRIMARY KEY, conversation_id integer NOT NULL, role text NOT NULL, content text NOT NULL, tool_calls text, created_at integer DEFAULT (unixepoch()) NOT NULL);
-CREATE TABLE ai_pending_actions (id integer PRIMARY KEY, conversation_id integer, kind text NOT NULL, title text DEFAULT '' NOT NULL, summary text DEFAULT '' NOT NULL, danger text DEFAULT 'normal' NOT NULL, status text DEFAULT 'pending' NOT NULL, payload text NOT NULL, snapshot text, result text, error text, created_at integer DEFAULT (unixepoch()) NOT NULL, expires_at integer NOT NULL, updated_at integer DEFAULT (unixepoch()) NOT NULL, executed_at integer);
+CREATE TABLE friends (id integer PRIMARY KEY, name text NOT NULL, desc text, avatar text NOT NULL, url text NOT NULL, uid integer NOT NULL, accepted integer DEFAULT 0 NOT NULL, health text DEFAULT '' NOT NULL, sort integer DEFAULT 0 NOT NULL, created_at integer DEFAULT (unixepoch()) NOT NULL, updated_at integer DEFAULT (unixepoch()) NOT NULL);\nCREATE TABLE ai_pending_actions (id integer PRIMARY KEY, conversation_id integer, kind text NOT NULL, title text DEFAULT '' NOT NULL, summary text DEFAULT '' NOT NULL, danger text DEFAULT 'normal' NOT NULL, status text DEFAULT 'pending' NOT NULL, payload text NOT NULL, snapshot text, result text, error text, created_at integer DEFAULT (unixepoch()) NOT NULL, expires_at integer NOT NULL, updated_at integer DEFAULT (unixepoch()) NOT NULL, executed_at integer);
 `;
 
 async function setup() {
@@ -90,6 +90,11 @@ describe("纯函数边界", () => {
         expect(dangerFor("delete_tag", { tagRefs: 0 })).toBe("normal");
         expect(dangerFor("create_draft")).toBe("normal");
         expect(dangerFor("set_tags")).toBe("normal");
+        expect(dangerFor("update_article", { published: true })).toBe("high");
+        expect(dangerFor("update_article", { published: false })).toBe("normal");
+        expect(dangerFor("delete_comment")).toBe("high");
+        expect(dangerFor("delete_friend")).toBe("high");
+        expect(dangerFor("rename_tag")).toBe("normal");
     });
     test("标签归一化去重/去#/钳制，非数组 null", () => {
         expect(normalizeTags(["#技术", " 技术 ", "生活", ""])).toEqual(["技术", "生活"]);
@@ -171,9 +176,8 @@ describe("propose 不落业务库 + confirm 执行 + undo", () => {
         expect((await feedOf(db, draftId)).draft).toBe(0);
     });
 
-    test("修改草稿：已发布拒绝 propose；草稿执行+undo 恢复；stale 时 confirm 409 标 failed 不执行", async () => {
-        const { db, draftId, pubId } = await setup();
-        expect((await proposeAction("update_draft", { id: pubId, title: "x" })).ok).toBe(false);
+    test("修改草稿：草稿 normal 执行+undo 恢复；stale 时 confirm 409 标 failed 不执行", async () => {
+        const { db, draftId } = await setup();
 
         const card = await mustPropose("update_draft", { id: draftId, title: "新标题", tags: ["生活"] });
         expect((await confirmAction(card.id, { uid: 1 })).ok).toBe(true);
@@ -331,5 +335,145 @@ describe("过期/拒绝/编造 id/钳制/工具入口", () => {
         expect((await feedOf(db, draftId)).draft).toBe(1);
         const bad = await executeAiTool("publish_article", { id: draftId }, { uid: 1 });
         expect(bad.ok).toBe(false);
+    });
+});
+
+describe("已发布编辑与补齐项", () => {
+    test("改已发布：high 需 confirmDanger，执行改标题/正文/别名/置顶/封面/列出，undo 二次确认恢复", async () => {
+        const { db, pubId } = await setup();
+        const card = await mustPropose("update_article", {
+            id: pubId, title: "发布新标题", content: "改后正文 ![图](/images/a.png)",
+            alias: "hello-world", top: true, cover: "/images/a.png", listed: false,
+            summary: "新摘要", tags: ["随笔"],
+        });
+        expect(card.danger).toBe("high");
+        expect((await feedOf(db, pubId)).title).toBe("已发布"); // propose 不落库
+        const noDanger = await confirmAction(card.id, { uid: 1 });
+        expect(noDanger.ok).toBe(false);
+        expect(noDanger.statusCode).toBe(400);
+        expect((await feedOf(db, pubId)).title).toBe("已发布");
+        const done = await confirmAction(card.id, { confirmDanger: true, uid: 1 });
+        expect(done.ok).toBe(true);
+        const feed = await feedOf(db, pubId);
+        expect(feed.title).toBe("发布新标题");
+        expect(feed.alias).toBe("hello-world");
+        expect(feed.top).toBe(1);
+        expect(feed.cover).toBe("/images/a.png");
+        expect(feed.coverSource).toBe("manual");
+        expect(feed.listed).toBe(0);
+        expect(feed.draft).toBe(0);
+        // undo 改已发布内容同样需二次确认
+        expect((await undoAction(card.id, {})).statusCode).toBe(400);
+        expect((await undoAction(card.id, { confirmDanger: true })).ok).toBe(true);
+        const restored = await feedOf(db, pubId);
+        expect(restored.title).toBe("已发布");
+        expect(restored.alias).toBeNull();
+        expect(restored.top).toBe(0);
+        expect(restored.listed).toBe(1);
+    });
+
+    test("别名/封面校验：纯数字别名、javascript 封面、占用别名拒绝建卡", async () => {
+        const { db, pubId, draftId } = await setup();
+        await db.update(feeds).set({ alias: "taken" }).where(eq(feeds.id, draftId));
+        expect((await proposeAction("update_article", { id: pubId, alias: "123" })).ok).toBe(false);
+        expect((await proposeAction("update_article", { id: pubId, alias: "a/b" })).ok).toBe(false);
+        expect((await proposeAction("update_article", { id: pubId, alias: "taken" })).ok).toBe(false);
+        expect((await proposeAction("update_article", { id: pubId, cover: "javascript:alert(1)" })).ok).toBe(false);
+        expect((await proposeAction("update_article", { id: pubId, cover: "//evil.example/x.png" })).ok).toBe(false);
+        expect((await proposeAction("update_article", { id: draftId, listed: true })).ok).toBe(false);
+    });
+
+    test("状态变化 stale：草稿卡在发布后 confirm 409 不执行", async () => {
+        const { db, draftId } = await setup();
+        const card = await mustPropose("update_article", { id: draftId, title: "草稿改名" });
+        expect(card.danger).toBe("normal");
+        await db.update(feeds).set({ draft: 0, listed: 1 }).where(eq(feeds.id, draftId));
+        const r = await confirmAction(card.id, { uid: 1 });
+        expect(r.ok).toBe(false);
+        expect(r.statusCode).toBe(409);
+        expect((await feedOf(db, draftId)).title).toBe("草稿一");
+    });
+
+    test("rename_tag 执行+undo；重名拒绝", async () => {
+        const { db, tagUsed, tagFree } = await setup();
+        expect((await proposeAction("rename_tag", { id: tagUsed, newName: "空标签" })).ok).toBe(false);
+        const card = await mustPropose("rename_tag", { id: tagUsed, newName: "科技", description: "技术文章" });
+        expect((await confirmAction(card.id, { uid: 1 })).ok).toBe(true);
+        const tag = await db.query.hashtags.findFirst({ where: eq(hashtags.id, tagUsed) });
+        expect(tag.name).toBe("科技");
+        expect(tag.description).toBe("技术文章");
+        expect((await undoAction(card.id, {})).ok).toBe(true);
+        expect((await db.query.hashtags.findFirst({ where: eq(hashtags.id, tagUsed) })).name).toBe("技术");
+        expect(tagFree).toBeGreaterThan(0);
+    });
+
+    test("delete_comment high：回复提升根评论，undo 恢复父级；待审草稿拒绝", async () => {
+        const { db, readerId, aiDraftId } = await setup();
+        expect((await proposeAction("delete_comment", { id: aiDraftId })).ok).toBe(false);
+        const card = await mustPropose("delete_comment", { id: readerId });
+        expect(card.danger).toBe("high");
+        expect((await confirmAction(card.id, { uid: 1 })).statusCode).toBe(400);
+        expect((await confirmAction(card.id, { confirmDanger: true, uid: 1 })).ok).toBe(true);
+        expect(await db.query.comments.findFirst({ where: eq(comments.id, readerId) })).toBeUndefined();
+        expect((await db.query.comments.findFirst({ where: eq(comments.id, aiDraftId) })).parentId).toBeNull();
+        expect((await undoAction(card.id, {})).ok).toBe(true);
+        expect((await db.query.comments.findFirst({ where: eq(comments.id, readerId) })).content).toBe("写得好");
+        expect((await db.query.comments.findFirst({ where: eq(comments.id, aiDraftId) })).parentId).toBe(readerId);
+    });
+
+    test("友链 create/update/reorder/delete 全链路 + undo；非法 URL 拒绝", async () => {
+        const { db } = await setup();
+        expect((await proposeAction("create_friend", {
+            name: "坏站", desc: "x", avatar: "https://a.example/a.png", url: "javascript:alert(1)",
+        })).ok).toBe(false);
+        const c1 = await mustPropose("create_friend", {
+            name: "甲站", desc: "甲", avatar: "https://a.example/a.png", url: "https://a.example",
+        });
+        const done1 = await confirmAction(c1.id, { uid: 1 });
+        expect(done1.ok).toBe(true);
+        const idA = done1.action!.result.friendId;
+        const c2 = await mustPropose("create_friend", {
+            name: "乙站", desc: "乙", avatar: "https://b.example/b.png", url: "https://b.example",
+            accepted: false,
+        });
+        const idB = (await confirmAction(c2.id, { uid: 1 })).action!.result.friendId;
+        // update + undo
+        const upd = await mustPropose("update_friend", { id: idB, accepted: true, desc: "乙站新描述" });
+        expect((await confirmAction(upd.id, { uid: 1 })).ok).toBe(true);
+        let rowB = await db.query.friends.findFirst({ where: eq(friends.id, idB) });
+        expect(rowB.accepted).toBe(1);
+        expect((await undoAction(upd.id, {})).ok).toBe(true);
+        rowB = await db.query.friends.findFirst({ where: eq(friends.id, idB) });
+        expect(rowB.accepted).toBe(0);
+        // reorder + undo
+        const re = await mustPropose("reorder_friends", { ids: [idB, idA] });
+        expect((await confirmAction(re.id, { uid: 1 })).ok).toBe(true);
+        expect((await db.query.friends.findFirst({ where: eq(friends.id, idB) })).sort).toBe(10);
+        expect((await undoAction(re.id, {})).ok).toBe(true);
+        expect((await db.query.friends.findFirst({ where: eq(friends.id, idB) })).sort).toBe(20);
+        // delete high + undo；create undo 需二次确认（已通过可见）
+        const del = await mustPropose("delete_friend", { id: idA });
+        expect(del.danger).toBe("high");
+        expect((await confirmAction(del.id, { confirmDanger: true, uid: 1 })).ok).toBe(true);
+        expect(await db.query.friends.findFirst({ where: eq(friends.id, idA) })).toBeUndefined();
+        expect((await undoAction(del.id, {})).ok).toBe(true);
+        expect((await db.query.friends.findFirst({ where: eq(friends.id, idA) })).name).toBe("甲站");
+        expect((await undoAction(c1.id, {})).statusCode).toBe(400);
+        expect((await undoAction(c1.id, { confirmDanger: true })).ok).toBe(true);
+        expect(await db.query.friends.findFirst({ where: eq(friends.id, idA) })).toBeUndefined();
+    });
+
+    test("get_site_config 只读公开配置，敏感键过滤；search 标签过滤在 limit 前", async () => {
+        const { db, pubId } = await setup();
+        const { ClientConfig } = await import("../server/src/utils/cache");
+        await ClientConfig().set("site.name", "测试站", false);
+        await ClientConfig().set("site.api_token", "should-not-leak", false);
+        const r = await executeAiTool("get_site_config", { prefix: "site." }, { uid: 1 });
+        expect(r.ok).toBe(true);
+        expect(r.result).toContain("测试站");
+        expect(r.result).not.toContain("should-not-leak");
+        const search = await executeAiTool("search_articles", { tag: "技术", limit: 1 }, { uid: 1 });
+        expect(JSON.parse(search.result).articles.map((a: any) => a.id)).toEqual([pubId]);
+        expect(db).toBeDefined();
     });
 });

@@ -666,17 +666,8 @@ function NavBar({ menu, onClick }: { menu: boolean, onClick?: () => void }) {
             <NavItem menu={menu} onClick={onClick} when={profile?.permission == true} title={t('settings.title')} iconKey="settings.title"
                 selected={location === "/settings"}
                 href="/settings" />
-            {profile?.permission == true && (
-                <button type="button"
-                    onClick={() => { onClick?.(); openAiAssistant(); }}
-                    className={menu
-                        ? "flex items-center gap-3 w-full min-h-touch px-3 py-2 rounded-lg text-sm text-ink-2 hover:bg-brand/10 hover:text-brand-text transition-colors"
-                        : "hidden lg:flex items-center gap-1 min-h-touch px-2 rounded-lg text-sm text-ink-2 hover:bg-brand/10 hover:text-brand-text transition-colors"}
-                    aria-label={t('ai.assistant_title', { defaultValue: 'AI 助手' })}>
-                    <i className="ri-sparkling-line" aria-hidden="true"></i>
-                    <span>{t('ai.assistant_title', { defaultValue: 'AI 助手' })}</span>
-                </button>
-            )}
+            {/* AI 助手入口已改右下悬浮按钮（ai-assistant-button.tsx），
+                导航栏不再占位；头像菜单内仍保留一项备用。 */}
         </div>
     )
 }

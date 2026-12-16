@@ -121,6 +121,7 @@ import { useTranslation } from 'react-i18next'
 import { ToastProvider } from './components/toast/Toast'
 import { GlobalDialogProvider } from './components/dialog'
 import { GlobalMusicPlayer } from './components/GlobalMusicPlayer'
+import { AiAssistantButton } from './components/ai-assistant-button'
 import { MusicProvider } from './context/MusicContext'
 import { ExtendedConfigProvider } from './context/ConfigContext'
 import { queryClient } from './lib/queryClient'
@@ -624,6 +625,7 @@ function App() {
               <ScrollRestoration />
               <BackToTop />
               <GlobalMusicPlayer />
+              <AiAssistantButton />
               {profileError && (
                 <div
                   role="alert"
