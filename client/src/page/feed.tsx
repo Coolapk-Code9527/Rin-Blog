@@ -261,8 +261,9 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
             )}
           </>
         )}
+        {/* main min-w-0+flex-1：flex 子项默认 min-width:auto，正文长代码行会把容器撑宽（#18） */}
         {feed && !error && (
-          <main className="w-full mt-5">
+          <main className="w-full min-w-0 flex-1 mt-5">
             <article
               className={`w-full rounded-2xl ${glassClass} overflow-hidden shadow-enhanced border border-line-subtle/60`}
               aria-label={feed.title ?? "Unnamed"}
@@ -313,7 +314,7 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                   )}
                 </div>
               </header>
-              <div className="px-4 sm:px-6 md:px-8 pt-6 [&_a]:break-all [&_a]:max-w-full">
+              <div className="min-w-0 px-4 sm:px-6 md:px-8 pt-6 [&_a]:break-all [&_a]:max-w-full">
                 <Markdown
                   content={feed.content}
                   imageDims={(feed as Feed).imageDims}

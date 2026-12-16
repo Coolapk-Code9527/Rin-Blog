@@ -14,7 +14,7 @@ import {
 import { CacheImpl } from "../server/src/utils/cache";
 import {
     confirmAction, dangerFor, listActions, normalizeTags, proposeAction,
-    rejectAction, undoAction, ACTION_TTL_MS,
+    rejectAction, stripOuterMarkdownFence, undoAction, ACTION_TTL_MS,
 } from "../server/src/utils/ai-actions";
 import { executeAiTool } from "../server/src/utils/ai-tools";
 
@@ -475,5 +475,22 @@ describe("已发布编辑与补齐项", () => {
         const search = await executeAiTool("search_articles", { tag: "技术", limit: 1 }, { uid: 1 });
         expect(JSON.parse(search.result).articles.map((a: any) => a.id)).toEqual([pubId]);
         expect(db).toBeDefined();
+    });
+
+    test("整篇 ```markdown 外层围栏剥离（#18 回归）：无闭合/有闭合/普通代码块不动", async () => {
+        // #18 形态：首行开围栏、无闭合，内含代码块
+        expect(stripOuterMarkdownFence("```markdown\n# 标题\n\n```js\nx()\n```\n正文"))
+            .toBe("# 标题\n\n```js\nx()\n```\n正文");
+        expect(stripOuterMarkdownFence("```md\n# 标题\n正文\n```")).toBe("# 标题\n正文");
+        expect(stripOuterMarkdownFence("```js\nx()\n```")).toBe("```js\nx()\n```");
+        expect(stripOuterMarkdownFence("# 标题\n\n```markdown\n示例\n```"))
+            .toBe("# 标题\n\n```markdown\n示例\n```");
+        const { db, pubId } = await setup();
+        const card = await mustPropose("update_article", {
+            id: pubId, content: "```markdown\n# 新标题\n\n新正文",
+        });
+        expect((await confirmAction(card.id, { confirmDanger: true, uid: 1 })).ok).toBe(true);
+        const row = await db.query.feeds.findFirst({ where: eq(feeds.id, pubId) });
+        expect(row.content).toBe("# 新标题\n\n新正文");
     });
 });

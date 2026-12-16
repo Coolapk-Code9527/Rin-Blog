@@ -112,6 +112,21 @@ const bool01 = (v: unknown): number | null =>
 export function clampText(v: unknown, max: number): string {
     return typeof v === "string" ? v.trim().slice(0, max) : "";
 }
+// 剥离模型把整篇正文包进的 ```markdown 外层围栏（#18 实测：首行
+// ```markdown 且无闭合围栏，前段被渲染成大代码块、长行撑大详情
+// 容器）。仅 AI propose 入口做，手动写作页不剥（保留作者意图）。
+// 只认 markdown/md 语言标记；闭合围栏在末行则一并剥，无闭合只剥
+// 首行。普通代码块（```js 等）与正文中间的围栏不动。
+export function stripOuterMarkdownFence(content: string): string {
+    const lines = content.trim().split("\n");
+    if (lines.length < 2) return content.trim();
+    if (!/^(`{3,}|~{3,})\s*(markdown|md)\s*$/i.test(lines[0].trim()))
+        return content.trim();
+    const body = lines.slice(1);
+    if (/^(`{3,}|~{3,})\s*$/.test(body[body.length - 1].trim())) body.pop();
+    const stripped = body.join("\n").trim();
+    return stripped || content.trim();
+}
 // 标签归一化：只认字符串数组，去 # 前缀/空白、去重、单标签与数量钳制。
 // 非数组返回 null（与「传了空数组=清空标签」区分）。
 export function normalizeTags(v: unknown): string[] | null {
@@ -309,7 +324,7 @@ export async function proposeAction(
         case "create_draft": {
             const t = clampText(a.title, LIMITS.title);
             const rawContent = typeof a.content === "string" ? a.content : "";
-            const content = rawContent.trim().slice(0, LIMITS.content);
+            const content = stripOuterMarkdownFence(rawContent).slice(0, LIMITS.content);
             if (!t) return err("title 不能为空");
             if (!content) return err("content 不能为空");
             const tags = a.tags === undefined ? [] : normalizeTags(a.tags);
@@ -352,7 +367,7 @@ export async function proposeAction(
             }
             if (has("content")) {
                 const raw = typeof a.content === "string" ? a.content : "";
-                payload.content = raw.trim().slice(0, LIMITS.content);
+                payload.content = stripOuterMarkdownFence(raw).slice(0, LIMITS.content);
                 if (!payload.content) return err("content 不能为空");
                 if (raw.trim().length > LIMITS.content) payload.truncated = true;
                 changes.push(`正文 ${r.feed.content.length}→${payload.content.length} 字`);

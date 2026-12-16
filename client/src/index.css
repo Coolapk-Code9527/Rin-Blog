@@ -928,6 +928,10 @@ textarea:focus {
   @apply text-base sm:text-lg leading-relaxed text-gray-800 dark:text-gray-200;
   font-family: var(--font-sans);
   line-height: 1.7;
+  /* 长无空格串/长代码行不撑宽详情容器：正文可收缩，pre 内部横滚 */
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 /* 标题系统现代化优化 */

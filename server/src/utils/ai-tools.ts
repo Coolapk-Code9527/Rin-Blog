@@ -284,7 +284,7 @@ const PROPOSE_DEFS: Record<string, { description: string; parameters: Record<str
         parameters: obj({ title: { type: "string" }, content: { type: "string" }, summary: { type: "string" }, tags: { type: "array", items: { type: "string" } }, alias: { type: "string" }, cover: { type: "string" }, top: { type: "boolean" } }, ["title", "content"]),
     },
     propose_update_article: {
-        description: "提议修改文章（草稿/已发布/未列出均可；只生成待确认卡，已发布为高危需主人额外确认）。至少给 title/content/summary/tags/alias/top/cover/listed 之一；改已发布正文时须先 get_article 取原文再给完整新正文，不得只给片段冒充全文。",
+        description: "提议修改文章（草稿/已发布/未列出均可；只生成待确认卡，已发布为高危需主人额外确认）。至少给 title/content/summary/tags/alias/top/cover/listed 之一；改已发布正文时须先 get_article 取原文再给完整新正文，不得只给片段冒充全文，content 不得用 ```markdown 围栏包裹整篇。",
         parameters: obj({ id: { type: "number" }, title: { type: "string" }, content: { type: "string" }, summary: { type: "string" }, tags: { type: "array", items: { type: "string" } }, alias: { type: "string" }, top: { type: "boolean" }, cover: { type: "string" }, listed: { type: "boolean" } }, ["id"]),
     },
     propose_update_draft: {
