@@ -1,11 +1,12 @@
-import { useLocation } from "wouter"
+import { Link } from "wouter"
 import { useState, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 
+// 标签真链接（体感批）：旧版按钮冒充链接 + setTimeout 跳转，
+// 嵌在文章卡 <a> 里是交互嵌套，键盘/读屏语义也错。改 wouter Link，
+// 文章卡里浮在拉伸链接覆盖层之上即可独立点击/聚焦。
 export function HashTag({ name, size = "md" }: { name: string; size?: "sm" | "md" }) {
     const { t } = useTranslation()
-    const [_, setLocation] = useLocation()
-    const [isHovered, setIsHovered] = useState(false)
     const [isVisible, setIsVisible] = useState(false)
 
     useEffect(() => {
@@ -13,7 +14,7 @@ export function HashTag({ name, size = "md" }: { name: string; size?: "sm" | "md
         const timer = setTimeout(() => setIsVisible(true), 100);
         return () => clearTimeout(timer);
     }, []);
-    
+
     // 根据标签名称生成一致但不同的鲜艳颜色（与TagCloud保持一致）
     const getTagColor = (tagName: string) => {
         const colors = [
@@ -39,48 +40,29 @@ export function HashTag({ name, size = "md" }: { name: string; size?: "sm" | "md
         const colorIndex = Math.abs(hash) % colors.length;
         return colors[colorIndex];
     };
-    
+
     const tagColor = getTagColor(name);
 
-    const handleClick = (e: React.MouseEvent) => {
-        e.preventDefault();
-        e.stopPropagation(); // 防止事件冒泡到父元素
-        
-        // 添加点击反馈
-        const button = e.currentTarget as HTMLButtonElement;
-        button.classList.add('scale-95');
-        setTimeout(() => {
-            button.classList.remove('scale-95');
-            setLocation(`/hashtag/${encodeURIComponent(name)}`); // 特殊字符标签（C#、a/b、?）必须编码
-        }, 150);
-    };
-    
     // 标签名过长时截断显示 - 移动端更短
     const isMobile = window.innerWidth < 640;
     const maxLength = isMobile ? 8 : 12;
     const truncateLength = isMobile ? 6 : 10;
     const displayName = name.length > maxLength ? `${name.substring(0, truncateLength)}...` : name;
-    
+
     return (
-        <button
-            onClick={handleClick}
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-            onFocus={() => setIsHovered(true)}
-            onBlur={() => setIsHovered(false)}
+        <Link
+            href={`/hashtag/${encodeURIComponent(name)}`}
             className={`inline-flex items-center ${size === 'sm'
                 ? 'h-6 gap-0.5 px-1.5 rounded-md text-[11px] leading-none'
                 : 'gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 [@media(pointer:coarse)]:min-h-[40px] rounded-lg text-xs sm:text-sm'} font-medium max-w-full
                 transition-all duration-200 hover:scale-105 shadow-sm hover:shadow-md transform
                 ${tagColor}
                 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}
-                active:scale-95 focus:outline-none focus:ring-2 focus:ring-white/50`}
+                active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70`}
             aria-label={t("hashtag.aria_label", { name })}
-            title={t("hashtag.view_title", { name })}
-            role="link"
         >
-            <i className={`ri-price-tag-3-line opacity-80 shrink-0 ${size === 'sm' ? 'text-[10px]' : 'text-xs'}`}></i>
+            <i className={`ri-price-tag-3-line opacity-80 shrink-0 ${size === 'sm' ? 'text-[10px]' : 'text-xs'}`} aria-hidden="true"></i>
             <span className="truncate">{displayName}</span>
-        </button>
+        </Link>
     )
 }

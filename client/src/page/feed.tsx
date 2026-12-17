@@ -17,6 +17,7 @@ import {ClientConfigContext} from "../state/config";
 import {ProfileContext} from "../state/profile";
 import {siteName} from "../utils/constants";
 import {timeago} from "../utils/timeago";
+import { formatDate, formatDateTime, formatNumber } from "../utils/date";
 import {Button, IconButton} from "../components/button";
 import {Tips} from "../components/tips";
 import {useLoginModal} from "../hooks/useLoginModal";
@@ -67,7 +68,7 @@ type Feed = {
 
 
 export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => JSX.Element, setContentReady?: (ready: boolean) => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const profile = React.useContext(ProfileContext);
 
   // 使用缓存Hook替代直接API调用
@@ -289,12 +290,12 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-white/90 tabular-nums">
                     <time dateTime={new Date(feed.createdAt).toISOString()} className="flex items-center gap-1.5">
                       <i className="ri-calendar-line" aria-hidden="true"></i>
-                      {new Date(feed.createdAt).toLocaleDateString()}
+                      {formatDate(feed.createdAt, i18n.language)}
                     </time>
                     {!isAbout && counterEnabled && (
                       <>
-                        <span className="flex items-center gap-1.5"><i className="ri-eye-line" aria-hidden="true"></i>{feed.pv.toLocaleString()}</span>
-                        <span className="flex items-center gap-1.5"><i className="ri-user-3-line" aria-hidden="true"></i>{feed.uv.toLocaleString()}</span>
+                        <span className="flex items-center gap-1.5"><i className="ri-eye-line" aria-hidden="true"></i>{formatNumber(feed.pv, i18n.language)}</span>
+                        <span className="flex items-center gap-1.5"><i className="ri-user-3-line" aria-hidden="true"></i>{formatNumber(feed.uv, i18n.language)}</span>
                       </>
                     )}
                   </div>
@@ -371,21 +372,21 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                     <dl className={`grid gap-2 tabular-nums ${!isAbout && counterEnabled ? 'grid-cols-2 min-[480px]:grid-cols-4 md:grid-cols-2' : 'grid-cols-2'}`}>
                       <div className="rounded-lg bg-surface/85 border border-line-subtle/60 px-3 py-2 min-w-0">
                         <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-calendar-line text-brand-text" aria-hidden="true"></i>{t('feedDetail.publishDate')}</dt>
-                        <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{new Date(feed.createdAt).toLocaleDateString()}</dd>
+                        <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{formatDate(feed.createdAt, i18n.language)}</dd>
                       </div>
                       <div className="rounded-lg bg-surface/85 border border-line-subtle/60 px-3 py-2 min-w-0">
                         <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-history-line text-info-text" aria-hidden="true"></i>{t('feedDetail.updateDate')}</dt>
-                        <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{new Date(feed.updatedAt).toLocaleDateString()}</dd>
+                        <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{formatDate(feed.updatedAt, i18n.language)}</dd>
                       </div>
                       {!isAbout && counterEnabled && (
                         <>
                           <div className="rounded-lg bg-surface/85 border border-line-subtle/60 px-3 py-2 min-w-0">
                             <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-eye-line text-success-text" aria-hidden="true"></i>{t('feedDetail.pageViews')}</dt>
-                            <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{feed.pv.toLocaleString()}</dd>
+                            <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{formatNumber(feed.pv, i18n.language)}</dd>
                           </div>
                           <div className="rounded-lg bg-surface/85 border border-line-subtle/60 px-3 py-2 min-w-0">
                             <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-user-3-line text-warning-text" aria-hidden="true"></i>{t('feedDetail.uniqueVisitors')}</dt>
-                            <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{feed.uv.toLocaleString()}</dd>
+                            <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{formatNumber(feed.uv, i18n.language)}</dd>
                           </div>
                         </>
                       )}
@@ -1031,7 +1032,7 @@ function CommentItem({
                     </div>
                   </div>
                 )}
-                <time dateTime={new Date(comment.createdAt).toISOString()} title={new Date(comment.createdAt).toLocaleString()} className="flex items-center min-w-0 truncate text-ink-3">
+                <time dateTime={new Date(comment.createdAt).toISOString()} title={formatDateTime(comment.createdAt, i18n.language)} className="flex items-center min-w-0 truncate text-ink-3">
                   {depth > 0 && <span className="text-line mr-1 sm:mr-2 hidden sm:inline">•</span>}
                   <i className="ri-time-line mr-0.5 sm:mr-1 flex-shrink-0 opacity-70"></i>
                   <span className="truncate font-medium">
@@ -1106,7 +1107,7 @@ function CommentItem({
 
         {/* 评论内容 - 修复链接溢出问题 */}
         <div className="prose prose-sm sm:prose-base dark:prose-invert max-w-none text-ink-2 leading-relaxed sm:leading-loose [&_a]:break-all [&_a]:max-w-full">
-          <Markdown content={comment.content} toc={false} />
+          <Markdown content={comment.content} toc={false} variant="comment" />
         </div>
       </div>
 

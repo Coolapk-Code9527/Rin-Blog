@@ -22,6 +22,11 @@ const EXPECTED: Record<string, string[]> = {
   info: ["key", "value"],
   ai_usage: ["id", "feature", "provider", "model", "status", "neurons_est", "duration_ms", "error", "feed_id", "created_at"],
   visits: ["id", "feed_id", "ip", "created_at"],
+  feed_visit_stats: ["feed_id", "pv", "uv", "updated_at"],
+  feed_visit_visitors: ["feed_id", "ip"],
+  site_visit_stats: ["id", "total_pv", "total_uv", "first_visit_at", "today_date", "today_pv", "today_uv"],
+  site_visit_visitors: ["ip"],
+  site_today_visitors: ["day", "ip"],
   feed_files: ["feed_id", "file_id", "relation_type", "display_order", "created_at"],
   ai_conversations: ["id", "title", "created_at", "updated_at"],
   ai_messages: ["id", "conversation_id", "role", "content", "tool_calls", "created_at"],
@@ -43,6 +48,13 @@ const EXPECTED_INDEXES = [
   "idx_ai_messages_conversation",
   "idx_ai_pending_actions_status",
   "idx_ai_pending_actions_conversation",
+  // 结构批（0015）：标签/评论分页索引 + alias 部分唯一索引
+  // （存量重复别名时 ensureSchema 跳过建唯一索引，此处会报缺失，
+  // 改掉重复后重跑迁移补齐）
+  "idx_feed_hashtags_hashtag_feed",
+  "idx_feed_hashtags_feed_hashtag",
+  "idx_comments_feed_status_parent_created",
+  "idx_feeds_alias_unique",
 ];
 
 async function query(sql: string): Promise<any[]> {

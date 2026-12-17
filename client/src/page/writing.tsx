@@ -38,6 +38,7 @@ import { uploadThumbnailBlob } from '../utils/fileUpload';
 import { PageContainer } from '../components/container';
 import { AiWritingDrawer, type AiWritingAction, type AiWritingRequest } from '../components/ai-writing';
 import { AiImageModal } from '../components/ai-image';
+import { aiEntryVisible, refreshAiStatus, useAiStatus } from '../hooks/useAiStatus';
 import { makeUploadToken, uploadPlaceholder, findUploadPlaceholder, processUploadQueue, SaveTracker, shouldWarnBeforeUnload, planFeedHydration, replaceUploadPlaceholder, removeUploadPlaceholder, type FeedField } from '../utils/writingEditor';
 import { isPlausibleUploadUrl } from '../utils/uploadResult';
 import { TOKENS } from '../lib/tokens';
@@ -523,9 +524,15 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAi
 }): JSX.Element {
   const [aiImageOpen, setAiImageOpen] = useState(false);
   const { t } = useTranslation();
+  // AI 入口随开关隐藏（体感批）：封面生图/摘要生成分别按分功能开关
+  const aiStatus = useAiStatus(true);
+  const showAiImage = aiEntryVisible(aiStatus, 'image');
+  const showAiSummary = aiEntryVisible(aiStatus, 'summary');
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState('');
-  // AI 生成摘要：只预览填框，保存时才落库（来源标 ai，可再手动改）
+  // AI 摘要预览（小修批）：生成结果先进预览区，主人点「采用」才填入摘要框；
+  // 空结果报错且绝不清空已有（人工）摘要，放弃则原摘要原样保留。
+  const [aiPreview, setAiPreview] = useState<string | null>(null);
   const generateAiSummary = useCallback(async () => {
     if (!content.trim() || aiBusy) return;
     setAiBusy(true); setAiError('');
@@ -537,11 +544,14 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAi
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
-      onAiSummary(data.summary || '');
+      const generated = typeof data.summary === 'string' ? data.summary.trim() : '';
+      if (!generated) throw new Error(t('ai.summary_empty', { defaultValue: 'AI 摘要为空，已保留原摘要' }));
+      setAiPreview(generated);
+      refreshAiStatus();
     } catch (e) {
       setAiError(e instanceof Error ? e.message : String(e));
     } finally { setAiBusy(false); }
-  }, [content, title, aiBusy, onAiSummary]);
+  }, [content, title, aiBusy, t]);
   const handleTitleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setTitle(e.target.value);
   }, [setTitle]);
@@ -568,11 +578,13 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAi
           ? <img src={cover} alt="" className="w-16 h-10 object-cover rounded-md border border-line-subtle shrink-0" />
           : <span className="w-16 h-10 rounded-md border border-dashed border-line-subtle inline-flex items-center justify-center text-ink-disabled shrink-0"><i className="ri-image-line" aria-hidden="true"></i></span>}
         <span className="text-xs text-ink-3 min-w-0 truncate">{cover || t('ai.cover_auto', { defaultValue: '封面：自动取正文首图' })}</span>
+        {showAiImage && (
         <button type="button" onClick={() => setAiImageOpen(true)}
           className="ml-auto min-h-touch px-2 rounded-md text-xs font-medium text-brand-text inline-flex items-center gap-1 shrink-0">
           <i className="ri-sparkling-line" aria-hidden="true"></i>
           {t('ai.image_cover', { defaultValue: 'AI 生成封面' })}
         </button>
+        )}
         {cover && (
           <button type="button" onClick={() => onCoverChange('', 'excerpt')}
             className="min-h-touch px-2 rounded-md text-xs text-ink-3 shrink-0">
@@ -590,11 +602,13 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAi
           <i className="ri-file-text-line" aria-hidden="true"></i>
           {t('summary', { defaultValue: '摘要' })}
           <span className="ml-auto tabular-nums">{summary.length}</span>
+          {showAiSummary && (
           <button type="button" onClick={generateAiSummary} disabled={aiBusy || !content.trim()}
             className="min-h-touch px-2 rounded-md text-xs font-medium text-brand-text disabled:opacity-50 inline-flex items-center gap-1">
             <i className="ri-sparkling-line" aria-hidden="true"></i>
             {aiBusy ? t('ai.generating', { defaultValue: '生成中…' }) : t('ai.generate_summary', { defaultValue: 'AI 生成' })}
           </button>
+          )}
         </label>
         {aiError && <p className="text-xs text-error py-0.5" role="alert">{aiError}</p>}
         <textarea
@@ -605,6 +619,29 @@ function ArticleInfoEditor({ title, setTitle, summary, setSummary, content, onAi
           placeholder={t('writing.summary_placeholder', { defaultValue: '文章摘要（留空则自动截取正文）' })}
           className="w-full text-sm bg-transparent border-none outline-none resize-y placeholder:text-ink-disabled text-ink focus:ring-0 py-0.5"
         />
+        {aiPreview !== null && (
+          <div className="border-t border-line-subtle mt-1 pt-1.5" role="group"
+            aria-label={t('ai.summary_preview', { defaultValue: 'AI 摘要预览' })}>
+            <p className="text-xs text-ink-3">
+              {t('ai.summary_preview_hint', { defaultValue: 'AI 摘要预览（采用才替换当前摘要）' })}
+            </p>
+            <textarea value={aiPreview} rows={2}
+              onChange={(e) => setAiPreview(e.target.value)}
+              aria-label={t('ai.summary_preview', { defaultValue: 'AI 摘要预览' })}
+              className="w-full text-sm bg-surface-secondary/60 rounded-md px-2 py-1 border border-line-subtle outline-none resize-y text-ink focus:border-brand mt-1" />
+            <div className="flex gap-2 justify-end mt-1">
+              <button type="button" onClick={() => setAiPreview(null)}
+                className="min-h-touch px-3 rounded-md text-xs border border-line-subtle text-ink-2">
+                {t('ai.writing_discard', { defaultValue: '放弃' })}
+              </button>
+              <button type="button" disabled={!aiPreview.trim()}
+                onClick={() => { onAiSummary(aiPreview.trim()); setAiPreview(null); }}
+                className="min-h-touch px-3 rounded-md text-xs font-medium bg-brand text-white disabled:opacity-50">
+                {t('ai.summary_apply', { defaultValue: '采用此摘要' })}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       </div>
     </div>
@@ -687,7 +724,7 @@ function TagManager({ tags, setTags }: {
             type="text"
             value={tagInput}
             onChange={(e) => setTagInput(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && addTag()}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) addTag(); }}
             onBlur={() => {
               if (!tagInput.trim()) {
                 setShowTagInput(false);
@@ -974,7 +1011,7 @@ function MarkdownToolbar({
   // 插入当前时间
   const insertCurrentTime = useCallback(() => {
     const now = new Date();
-    const timeString = now.toLocaleString('zh-CN', {
+    const timeString = now.toLocaleString(i18n.language, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -1145,7 +1182,7 @@ function MarkdownToolbar({
     { icon: 'ri-alert-line', title: t('toolbar.warning.title'), onClick: () => insertText('> [!WARNING]\n> ', '', '警告信息'), group: 'callout' },
     { icon: 'ri-file-text-line', title: t('toolbar.comment.title'), onClick: () => wrapEachLine('<!-- ', ' -->', t('toolbar.comment.defaultText')), group: 'callout' },
     { icon: 'ri-time-line', title: t('toolbar.time.title'), onClick: insertCurrentTime, group: 'quick' },
-    { icon: 'ri-calendar-2-line', title: t('toolbar.date.title'), onClick: () => insertText(new Date().toLocaleDateString('zh-CN')), group: 'quick' },
+    { icon: 'ri-calendar-2-line', title: t('toolbar.date.title'), onClick: () => insertText(new Date().toLocaleDateString(i18n.language)), group: 'quick' },
     { icon: 'ri-user-line', title: t('toolbar.mention.title'), onClick: () => insertText('@', '', '用户名'), group: 'quick' },
     { icon: 'ri-hashtag', title: t('toolbar.hashtag.title'), onClick: () => insertText('#', '', '标签'), group: 'quick' },
     { icon: 'ri-external-link-line', title: t('toolbar.external_link.title'), onClick: () => insertText('[外部链接](https://)', '', ''), group: 'quick' },
@@ -1985,6 +2022,8 @@ export function WritingPage({ id }: { id?: number }) {
   // AI 写作优化（第2期）：抽屉预览、接受才替换。快照记录选区 range 与
   // 原文，接受时校验原文未被改动，防生成期间编辑被覆盖。
   const [aiRequest, setAiRequest] = useState<AiWritingRequest | null>(null);
+  const aiStatus = useAiStatus(true);
+  const showAiWriting = aiEntryVisible(aiStatus, 'writing');
   const [hasSelection, setHasSelection] = useState(false);
   const aiSnapshotRef = useRef<
     | { kind: 'monaco'; range: any; original: string }
@@ -2678,7 +2717,7 @@ export function WritingPage({ id }: { id?: number }) {
                 >
                   <div className="pb-0 border-b border-line-subtle/60 relative z-30">
                     {editorLoaded && editorRef.current ? (
-                      <MarkdownToolbar editor={editorRef.current} onAiAction={startAiWriting} />
+                      <MarkdownToolbar editor={editorRef.current} onAiAction={showAiWriting ? startAiWriting : undefined} />
                     ) : editorLoadFailed ? (
                       <div className="min-h-touch py-1 flex flex-wrap items-center justify-center gap-2 text-warning-text text-sm" role="alert">
                         <span>{t('writing.editor_fallback', { defaultValue: '编辑器加载失败，已切换到纯文本编辑（内容不受影响）' })}</span>
@@ -2689,6 +2728,7 @@ export function WritingPage({ id }: { id?: number }) {
                         >
                           {t('retry', { defaultValue: '重试' })}
                         </button>
+                        {showAiWriting && (
                         <button
                           type="button"
                           className="min-h-touch px-3 rounded-md border border-brand/50 text-brand-text hover:bg-brand/10 transition-colors inline-flex items-center gap-1"
@@ -2697,6 +2737,7 @@ export function WritingPage({ id }: { id?: number }) {
                           <i className="ri-sparkling-line" aria-hidden="true"></i>
                           {t('ai.writing_polish', { defaultValue: 'AI 润色（选区/全文）' })}
                         </button>
+                        )}
                       </div>
                     ) : (
                       <div className="min-h-touch flex items-center justify-center text-ink-3 text-sm">
@@ -2750,7 +2791,7 @@ export function WritingPage({ id }: { id?: number }) {
                       </div>
                     )}
 
-                    {hasSelection && !aiRequest && preview !== 'preview' && (
+                    {showAiWriting && hasSelection && !aiRequest && preview !== 'preview' && (
                       <button
                         type="button"
                         onClick={() => startAiWriting('polish')}
@@ -3348,7 +3389,7 @@ ${t('templates.technical.answer')}
               {/* 日记模板 */}
               <div
                 onClick={() => {
-                  const today = new Date().toLocaleDateString('zh-CN');
+                  const today = new Date().toLocaleDateString(i18n.language);
                   const template = `# ${today} ${t('templates.diary.template_title')}
 
 ## ${t('templates.diary.weather')}
@@ -3381,7 +3422,7 @@ ${t('templates.diary.plans_content')}
               {/* 会议记录模板 */}
               <div
                 onClick={() => {
-                  const today = new Date().toLocaleDateString('zh-CN');
+                  const today = new Date().toLocaleDateString(i18n.language);
                   const template = `# ${t('templates.meeting.template_title')} - ${today}
 
 ## ${t('templates.meeting.info')}

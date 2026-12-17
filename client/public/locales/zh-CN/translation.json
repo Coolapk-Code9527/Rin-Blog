@@ -1386,6 +1386,10 @@
     "usage_time": "时间",
     "generating": "生成中…",
     "generate_summary": "AI 生成",
+    "summary_empty": "AI 摘要为空，已保留原摘要",
+    "summary_preview": "AI 摘要预览",
+    "summary_preview_hint": "AI 摘要预览（采用才替换当前摘要）",
+    "summary_apply": "采用此摘要",
     "writing_enabled": "写作优化（润色/扩写/缩写/标题/标签）",
     "writing_menu": "AI 写作优化",
     "writing_polish": "AI 润色（选区/全文）",
@@ -1479,6 +1483,17 @@
     "action_status_rejected": "已拒绝",
     "action_status_failed": "执行失败",
     "action_status_undone": "已撤销",
-    "action_status_expired": "已过期"
+    "action_status_expired": "已过期",
+    "quota_hint": "今日 AI 调用 {{calls}}/{{limit}} · Neurons 估算 {{neurons}}/{{neuronLimit}}",
+    "quota_hint_calls": "今日 AI 调用 {{calls}}/{{limit}}",
+    "quota_exhausted": "今日 AI 额度已用完（调用 {{calls}}/{{limit}}），明日恢复",
+    "load_failed": "AI 设置加载失败",
+    "test_ok_current": "连接正常（{{model}}），延迟 {{ms}}ms",
+    "test_current_hint": "「测试连接」测的是当前表单配置（含未保存的模型与刚填的 key），不会自动保存；改完记得点保存。",
+    "writing_kept_previous": "已保留上一次结果，可继续接受或重新生成。",
+    "image_kept_previous": "已保留上一张预览，可继续使用或重新生成。",
+    "assistant_history_failed": "历史会话加载失败",
+    "action_pending_failed": "待确认操作加载失败",
+    "comment_pending_failed": "待审草稿加载失败"
   }
 }

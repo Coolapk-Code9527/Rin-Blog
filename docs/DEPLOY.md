@@ -8,12 +8,26 @@
 wrangler deploy --keep-vars
 # 前端：推送 dev 分支，Pages 自动构建部署
 git push origin dev
-# 数据库迁移（幂等，可重跑；生产执行前先备份/确认）
+# 数据库迁移（幂等，可重跑；生产执行前先 d1 export 备份）
 bun scripts/dev-migrator.ts   # 本地
-# 生产迁移走 migrator 的 remote 路径，执行前确认 DB_NAME 与目标库
+bun scripts/migrate.ts --remote --db rin --confirm   # 生产：只迁移，不部署
 ```
 
+> **禁用已删除的 `scripts/migrator.ts`（2026-12-18 防灾批拆地雷）**：旧脚本会
+> 整份重写 `wrangler.toml`（无 `[ai]`/Queues 绑定，跑一次即丢 AI 与队列）、
+> 用环境变量覆盖生产 vars、把 secrets 经 shell 字符串插值灌入并自动
+> `wrangler deploy`。该脚本与 `cf-deploy` npm script 已删除，
+> `.github/workflows/deploy.yaml` 已改为手动触发的只迁移 workflow
+> （不部署、不改配置、不灌 secrets）。生产迁移只走上面的 `migrate.ts`
+> （`--remote` 必须带 `--db <库名> --confirm` 双闸），后端部署只走
+> `wrangler deploy --keep-vars`。不要从上游/历史版本把 migrator 拷回来。
+
 注意：
+- 结构批迁移 0015（visits 汇总表+回填、alias 部分唯一索引、标签/评论
+  分页索引）必须先迁移后部署后端：新代码读汇总表，汇总缺失时虽有
+  visits 聚合回退保可用，但 popular 排序依赖汇总表。存量若有重复
+  别名，迁移会打印清单并跳过唯一索引（不阻塞其余迁移），改掉重复后
+  重跑迁移补齐，`verify-schema` 会报 `idx_feeds_alias_unique` 缺失。
 - 前后端涉及登录/接口契约的改动必须同批上线。
 - 站点配置在 D1 `info` 表，不在 R2；不要再往公开桶写 config/cache JSON。
 - 密钥只放 Worker secrets，不进仓库、不进前端包（前端 env 白名单见 ENV.md）。

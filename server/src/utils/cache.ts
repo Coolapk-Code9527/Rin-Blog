@@ -13,7 +13,20 @@ import { getDB, getEnv } from "./di";
  * - cache（公共缓存）：纯 isolate 内存 + 每条 TTL，可丢弃、不持久化。
  *   跨 isolate 不共享，失效只影响当前 isolate；条目最长存活 ENTRY_TTL 后自动过期，
  *   避免旧实现整份 JSON 覆盖、删除复活、无限陈旧的问题。
+ * - 防清空（2026-12-18 防灾批）：配置 load 失败（D1 瞬时错误/整包 JSON 损坏）
+ *   时标记 loadFailed 并保留旧内存副本供读；此状态下 set/delete/clear/save
+ *   一律抛 ConfigLoadError 拒绝写入，绝不把残缺/空副本整包覆盖回 D1。
+ *   load 成功（无行=首次运行的空配置也算成功）后才解除。
  */
+export class ConfigLoadError extends Error {
+    constructor(type: string, cause?: string) {
+        super(
+            `Config "${type}" failed to load${cause ? ` (${cause})` : ""}; ` +
+            `refusing to save to avoid wiping stored config. Retry later.`,
+        );
+        this.name = "ConfigLoadError";
+    }
+}
 @Service()
 export class CacheImpl {
     cache: Map<string, any> = new Map<string, any>();
@@ -22,10 +35,13 @@ export class CacheImpl {
     env: Env;
     type: string;
     loaded: boolean = false;
+    loadFailed: boolean = false;
+    private loadError: string | undefined;
     lastLoadTime: number = 0;
 
     private static readonly ENTRY_TTL = 5 * 60 * 1000; // 公共缓存条目存活
     private static readonly CONFIG_RELOAD_TTL = 30 * 1000; // 配置跨 isolate 刷新
+    private static readonly CONFIG_RETRY_TTL = 5 * 1000; // load 失败后重试间隔（不锤 D1，也不用等满刷新 TTL）
     private static readonly MAX_ENTRIES = 500;
 
     constructor(type: string = "cache") {
@@ -55,23 +71,42 @@ export class CacheImpl {
         try {
             await this.ensureInfoTable();
             const row = await this.db.query.info.findFirst({ where: eq(info.key, this.infoKey) });
+            // 无行=首次运行，空配置合法；有行但 JSON 损坏/非对象=数据异常，
+            // 按 load 失败处理，拒绝后续 save 把坏行洗成空配置
             const data = row ? JSON.parse(row.value) : {};
-            this.cache = new Map(Object.entries(data && typeof data === "object" ? data : {}));
+            if (!data || typeof data !== "object" || Array.isArray(data)) {
+                throw new Error(`stored config ${this.infoKey} is not a JSON object`);
+            }
+            this.cache = new Map(Object.entries(data));
             if (this.env.S3_ACCESS_HOST) this.cache.set("S3_ACCESS_HOST", this.env.S3_ACCESS_HOST);
             this.loaded = true;
+            this.loadFailed = false;
+            this.loadError = undefined;
             this.lastLoadTime = Date.now();
         } catch (e: any) {
             console.error("Config load failed:", e?.message);
+            // 保留旧内存副本供读（首次失败则为空），只标记失败拒绝写入；
+            // loaded 仍置 true 避免每次读都重试 D1，重试节奏由 ensureLoaded 控制
             if (this.env.S3_ACCESS_HOST) this.cache.set("S3_ACCESS_HOST", this.env.S3_ACCESS_HOST);
             this.loaded = true;
+            this.loadFailed = true;
+            this.loadError = e?.message;
             this.lastLoadTime = Date.now();
         }
     }
 
     private async ensureLoaded() {
         const now = Date.now();
-        if (!this.loaded || (this.persistent && now - this.lastLoadTime > CacheImpl.CONFIG_RELOAD_TTL)) {
+        const ttl = this.loadFailed ? CacheImpl.CONFIG_RETRY_TTL : CacheImpl.CONFIG_RELOAD_TTL;
+        if (!this.loaded || (this.persistent && now - this.lastLoadTime > ttl)) {
             await this.load();
+        }
+    }
+
+    // 持久化配置写入前闸门：load 失败/从未成功加载时拒绝，防整包清空
+    private assertWritable() {
+        if (this.persistent && this.loadFailed) {
+            throw new ConfigLoadError(this.type, this.loadError);
         }
     }
 
@@ -129,6 +164,7 @@ export class CacheImpl {
 
     async set(key: string, value: any, save: boolean = true) {
         await this.ensureLoaded();
+        this.assertWritable();
         this.cache.set(key, value);
         if (!this.persistent) {
             this.expiresAt.set(key, Date.now() + CacheImpl.ENTRY_TTL);
@@ -143,6 +179,7 @@ export class CacheImpl {
 
     async delete(key: string, save: boolean = true) {
         await this.ensureLoaded();
+        this.assertWritable();
         this.cache.delete(key);
         this.expiresAt.delete(key);
         if (save) await this.save();
@@ -150,6 +187,7 @@ export class CacheImpl {
 
     async deletePrefix(prefix: string) {
         await this.ensureLoaded();
+        this.assertWritable();
         let changed = false;
         for (const key of [...this.cache.keys()]) {
             if (key.startsWith(prefix)) {
@@ -163,6 +201,7 @@ export class CacheImpl {
 
     async deleteSuffix(suffix: string) {
         await this.ensureLoaded();
+        this.assertWritable();
         let changed = false;
         for (const key of [...this.cache.keys()]) {
             if (key.endsWith(suffix)) {
@@ -176,6 +215,7 @@ export class CacheImpl {
 
     async clear() {
         await this.ensureLoaded();
+        this.assertWritable();
         this.cache.clear();
         this.expiresAt.clear();
         if (this.persistent && this.env.S3_ACCESS_HOST) {
@@ -186,6 +226,10 @@ export class CacheImpl {
 
     async save() {
         if (!this.persistent) return; // 公共缓存不持久化
+        // 从未加载就 save 会把空副本整包写回：先 load（只在未加载时，
+        // 不走 TTL 刷新，避免冲掉 set(save=false) 已暂存的改动）
+        if (!this.loaded) await this.load();
+        this.assertWritable();
         await this.ensureInfoTable();
         const data = Object.fromEntries(this.cache);
         delete data["S3_ACCESS_HOST"]; // 注入值不落库

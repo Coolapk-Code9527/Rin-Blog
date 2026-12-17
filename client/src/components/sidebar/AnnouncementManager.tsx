@@ -18,7 +18,7 @@ interface AnnouncementManagerProps {
 }
 
 export function AnnouncementManager({ className = '' }: AnnouncementManagerProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const config = React.useContext(ClientConfigContext);
   const glassClass = useGlassEffect(GLASS_LAYERS.CARD);
   const { showToast } = useToast();
@@ -177,7 +177,7 @@ export function AnnouncementManager({ className = '' }: AnnouncementManagerProps
   const formatDate = (dateString: string) => {
     try {
       const date = new Date(dateString);
-      return date.toLocaleString(t('locale', { defaultValue: 'zh-CN' }), {
+      return date.toLocaleString(i18n.language, {
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',

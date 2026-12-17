@@ -6,6 +6,7 @@ import { useCardClassName } from "./card";
 import { TOKENS } from "../lib/tokens";
 import { ViewMode } from "./view_toggle";
 import { generateGradient, generateGradientCSS } from '../utils/placeholderUtils';
+import { formatDate, formatDateTime } from '../utils/date';
 
 // 定义FeedCard组件的props类型
 interface FeedCardProps {
@@ -27,7 +28,7 @@ interface FeedCardProps {
 }
 
 function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, hashtags, createdAt, updatedAt, pv, uv, coverWidth, coverHeight, viewMode = 'grid' }: FeedCardProps) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const [imageLoaded, setImageLoaded] = React.useState(false);
     const [imageError, setImageError] = React.useState(false);
 
@@ -47,18 +48,17 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                today.getFullYear() === pubDate.getFullYear();
     };
     
-    // 格式化日期显示
-    const formatDate = (date: Date) => {
+    // 格式化日期显示：跟随界面语言（体感批），跨年带年份
+    const formatCardDate = (date: Date) => {
         const d = new Date(date);
-        // 跨年文章带年份，避免旧文日期看起来像今年
-        return d.getFullYear() === new Date().getFullYear()
-            ? `${d.getMonth()+1}-${d.getDate()}`
-            : `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+        return formatDate(d, i18n.language, d.getFullYear() === new Date().getFullYear()
+            ? { month: 'numeric', day: 'numeric' }
+            : { year: 'numeric', month: 'numeric', day: 'numeric' });
     };
     const isUpdated = new Date(updatedAt).getTime() !== new Date(createdAt).getTime();
     // 浏览量紧凑格式，避免大数字撑爆元信息行
     const formatCount = (n?: number) =>
-        new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n || 0);
+        new Intl.NumberFormat(i18n.language, { notation: 'compact', maximumFractionDigits: 1 }).format(n || 0);
 
     // 预加载文章详情页（当用户悬停卡片时）- 使用useCallback缓存
     const prefetchArticle = useCallback(() => {
@@ -107,17 +107,22 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
         }
     }, [viewMode, top, cardClass]);
 
+    // 嵌套交互修复（体感批）：旧版整卡是 <a>，里面还嵌标签 <button>，
+    // 交互元素嵌套对键盘/读屏都是坏结构。改 article + 拉伸链接覆盖层
+    // 整卡可点，标签链接浮在覆盖层之上（z-raised），两者互不嵌套。
     return (
-            <Link href={`/feed/${id}`}
-            className={layoutClasses}
-            aria-labelledby={`article-title-${id}`}
+            <article
+            className={`${layoutClasses} relative`}
             onMouseEnter={prefetchArticle}
             style={cardStyle}
-            replace={false}
         >
+            <Link href={`/feed/${id}`}
+                aria-labelledby={`article-title-${id}`}
+                className="absolute inset-0 z-[1] rounded-[inherit] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60"
+            />
             {/* 置顶标识 - 优化为紧凑角标设计 */}
             {top === 1 && (
-                <div className="absolute top-2 right-2 z-raised flex items-center justify-center">
+                <div className="absolute top-2 right-2 z-raised flex items-center justify-center pointer-events-none">
                     <div className={`bg-brand text-white font-medium rounded-full shadow-lg flex items-center transition-all duration-200 ${
                         viewMode === 'list'
                             ? 'text-xs px-1.5 py-1 sm:px-2 sm:py-1' // 列表视图更紧凑
@@ -179,7 +184,7 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
 
                 {/* 今日发布标识 */}
                 {isToday() && (
-                    <div className="absolute top-3 left-3 bg-success text-white text-xs font-medium px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full shadow-md z-30 flex items-center justify-center gap-1">
+                    <div className="absolute top-3 left-3 pointer-events-none bg-success text-white text-xs font-medium px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full shadow-md z-30 flex items-center justify-center gap-1">
                         <i className="ri-time-line"></i>
                         <span className="hidden xs:inline">{t('today')}</span>
                     </div>
@@ -207,14 +212,14 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                         {/* 发布日期 */}
                         <div className="flex items-center shrink-0">
                             <i className="ri-calendar-line text-brand-text mr-0.5 sm:mr-1 text-xs sm:text-sm"></i>
-                            <span>{formatDate(createdAt)}</span>
+                            <span>{formatCardDate(createdAt)}</span>
                         </div>
 
                         {/* 更新日期 - 列表视图移动端简化显示 */}
                         {isUpdated && (
-                            <div className={`${viewMode === 'list' ? 'hidden sm:flex' : 'hidden xs:flex'} items-center shrink-0 ml-1.5 sm:ml-2`} title={new Date(updatedAt).toLocaleString()}>
+                            <div className={`${viewMode === 'list' ? 'hidden sm:flex' : 'hidden xs:flex'} items-center shrink-0 ml-1.5 sm:ml-2`} title={formatDateTime(updatedAt, i18n.language)}>
                                 <i className="ri-history-line text-info-text mr-0.5 sm:mr-1 text-xs sm:text-sm"></i>
-                                <span>{formatDate(updatedAt)}</span>
+                                <span>{formatCardDate(updatedAt)}</span>
                             </div>
                         )}
 
@@ -259,7 +264,7 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                     高度须含 border(1)+pt(6)+按钮(24)+底部余量(4)=35px：
                     旧 h-[30px] 在 border-box 下内容区只剩 23px，按钮下边缘被裁 1px，
                     shadow/hover scale/focus ring 也被行内 overflow-hidden 切掉 */}
-                <div className="mt-auto pt-1.5 border-t border-line-subtle/60 shrink-0 h-[35px]">
+                <div className="relative z-raised mt-auto pt-1.5 border-t border-line-subtle/60 shrink-0 h-[35px]">
                     {hashtags.length > 0 ? (
                         <div className="flex flex-row flex-nowrap overflow-x-clip items-center gap-1 h-6">
                             {/* 网格固定高度：标签单行截断+计数，旧实现 flex-wrap 全量被卡片裁切 */}
@@ -279,7 +284,7 @@ function FeedCardComponent({ id, title, avatar, draft, listed, top, summary, has
                     )}
                 </div>
             </div>
-        </Link>
+        </article>
     )
 }
 

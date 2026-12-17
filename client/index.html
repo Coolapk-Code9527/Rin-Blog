@@ -12,6 +12,13 @@
     <script>
       (function () {
         try {
+          // 首屏 lang 先按已保存语言定（运行时 main.tsx 再随切换同步），
+          // 避免中文界面首帧 lang="en"
+          var lng = localStorage.getItem('i18nextLng') || '';
+          if (/^zh-(TW|HK|MO|Hant)/i.test(lng)) document.documentElement.lang = 'zh-TW';
+          else if (/^zh/i.test(lng)) document.documentElement.lang = 'zh-CN';
+          else if (/^ja/i.test(lng)) document.documentElement.lang = 'ja';
+          else if (/^en/i.test(lng)) document.documentElement.lang = 'en';
           var mode = localStorage.getItem('theme');
           var dark = mode === 'dark' ||
             (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);

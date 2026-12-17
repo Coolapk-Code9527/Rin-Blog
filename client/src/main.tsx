@@ -102,6 +102,16 @@ const i18n = i18next;
     }
   });
 
+// html lang 随界面语言更新（体感批）：此前 index.html 写死 lang="en"，
+// 中文界面读屏/浏览器翻译/字体选择全按英文走。初始化与切换时同步。
+const syncHtmlLang = (lng?: string) => {
+  const lang = lng || (i18n as any).resolvedLanguage || (i18n as any).language;
+  if (lang) document.documentElement.lang = lang;
+};
+(i18n as any).on('languageChanged', syncHtmlLang);
+(i18n as any).on('initialized', () => syncHtmlLang());
+syncHtmlLang();
+
 const helmetContext = {};
 
 // React 19版本的StrictMode存在类型兼容性问题，暂时移除

@@ -1,7 +1,7 @@
 // AI 服务（第0+1期地基/摘要 + 第2期写作优化）：设置页 AI 中枢接口 + 摘要预览/入队/批量补生成。
 // 全部 admin-only；key 只写不读；结果先预览后落库（preview 不写库，
 // 自动/批量走 Queues 异步落库且永不覆盖人工摘要）。
-import { and, desc, eq, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import Elysia, { t } from "elysia";
 import type { DB } from "../_worker";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
@@ -52,6 +52,10 @@ export async function generateCommentDraft(commentId: number, opts: { manual?: b
     const comment = await db.query.comments.findFirst({ where: eq(comments.id, commentId) });
     if (!comment) return { ok: false as const, error: "评论不存在" };
     if (comment.source === "ai") return { ok: false as const, error: "AI 评论不生成回复" };
+    // 匿名评论（有 nickname）默认不自动生成（防灾批）：自动路径（队列消费/
+    // 同步兜底）一律跳过，含部署前已入队的匿名任务；主人手动点「AI 草稿」
+    // （manual=true）不受此限。登录用户评论 nickname 为空，仍按档位自动。
+    if (comment.nickname && !opts.manual) return { ok: false as const, error: "匿名评论不自动生成 AI 回复" };
     if (comment.status !== "published") return { ok: false as const, error: "评论未发布" };
     // 主人本人评论（登录且无昵称）不回复自己
     if (!comment.nickname && comment.userId === 1) return { ok: false as const, error: "博主评论不生成 AI 回复" };
@@ -87,7 +91,7 @@ export async function generateCommentDraft(commentId: number, opts: { manual?: b
     return { ok: true as const, draftId: inserted[0].id, status: decision === "publish" ? "published" : "pending", content: reply };
 }
 
-// 新评论后自动入队（comments 服务调用）：档位>0 才入队，不阻塞评论发布。
+// 新评论后自动入队（comments 服务调用，仅登录用户评论）：档位>0 才入队，不阻塞评论发布。匿名评论不调用本函数（防灾批）。
 export async function maybeAutoCommentReply(commentId: number): Promise<void> {
     try {
         const settings = await loadAiSettings();
@@ -104,6 +108,26 @@ export function AiService() {
     return new Elysia({ aot: false })
         .use(setup())
         .group("/ai", (group) => group
+            // 轻量状态（体感批）：客户端入口显隐与额度提示只读这一份，
+            // 不拉设置页的 recent/key 信息。admin-only，开关值不进公开配置。
+            .get("/status", async ({ admin, set }) => {
+                if (!admin) { set.status = 401; return "Unauthorized"; }
+                const settings = await loadAiSettings();
+                const usage = await usageToday();
+                return {
+                    enabled: settings.enabled,
+                    assistantEnabled: settings.assistantEnabled,
+                    writingEnabled: settings.writingEnabled,
+                    imageEnabled: settings.imageEnabled,
+                    provider: settings.provider,
+                    usage: {
+                        calls: usage.calls,
+                        dailyLimit: settings.dailyLimit,
+                        neurons: usage.neurons,
+                        dailyNeurons: settings.dailyNeurons,
+                    },
+                };
+            })
             .get("/settings", async ({ admin, set }) => {
                 if (!admin) { set.status = 401; return "Unauthorized"; }
                 const settings = await loadAiSettings();
@@ -157,10 +181,16 @@ export function AiService() {
                     return { error: error instanceof Error ? error.message : String(error) };
                 }
                 const config = ServerConfig();
-                for (const [key, value] of Object.entries(aiSettingsToConfig(settings))) {
-                    await config.set(key, value, false);
+                try {
+                    for (const [key, value] of Object.entries(aiSettingsToConfig(settings))) {
+                        await config.set(key, value, false);
+                    }
+                    await config.save();
+                } catch (error) {
+                    // 配置 load 失败时 save 被拒（防整包清空），稍后重试即可
+                    set.status = 503;
+                    return { error: error instanceof Error ? error.message : String(error) };
                 }
-                await config.save();
                 const key = await apiKeyStatus();
                 return { ok: true, settings, apiKeyConfigured: key.configured, apiKeyLast4: key.last4 };
             }, {
@@ -179,18 +209,50 @@ export function AiService() {
                     apiKey: t.Optional(t.String()), clearApiKey: t.Optional(t.Boolean()),
                 }),
             })
-            .post("/test", async ({ admin, set }) => {
+            // 测试连接测当前表单配置（体感批）：body 带 provider/model/
+            // baseUrl/apiKey 时以表单值为准（未保存也可测、测完不落库），
+            // 不带则测已保存配置。旧版只测已保存值，改完模型点测试
+            // 测的还是旧的，误导排查。
+            .post("/test", async ({ admin, set, body }) => {
                 if (!admin) { set.status = 401; return "Unauthorized"; }
                 const started = Date.now();
                 try {
-                    const settings = await loadAiSettings();
-                    if (!settings.enabled) { set.status = 400; return { error: "AI 未启用，先开启并保存" }; }
-                    const { text } = await generateText(settings, "只回复 OK", "ping", "test");
-                    return { ok: true, latencyMs: Date.now() - started, sample: text.slice(0, 50) };
+                    const saved = await loadAiSettings();
+                    const settings = { ...saved };
+                    if (body?.provider === "workers-ai" || body?.provider === "openai-compatible")
+                        settings.provider = body.provider;
+                    if (typeof body?.model === "string" && body.model.trim())
+                        settings.model = body.model.trim();
+                    if (typeof body?.baseUrl === "string")
+                        settings.baseUrl = body.baseUrl.trim();
+                    if (typeof body?.externalFreeTier === "boolean")
+                        settings.externalFreeTier = body.externalFreeTier;
+                    if (settings.provider === "openai-compatible") {
+                        const valid = validateBaseUrl(settings.baseUrl);
+                        if (!valid.ok) { set.status = 400; return { error: valid.error }; }
+                        settings.baseUrl = valid.url;
+                    }
+                    const { text } = await generateText(
+                        settings, "只回复 OK", "ping", "test", undefined, 2048,
+                        { apiKeyOverride: body?.apiKey, ignoreEnabled: true },
+                    );
+                    return {
+                        ok: true, latencyMs: Date.now() - started,
+                        sample: text.slice(0, 50),
+                        provider: settings.provider, model: settings.model,
+                    };
                 } catch (error) {
                     set.status = 502;
                     return { error: error instanceof Error ? error.message : String(error) };
                 }
+            }, {
+                body: t.Optional(t.Object({
+                    provider: t.Optional(t.String()),
+                    model: t.Optional(t.String()),
+                    baseUrl: t.Optional(t.String()),
+                    externalFreeTier: t.Optional(t.Boolean()),
+                    apiKey: t.Optional(t.String()),
+                })),
             })
             // 写作页「AI 生成」：只预览不落库，填入摘要框待主人确认保存
             .post("/summary/preview", async ({ admin, set, body }) => {
@@ -614,9 +676,21 @@ export async function handleAiQueue(batch: { messages: { body: any; ack: () => v
                 message.ack(); continue;
             }
             const summary = await generateSummary(feed.title || "", feed.content, feed.id);
-            await db.update(feeds).set({
+            // 条件落库（小修批）：生成耗时数秒，期间主人可能改了手工摘要或正文。
+            // 非 force 时 summarySource 已变 manual 就不覆盖；正文已改
+            // （contentHash 变为新值）则本结果已过期，同样放弃，等新保存入队的任务。
+            // contentHash 为空是入队竞态（consumer 先于 queueSummary 回写），放行。
+            const updated = await db.update(feeds).set({
                 summary, summarySource: "ai", contentHash: hash, aiSummaryStatus: "done",
-            }).where(eq(feeds.id, feed.id));
+            }).where(and(
+                eq(feeds.id, feed.id),
+                ...(job.force ? [] : [ne(feeds.summarySource, "manual")]),
+                or(eq(feeds.contentHash, hash), isNull(feeds.contentHash)),
+            )).returning({ id: feeds.id });
+            if (!updated.length) {
+                logEvent("info", "ai.summary.skipped_stale_or_manual", { feedId: feed.id });
+                message.ack(); continue;
+            }
             await PublicCache().deletePrefix("feeds_");
             await PublicCache().delete(`feed_id:${feed.id}`, false);
             logEvent("info", "ai.summary.done", { feedId: feed.id });
@@ -624,7 +698,9 @@ export async function handleAiQueue(batch: { messages: { body: any; ack: () => v
         } catch (error) {
             logError("ai.summary.failed", error, { feedId: job?.feedId });
             try {
-                if (job?.feedId) await db.update(feeds).set({ aiSummaryStatus: "failed" }).where(eq(feeds.id, job.feedId));
+                if (job?.feedId) await db.update(feeds).set({ aiSummaryStatus: "failed" })
+                    .where(job.force ? eq(feeds.id, job.feedId)
+                        : and(eq(feeds.id, job.feedId), ne(feeds.summarySource, "manual")));
             } catch { /* 标记失败不影响重试判定 */ }
             // 额度/未启用类错误重试无意义，直接 ack 等主人手动重试
             const msg = error instanceof Error ? error.message : "";

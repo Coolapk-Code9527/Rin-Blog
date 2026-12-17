@@ -5,7 +5,6 @@ import { client, endpoint } from '../../main';
 import { headersWithAuth } from '../../utils/auth';
 import { useFilesCache } from '../../hooks/useQueries';
 import { MacOSSpinner } from "../loading";
-import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { Pagination } from '../pagination';
 import { useToast } from '../../hooks/useToast';
@@ -15,7 +14,11 @@ import { macOSModalStyles, MODAL_CONTAINER_CLASSES, useModalKeyboard, useModalBo
 import { useNotification } from '../../hooks/useNotification';
 import { ClientConfigContext } from '../../state/config';
 import { ProfileContext } from '../../state/profile';
-import { FilePreview } from './FilePreview';
+// FilePreview 懒加载（体感依赖批）：其 xlsx/mammoth/epubjs/jszip 已
+// 再按类型动态拆分，预览组件本身也不进文件管理首包，点开预览才拉。
+const FilePreview = (React as any).lazy(() =>
+  import('./FilePreview').then((m: any) => ({ default: m.FilePreview })));
+const { Suspense: PreviewSuspense } = React as any;
 import { FileTypeSvgIcon } from './FileTypeSvgIcon';
 import { UnifiedContainer } from '../UnifiedContainer';
 
@@ -23,6 +26,8 @@ import { UnifiedContainer } from '../UnifiedContainer';
 import type { FileItem } from '../../types/api';
 import { uploadFiles } from '../../utils/fileUpload';
 import { AiImageModal } from '../ai-image';
+import { aiEntryVisible, useAiStatus } from '../../hooks/useAiStatus';
+import { formatDate } from '../../utils/date';
 import { summarizeUploadResults } from '../../utils/uploadResult';
 import { toggleFileSelection, singleFileSelection, trimSelectionForSingle, countOffPageSelection } from '../../utils/fileSelection';
 import {
@@ -95,7 +100,8 @@ export function FileManager({
   showSelector?: boolean;
   multiple?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const aiStatus = useAiStatus(true);
   const { showToast } = useToast();
   const { showConfirm } = useGlobalDialog();
   const notification = useNotification();
@@ -650,6 +656,7 @@ export function FileManager({
   // 2. 批量下载
   const handleBatchDownload = async () => {
     if (selectedFiles.length === 0) return;
+    const { default: JSZip } = await import('jszip');
     const zip = new JSZip();
     let count = 0;
     for (const file of selectedFiles) {
@@ -1096,7 +1103,7 @@ export function FileManager({
                     {file.modifiedAt ? (
                       <>
                         <span aria-hidden="true">•</span>
-                        <span>{new Date(file.modifiedAt * 1000).toLocaleDateString()}</span>
+                        <span>{formatDate(file.modifiedAt * 1000, i18n.language)}</span>
                       </>
                     ) : null}
                     {!file.isFolder && (
@@ -1264,7 +1271,7 @@ export function FileManager({
                   {file.isFolder ? t('files.folder', { defaultValue: '文件夹' }) : formatFileSize(file.size)}
                 </td>
                 <td className="hidden md:table-cell px-3 sm:px-4 py-3 text-sm text-ink-3 whitespace-nowrap">
-                  {file.modifiedAt ? new Date(file.modifiedAt * 1000).toLocaleDateString() : '-'}
+                  {file.modifiedAt ? formatDate(file.modifiedAt * 1000, i18n.language) : '-'}
                 </td>
                 <td className="sticky right-0 z-10 bg-surface px-2 py-1 border-l border-line-subtle/60">
                   <div className="flex gap-0.5 items-center justify-end">
@@ -1585,6 +1592,7 @@ export function FileManager({
               className="min-w-touch min-h-touch"
               disabled={isSyncing}
             />
+            {aiEntryVisible(aiStatus, 'image') && (
             <Button
               onClick={() => setAiImageOpen(true)}
               variant="secondary"
@@ -1594,6 +1602,7 @@ export function FileManager({
               <i className="ri-sparkling-line text-base" aria-hidden="true"></i>
               <span>{t('ai.image_title', { defaultValue: 'AI 生图' })}</span>
             </Button>
+            )}
             {/* 唯一主按钮：上传（带文字、品牌填充、最右位置稳定） */}
             <div className="relative">
               <Button
@@ -2154,7 +2163,9 @@ export function FileManager({
 
       {/* 图片预览弹窗 */}
       {previewOpen && createPortal(
-        <FilePreview files={previewableFiles} current={previewIndex} onClose={() => setPreviewOpen(false)} />,
+        <PreviewSuspense fallback={null}>
+          <FilePreview files={previewableFiles} current={previewIndex} onClose={() => setPreviewOpen(false)} />
+        </PreviewSuspense>,
         document.body
       )}
       </div>

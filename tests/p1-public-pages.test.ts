@@ -110,10 +110,10 @@ describe("评论 >200 分页可见", () => {
     walk(tree);
     expect(ids.sort()).toEqual([1, 2, 3, 4, 5, 6]);
   });
-  test("服务端不再 slice 200", () => {
+  test("服务端不再 slice 200（结构批改 SQL 根分页）", () => {
     const src = read("server/src/services/comments.ts");
     expect(src).not.toContain("maxComments");
-    expect(src).toContain("paginateCommentRoots");
+    expect(src).toContain("WITH RECURSIVE");
   });
 });
 

@@ -11,6 +11,9 @@ import { useTranslation } from "react-i18next";
 import { useLocation } from "wouter";
 import { endpoint } from "../main";
 import { headersWithAuth } from "../utils/auth";
+import { useModalBodyLock, useModalKeyboard } from "../utils/modal-config";
+import { AiQuotaHint } from "./ai-quota";
+import { refreshAiStatus } from "../hooks/useAiStatus";
 
 interface ToolTrace { name: string; args: Record<string, unknown>; summary: string }
 type ActionStatus = "pending" | "executed" | "rejected" | "failed" | "undone" | "expired";
@@ -96,6 +99,7 @@ export function AiAssistant() {
     const [conversationId, setConversationId] = useState<number | null>(null);
     const [conversations, setConversations] = useState<Conv[]>([]);
     const [showHistory, setShowHistory] = useState(false);
+    const [historyError, setHistoryError] = useState("");
     const [input, setInput] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
@@ -116,12 +120,10 @@ export function AiAssistant() {
         return () => window.removeEventListener(OPEN_AI_ASSISTANT_EVENT, onOpen);
     }, []);
 
-    useEffect(() => {
-        if (!open) return;
-        const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [open]);
+    // 焦点管理（体感批）：Esc 关闭、Tab 陷阱、初始焦点落输入框
+    // （data-autofocus）、关闭后焦点还给打开抽屉的按钮；锁背景滚动。
+    useModalKeyboard(open, useCallback(() => setOpen(false), []));
+    useModalBodyLock(open);
 
     // 只在新消息/思考态变化时滚到底；打开抽屉不滚，顶部 pending 卡保持可见
     useEffect(() => {
@@ -153,7 +155,12 @@ export function AiAssistant() {
         try {
             const data = await aiFetch("/ai/chat/conversations");
             setConversations(data.conversations || []);
-        } catch { /* 历史加载失败不挡对话 */ }
+            setHistoryError("");
+        } catch (e) {
+            // 静默失败改显式提示（体感批）：旧版吞掉错误，历史面板
+            // 显示「暂无历史会话」，看起来像会话全丢了。
+            setHistoryError(e instanceof Error ? e.message : String(e));
+        }
     }, []);
 
     const loadPendingActions = useCallback(async () => {
@@ -251,9 +258,15 @@ export function AiAssistant() {
                 toolCalls: data.toolCalls || [], actionIds,
             }]);
             loadConversations();
+            refreshAiStatus();
         } catch (e) {
-            if ((e as Error)?.name !== "AbortError")
+            if ((e as Error)?.name !== "AbortError") {
                 setError(e instanceof Error ? e.message : String(e));
+                // 发送失败把原文还回输入框（未被新输入占用时），
+                // 不用凭记忆重打一遍；消息气泡保留作上下文。
+                setInput((prev) => prev || message);
+                refreshAiStatus();
+            }
         } finally {
             if (abortRef.current === controller) setBusy(false);
         }
@@ -448,7 +461,7 @@ export function AiAssistant() {
     return createPortal(
         <div className="fixed inset-0 z-modal" role="dialog" aria-modal="true"
             aria-label={t("ai.assistant_title", { defaultValue: "AI 助手" })}>
-            <button type="button" aria-label={t("close", { defaultValue: "关闭" })}
+            <button type="button" aria-hidden="true" tabIndex={-1} data-focus-skip
                 onClick={() => setOpen(false)} className="absolute inset-0 bg-black/40 cursor-default" />
             <aside className="absolute inset-0 sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[min(92vw,480px)] glass-layer-3 !border-y-0 !border-r-0 shadow-enhanced-lg flex flex-col">
                 <div className="flex items-center gap-2 px-4 py-3 border-b border-line-subtle">
@@ -485,7 +498,18 @@ export function AiAssistant() {
 
                 {showHistory && (
                     <ul className="border-b border-line-subtle max-h-56 overflow-y-auto custom-scrollbar">
-                        {conversations.length === 0 && (
+                        {historyError && (
+                            <li className="px-4 py-3 text-sm text-error flex items-center gap-2 flex-wrap" role="alert">
+                                <span className="break-words">
+                                    {t("ai.assistant_history_failed", { defaultValue: "历史会话加载失败" })}：{historyError}
+                                </span>
+                                <button type="button" onClick={() => loadConversations()}
+                                    className="min-h-touch px-2 text-ink-2 underline shrink-0">
+                                    {t("config.retry", { defaultValue: "重试" })}
+                                </button>
+                            </li>
+                        )}
+                        {!historyError && conversations.length === 0 && (
                             <li className="px-4 py-3 text-sm text-ink-3">
                                 {t("ai.assistant_no_history", { defaultValue: "暂无历史会话" })}
                             </li>
@@ -520,7 +544,15 @@ export function AiAssistant() {
                                 )}
                             </h3>
                             {pendingError && (
-                                <p className="text-sm text-error" role="alert">{pendingError}</p>
+                                <p className="text-sm text-error flex items-center gap-2 flex-wrap" role="alert">
+                                    <span className="break-words">
+                                        {t("ai.action_pending_failed", { defaultValue: "待确认操作加载失败" })}：{pendingError}
+                                    </span>
+                                    <button type="button" onClick={() => loadPendingActions()}
+                                        className="min-h-touch px-2 text-ink-2 underline shrink-0">
+                                        {t("config.retry", { defaultValue: "重试" })}
+                                    </button>
+                                </p>
                             )}
                             {pendingCards.map((a) => renderActionCard(a))}
                         </section>
@@ -585,11 +617,15 @@ export function AiAssistant() {
                     {error && <p className="text-sm text-error" role="alert">{error}</p>}
                 </div>
 
-                <form className="border-t border-line-subtle p-3 flex items-end gap-2"
+                <div className="border-t border-line-subtle px-3 pt-2">
+                    <AiQuotaHint />
+                </div>
+                <form className="p-3 pt-1.5 flex items-end gap-2"
                     onSubmit={(e) => { e.preventDefault(); send(input); }}>
-                    <textarea value={input} onChange={(e) => setInput(e.target.value)}
+                    <textarea value={input} onChange={(e) => setInput(e.target.value)} data-autofocus
                         onKeyDown={(e) => {
-                            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }
+                            // IME 组字中回车是选词确认，不发送（小修批）
+                            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) { e.preventDefault(); send(input); }
                         }}
                         rows={2} maxLength={4000}
                         placeholder={t("ai.assistant_placeholder", { defaultValue: "聊聊、查数据，或让我提出待确认的操作…" })}

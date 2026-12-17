@@ -15,6 +15,9 @@ export function edgeCacheable(request: Request): boolean {
         const type = url.searchParams.get('type');
         return !type || type === 'normal';
     }
+    // 评论分页（结构批）：匿名只见已发布，管理员带 Authorization 已在
+    // 上面排除；发/删评论走 isMutationPath bump 本 DC 版本
+    if (/^\/feed\/comment\/\d+$/.test(path)) return true;
     if (/^\/feed\/[^/]+$/.test(path) && !path.startsWith('/feed/search')) return true;
     if (/^\/feed\/adjacent\/[^/]+$/.test(path)) return true;
     return false;
@@ -66,7 +69,9 @@ export function edgeCacheKey(request: Request, version: number): Request {
 
 export function isMutationPath(pathname: string, method: string): boolean {
     if (method === 'GET') return false;
-    if (/^\/(feed|tag|config)(\/|$)/.test(pathname)) return true;
+    if (/^\/(feed|tag|config|comment)(\/|$)/.test(pathname)) return true;
+    // AI 评论草稿发布/丢弃改变公开评论列表，同样 bump
+    if (/^\/ai\/comment\/pending\/\d+\/(publish|discard)$/.test(pathname)) return true;
     // AI 待确认卡确认/撤销会改文章/标签/设置等公开数据，同样 bump
     // 本 DC 边缘缓存版本（此前漏了，改完最长等 SWR 10 分钟才生效）
     return /^\/ai\/actions\/\d+\/(confirm|undo)$/.test(pathname);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryItem } from '../utils/history';
+import { formatDateTime } from '../utils/date';
 import {
   MODAL_Z_INDEX,
   MODAL_CONTAINER_CLASSES,
@@ -25,7 +26,7 @@ export function HistoryDialog({
   onDelete,
   onClear
 }: HistoryDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
 
@@ -103,7 +104,7 @@ export function HistoryDialog({
                       <div>
                         <h4 className="font-medium">{item.title || t('history.untitled')}</h4>
                         <p className="text-sm text-ink-3">
-                          {date.toLocaleString()}
+                          {formatDateTime(date, i18n.language)}
                         </p>
                       </div>
                       <div className="flex gap-1">

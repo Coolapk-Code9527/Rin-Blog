@@ -1386,6 +1386,10 @@
     "usage_time": "Time",
     "generating": "Generating…",
     "generate_summary": "AI Generate",
+    "summary_empty": "AI summary was empty; original summary kept",
+    "summary_preview": "AI summary preview",
+    "summary_preview_hint": "AI summary preview (apply to replace current summary)",
+    "summary_apply": "Use this summary",
     "writing_enabled": "Writing assist (polish/expand/shorten/title/tags)",
     "writing_menu": "AI writing assist",
     "writing_polish": "AI polish (selection/full)",
@@ -1479,6 +1483,17 @@
     "action_status_rejected": "Rejected",
     "action_status_failed": "Failed",
     "action_status_undone": "Undone",
-    "action_status_expired": "Expired"
+    "action_status_expired": "Expired",
+    "quota_hint": "AI calls today {{calls}}/{{limit}} · Neurons est. {{neurons}}/{{neuronLimit}}",
+    "quota_hint_calls": "AI calls today {{calls}}/{{limit}}",
+    "quota_exhausted": "Daily AI quota used up ({{calls}}/{{limit}} calls), resets tomorrow",
+    "load_failed": "Failed to load AI settings",
+    "test_ok_current": "Connected ({{model}}), {{ms}}ms",
+    "test_current_hint": "\"Test connection\" tests the current form (including unsaved model and key) and does not save; remember to save after changes.",
+    "writing_kept_previous": "Previous result kept; you can still accept it or regenerate.",
+    "image_kept_previous": "Previous preview kept; you can still use it or regenerate.",
+    "assistant_history_failed": "Failed to load conversation history",
+    "action_pending_failed": "Failed to load pending actions",
+    "comment_pending_failed": "Failed to load pending drafts"
   }
 }

@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 import { endpoint } from "../main";
 import { headersWithAuth } from "../utils/auth";
 import { useToast } from "../hooks/useToast";
+import { refreshAiStatus } from "../hooks/useAiStatus";
+import { formatDateTime } from "../utils/date";
 
 interface AiSettingsState {
     enabled: boolean; provider: string; model: string; baseUrl: string;
@@ -31,7 +33,7 @@ const btnCls = "min-h-touch rounded-lg px-4 py-2 text-sm font-medium bg-brand te
 const btnGhostCls = "min-h-touch rounded-lg px-4 py-2 text-sm font-medium border border-line-subtle text-ink disabled:opacity-50";
 
 export function AiSettings() {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const { showToast } = useToast();
     const [form, setForm] = useState<AiSettingsState | null>(null);
     const [apiKey, setApiKey] = useState("");
@@ -41,16 +43,25 @@ export function AiSettings() {
     const [recent, setRecent] = useState<any[]>([]);
     const [busy, setBusy] = useState("");
     const [pending, setPending] = useState<any[]>([]);
+    const [pendingError, setPendingError] = useState("");
     const [draftEdits, setDraftEdits] = useState<Record<number, string>>({});
+    // 加载失败错误态（体感批）：旧版只弹 toast，form 永远 null，
+    // 页面永久停在「加载 AI 设置…」，只能刷新整页。
+    const [loadError, setLoadError] = useState("");
+    const [loading, setLoading] = useState(true);
 
     const loadPending = useCallback(async () => {
         try {
             const data = await aiFetch("/ai/comment/pending");
             setPending(data.pending || []);
-        } catch { /* 待审队列加载失败不挡设置页 */ }
+            setPendingError("");
+        } catch (e) {
+            setPendingError(e instanceof Error ? e.message : String(e));
+        }
     }, []);
 
     const load = useCallback(async () => {
+        setLoading(true);
         try {
             const data = await aiFetch("/ai/settings");
             setForm(data.settings);
@@ -58,14 +69,33 @@ export function AiSettings() {
             setBindings(data.bindings);
             setUsage(data.usageToday);
             setRecent(data.recent || []);
+            setLoadError("");
         } catch (e) {
-            showToast(e instanceof Error ? e.message : String(e));
+            setLoadError(e instanceof Error ? e.message : String(e));
+        } finally {
+            setLoading(false);
         }
-    }, [showToast]);
+    }, []);
 
     useEffect(() => { load(); loadPending(); }, [load, loadPending]);
 
-    if (!form) return <p className="text-sm text-ink-3">{t("ai.loading", { defaultValue: "加载 AI 设置…" })}</p>;
+    if (!form) {
+        if (loadError) return (
+            <div className="rounded-lg border border-error/40 bg-error/5 p-4" role="alert">
+                <p className="text-sm font-medium text-error">
+                    {t("ai.load_failed", { defaultValue: "AI 设置加载失败" })}
+                </p>
+                <p className="text-sm text-ink-2 mt-1 break-words">{loadError}</p>
+                <button type="button" className={`${btnGhostCls} mt-3`} disabled={loading}
+                    onClick={() => { load(); loadPending(); }}>
+                    {loading
+                        ? t("config.retrying", { defaultValue: "重试中…" })
+                        : t("config.retry", { defaultValue: "重试" })}
+                </button>
+            </div>
+        );
+        return <p className="text-sm text-ink-3">{t("ai.loading", { defaultValue: "加载 AI 设置…" })}</p>;
+    }
 
     const set = <K extends keyof AiSettingsState>(key: K, value: AiSettingsState[K]) =>
         setForm({ ...form, [key]: value });
@@ -91,6 +121,7 @@ export function AiSettings() {
         setApiKey("");
         setKeyInfo({ configured: data.apiKeyConfigured, last4: data.apiKeyLast4 });
         showToast(t("ai.saved", { defaultValue: "AI 设置已保存" }));
+        refreshAiStatus(); // 入口显隐随开关即时更新，不用刷新整页
         load();
     });
 
@@ -218,8 +249,22 @@ export function AiSettings() {
                 </button>
                 <button type="button" className={btnGhostCls} disabled={!!busy}
                     onClick={() => run("test", async () => {
-                        const data = await aiFetch("/ai/test", { method: "POST", body: "{}" });
-                        showToast(t("ai.test_ok", { defaultValue: "连接正常，延迟 {{ms}}ms", ms: data.latencyMs }));
+                        // 测当前表单配置（体感批）：未保存的 provider/模型/
+                        // Base URL/刚填的 key 都按表单测，测完不落库。
+                        const data = await aiFetch("/ai/test", {
+                            method: "POST",
+                            body: JSON.stringify({
+                                provider: form.provider, model: form.model,
+                                baseUrl: form.baseUrl,
+                                externalFreeTier: form.externalFreeTier,
+                                ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+                            }),
+                        });
+                        showToast(t("ai.test_ok_current", {
+                            defaultValue: "连接正常（{{model}}），延迟 {{ms}}ms",
+                            model: data.model || form.model, ms: data.latencyMs,
+                        }));
+                        refreshAiStatus();
                         load();
                     })}>
                     {t("ai.test", { defaultValue: "测试连接" })}
@@ -232,13 +277,26 @@ export function AiSettings() {
                     {t("ai.batch", { defaultValue: "存量批量补摘要" })}
                 </button>
             </div>
+            <p className={hintCls}>
+                {t("ai.test_current_hint", { defaultValue: "「测试连接」测的是当前表单配置（含未保存的模型与刚填的 key），不会自动保存；改完记得点保存。" })}
+            </p>
 
             <div>
                 <h3 className="text-base font-semibold text-ink">
                     {t("ai.comment_pending_title", { defaultValue: "待审 AI 回复草稿" })}
                     {pending.length > 0 && `（${pending.length}）`}
                 </h3>
-                {pending.length === 0 ? (
+                {pendingError ? (
+                    <p className="text-sm text-error flex items-center gap-2 flex-wrap mt-1" role="alert">
+                        <span className="break-words">
+                            {t("ai.comment_pending_failed", { defaultValue: "待审草稿加载失败" })}：{pendingError}
+                        </span>
+                        <button type="button" onClick={() => loadPending()}
+                            className="min-h-touch px-2 text-ink-2 underline shrink-0">
+                            {t("config.retry", { defaultValue: "重试" })}
+                        </button>
+                    </p>
+                ) : pending.length === 0 ? (
                     <p className={hintCls}>{t("ai.comment_pending_empty", { defaultValue: "暂无待审草稿。" })}</p>
                 ) : (
                     <div className="space-y-3 mt-3">
@@ -302,7 +360,7 @@ export function AiSettings() {
                                     <td className="py-1 pr-3">{r.feature}</td>
                                     <td className="py-1 pr-3 break-all">{r.model}</td>
                                     <td className="py-1 pr-3">{r.status}{r.error ? `：${r.error}` : ""}</td>
-                                    <td className="py-1">{r.createdAt ? new Date(r.createdAt).toLocaleString() : ""}</td>
+                                    <td className="py-1">{r.createdAt ? formatDateTime(r.createdAt, i18n.language) : ""}</td>
                                 </tr>
                             ))}
                         </tbody>

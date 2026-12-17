@@ -6,6 +6,7 @@
 // 同时省 Neurons 与 D1 rows_read（走既有索引查询）。
 import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { comments, feedFiles, feedHashtags, feeds, files, friends, hashtags, visits } from "../db/schema";
+import { getSiteVisitStats } from "./visit-stats";
 import { getDB } from "./di";
 import { markdownToPlainText } from "./markdown";
 import { usageToday } from "./ai";
@@ -202,7 +203,7 @@ const READ_ONLY_TOOLS: Record<string, ToolDef> = {
                 nickname: comments.nickname, content: comments.content,
                 status: comments.status, source: comments.source, createdAt: comments.createdAt,
             }).from(comments).innerJoin(feeds, eq(comments.feedId, feeds.id))
-                .where(status === "all" ? undefined : eq(comments.status, status))
+                .where(conds.length ? and(...conds) : undefined)
                 .orderBy(desc(comments.id)).limit(clampLimit(args.limit));
             return {
                 comments: rows.map((r) => ({
@@ -223,10 +224,13 @@ const READ_ONLY_TOOLS: Record<string, ToolDef> = {
                 count(comments, eq(comments.status, "published")),
                 count(comments, and(eq(comments.source, "ai"), eq(comments.status, "pending"))),
                 count(files, eq(files.isFolder, 0)),
-                db.select({
-                    pv: sql<number>`COUNT(*)`,
-                    uv: sql<number>`COUNT(DISTINCT ${visits.ip})`,
-                }).from(visits),
+                // 结构批：PV/UV 读全站汇总单行，汇总缺失才回退 visits 聚合
+                getSiteVisitStats(db).catch(() => null).then(async (site) => site
+                    ? [{ pv: site.totalViews, uv: site.totalVisitors }]
+                    : db.select({
+                        pv: sql<number>`COUNT(*)`,
+                        uv: sql<number>`COUNT(DISTINCT ${visits.ip})`,
+                    }).from(visits)),
                 usageToday(),
             ]);
             return {

@@ -127,7 +127,8 @@ describe("设置与接线防回归", () => {
         const btn = readFileSync("client/src/components/ai-assistant-button.tsx", "utf8");
         expect(btn).toContain("profile?.permission");
         expect(btn).toContain("openAiAssistant");
-        expect(btn).toContain("8.5rem"); // 音乐按钮之上堆叠不重叠
+        expect(btn).not.toContain("8.5rem"); // 体感批：堆叠定位收归 App 容器，不再各自算 bottom
+        expect(app).toContain("flex flex-col items-end gap-3");
         const header = readFileSync("client/src/components/header.tsx", "utf8");
         // NavBar 段内不得再有助手入口（头像菜单备用项在 NavBar 之外）
         const navBar = header.slice(header.indexOf("function NavBar"), header.indexOf("function LanguageSwitch"));

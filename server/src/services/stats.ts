@@ -2,6 +2,7 @@ import { sql, count } from "drizzle-orm";
 import Elysia, { t } from "elysia";
 import { getDB } from "../utils/di";
 import { visits } from "../db/schema";
+import { getSiteVisitStats, utc8TodayStartSec } from "../utils/visit-stats";
 import { PublicCache, ClientConfig } from "../utils/cache";
 // 简化：直接定义缓存配置，避免外部依赖
 const SERVER_CACHE_CONFIG = {
@@ -42,28 +43,33 @@ async function getWebsiteStats(): Promise<WebsiteStats> {
   const db = getDB();
 
   try {
-    // 获取今日开始时间戳
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const todayTimestamp = Math.floor(today.getTime() / 1000);
-
-    // D1 rows_read 治理（2026-12-16）：原三条查询各全表扫 visits 一遍
-    // （总计/今日/MIN），visits 1 万+ 行时每次重算烧 3.2 万 rows_read，
-    // 一天重算 138 次占免费档 500 万的约 80%。合并为一次条件聚合扫描，
-    // 走 idx_visits_created_ip 覆盖索引；配合 /stats/website 边缘缓存，
-    // 重算次数与单次成本同时压下来。
-    const [agg] = await db
-      .select({
-        totalViews: sql<number>`COUNT(*)`,
-        totalVisitors: sql<number>`COUNT(DISTINCT ${visits.ip})`,
-        todayViews: sql<number>`COALESCE(SUM(CASE WHEN ${visits.createdAt} >= ${todayTimestamp} THEN 1 ELSE 0 END), 0)`,
-        todayVisitors: sql<number>`COUNT(DISTINCT CASE WHEN ${visits.createdAt} >= ${todayTimestamp} THEN ${visits.ip} END)`,
-        firstVisitTime: sql<number | null>`MIN(${visits.createdAt})`,
-      })
-      .from(visits);
+    // 结构批：页脚只读全站汇总单行（O(1)），今日口径 UTC+8；
+    // 汇总缺失（迁移未跑/回填未做）才回退 visits 条件聚合保可用，
+    // 回退同样按 UTC+8 切日（旧实现用 isolate 本地时区，Workers 上为 UTC，
+    // 与主人时区差 8 小时）。回退走 idx_visits_created_ip 覆盖索引。
+    let agg = await getSiteVisitStats(db).catch(() => null);
+    if (!agg) {
+      const todayTimestamp = utc8TodayStartSec(Date.now());
+      const [row] = await db
+        .select({
+          totalViews: sql<number>`COUNT(*)`,
+          totalVisitors: sql<number>`COUNT(DISTINCT ${visits.ip})`,
+          todayViews: sql<number>`COALESCE(SUM(CASE WHEN ${visits.createdAt} >= ${todayTimestamp} THEN 1 ELSE 0 END), 0)`,
+          todayVisitors: sql<number>`COUNT(DISTINCT CASE WHEN ${visits.createdAt} >= ${todayTimestamp} THEN ${visits.ip} END)`,
+          firstVisitTime: sql<number | null>`MIN(${visits.createdAt})`,
+        })
+        .from(visits);
+      agg = {
+        totalViews: row?.totalViews || 0,
+        totalVisitors: row?.totalVisitors || 0,
+        todayViews: row?.todayViews || 0,
+        todayVisitors: row?.todayVisitors || 0,
+        firstVisitAt: row?.firstVisitTime ?? null,
+      };
+    }
     const totalStats = agg;
     const todayStats = agg;
-    const firstVisit = agg;
+    const firstVisit = { firstVisitTime: agg.firstVisitAt };
 
     // 获取网站创建日期配置，优先使用配置的创建日期
     const config = ClientConfig();

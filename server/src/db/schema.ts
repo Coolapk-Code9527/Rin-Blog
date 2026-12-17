@@ -34,6 +34,37 @@ export const visits = sqliteTable("visits", {
     createdAt: created_at,
 });
 
+// visits 汇总层（结构批 2026-12-18，迁移 0015 + ensureSchema）：
+// 读路径只读汇总，原始 visits 保留可重建。feeds.alias 的部分唯一索引
+// idx_feeds_alias_unique 同批由迁移建（drizzle schema 不表达部分索引，
+// 勿用 drizzle-kit generate 以此为准绳，见审查报告 schema/sql 不一致项）。
+export const feedVisitStats = sqliteTable("feed_visit_stats", {
+    feedId: integer("feed_id").primaryKey().references(() => feeds.id, { onDelete: 'cascade' }),
+    pv: integer("pv").default(0).notNull(),
+    uv: integer("uv").default(0).notNull(),
+    updatedAt: updated_at,
+});
+export const feedVisitVisitors = sqliteTable("feed_visit_visitors", {
+    feedId: integer("feed_id").references(() => feeds.id, { onDelete: 'cascade' }).notNull(),
+    ip: text("ip").notNull(),
+});
+export const siteVisitStats = sqliteTable("site_visit_stats", {
+    id: integer("id").primaryKey(),
+    totalPv: integer("total_pv").default(0).notNull(),
+    totalUv: integer("total_uv").default(0).notNull(),
+    firstVisitAt: integer("first_visit_at"),
+    todayDate: text("today_date").default("").notNull(), // UTC+8 YYYY-MM-DD
+    todayPv: integer("today_pv").default(0).notNull(),
+    todayUv: integer("today_uv").default(0).notNull(),
+});
+export const siteVisitVisitors = sqliteTable("site_visit_visitors", {
+    ip: text("ip").primaryKey(),
+});
+export const siteTodayVisitors = sqliteTable("site_today_visitors", {
+    day: text("day").notNull(),
+    ip: text("ip").notNull(),
+});
+
 export const info = sqliteTable("info", {
     key: text("key").notNull().unique(),
     value: text("value").notNull(),

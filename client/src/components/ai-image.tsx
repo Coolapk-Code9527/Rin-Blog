@@ -5,6 +5,9 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { endpoint } from "../main";
 import { headersWithAuth } from "../utils/auth";
+import { useModalBodyLock, useModalKeyboard } from "../utils/modal-config";
+import { AiQuotaHint } from "./ai-quota";
+import { refreshAiStatus } from "../hooks/useAiStatus";
 
 async function aiFetch(path: string, body: unknown) {
     const resp = await fetch(`${endpoint}${path}`, {
@@ -29,6 +32,10 @@ export function AiImageModal({ open, initialPrompt, parentPath, onClose, onSaved
     const [preview, setPreview] = useState("");
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
+    // 焦点管理（体感批）：此前无 Esc/Tab 陷阱/初始焦点/关闭恢复。
+    // hooks 必须在早退前无条件调用。
+    useModalKeyboard(open, onClose);
+    useModalBodyLock(open);
     if (!open) return null;
 
     const generate = async () => {
@@ -37,7 +44,8 @@ export function AiImageModal({ open, initialPrompt, parentPath, onClose, onSaved
         try {
             const data = await aiFetch("/ai/image/preview", { prompt: prompt.trim() });
             setPreview(data.image || "");
-        } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+            refreshAiStatus();
+        } catch (e) { setError(e instanceof Error ? e.message : String(e)); refreshAiStatus(); }
         finally { setBusy(""); }
     };
     const save = async () => {
@@ -55,7 +63,8 @@ export function AiImageModal({ open, initialPrompt, parentPath, onClose, onSaved
     // overflow-hidden 还会裁切，弹窗嵌在里面必然超出/被切；z-modal 高于顶栏。
     return createPortal(
         <div className="fixed inset-0 z-modal flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" role="dialog" aria-modal="true"
-            aria-label={t("ai.image_title", { defaultValue: "AI 生图" })}>
+            aria-label={t("ai.image_title", { defaultValue: "AI 生图" })}
+            onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
             <div className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-surface p-4">
               <div className="overflow-y-auto min-h-0 space-y-3 pr-0.5">
                 <div className="flex items-center gap-2">
@@ -66,10 +75,20 @@ export function AiImageModal({ open, initialPrompt, parentPath, onClose, onSaved
                         <i className="ri-close-line text-lg" aria-hidden="true"></i>
                     </button>
                 </div>
-                <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
+                <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} data-autofocus
                     placeholder={t("ai.image_prompt_placeholder", { defaultValue: "描述想要的画面，英文效果更好，如：a calm lake at dawn, minimalist illustration" })}
                     className="w-full rounded-lg border border-line-subtle bg-transparent px-3 py-2 text-sm text-ink outline-none focus:border-brand resize-y" />
-                {error && <p className="text-xs text-error" role="alert">{error}</p>}
+                {error && (
+                    <p className="text-xs text-error" role="alert">
+                        {error}
+                        {preview && (
+                            <span className="block text-ink-3 mt-0.5">
+                                {t("ai.image_kept_previous", { defaultValue: "已保留上一张预览，可继续使用或重新生成。" })}
+                            </span>
+                        )}
+                    </p>
+                )}
+                <AiQuotaHint />
                 {preview && <img src={preview} alt={t("ai.image_preview_alt", { defaultValue: "AI 生成预览" })}
                     className="w-full max-h-[38dvh] object-contain rounded-lg border border-line-subtle bg-surface-secondary" />}
               </div>

@@ -1386,6 +1386,10 @@
     "usage_time": "時刻",
     "generating": "生成中…",
     "generate_summary": "AI生成",
+    "summary_empty": "AI要約が空のため、元の要約を保持しました",
+    "summary_preview": "AI要約プレビュー",
+    "summary_preview_hint": "AI要約プレビュー（採用すると現在の要約を置換）",
+    "summary_apply": "この要約を使う",
     "writing_enabled": "執筆支援（推敲/拡充/要約/タイトル/タグ）",
     "writing_menu": "AI 執筆支援",
     "writing_polish": "AI 推敲（選択範囲/全文）",
@@ -1479,6 +1483,17 @@
     "action_status_rejected": "却下済み",
     "action_status_failed": "実行失敗",
     "action_status_undone": "取り消し済み",
-    "action_status_expired": "期限切れ"
+    "action_status_expired": "期限切れ",
+    "quota_hint": "本日の AI 呼び出し {{calls}}/{{limit}} · Neurons 推定 {{neurons}}/{{neuronLimit}}",
+    "quota_hint_calls": "本日の AI 呼び出し {{calls}}/{{limit}}",
+    "quota_exhausted": "本日の AI クォータを使い切りました（{{calls}}/{{limit}} 回）、明日回復します",
+    "load_failed": "AI 設定の読み込みに失敗しました",
+    "test_ok_current": "接続正常（{{model}}）、{{ms}}ms",
+    "test_current_hint": "「接続テスト」は現在のフォーム設定（未保存のモデルとキー含む）をテストし、自動保存しません。変更後は保存してください。",
+    "writing_kept_previous": "前回の結果を保持しています。そのまま採用するか再生成できます。",
+    "image_kept_previous": "前回のプレビューを保持しています。そのまま使うか再生成できます。",
+    "assistant_history_failed": "履歴の読み込みに失敗しました",
+    "action_pending_failed": "確認待ち操作の読み込みに失敗しました",
+    "comment_pending_failed": "審査待ち下書きの読み込みに失敗しました"
   }
 }

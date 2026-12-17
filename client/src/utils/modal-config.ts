@@ -207,8 +207,9 @@ export const MODAL_CONTAINER_CLASSES = {
 
 // 增强的键盘事件处理
 
+// data-focus-skip：全屏遮罩等鼠标专用元素不进 Tab 序/初始焦点
 const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]):not([tabindex="-1"]):not([data-focus-skip]), [href]:not([tabindex="-1"]):not([data-focus-skip]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"]):not([data-focus-skip])';
 
 /**
  * 取最上层（DOM 顺序最后且可见）的弹窗。多个弹窗叠开时
@@ -263,6 +264,9 @@ export const useModalKeyboard = (
     const token = tokenRef.current;
     modalKeyboardStack.push(token);
     const isTopmost = () => modalKeyboardStack[modalKeyboardStack.length - 1] === token;
+    // 关闭后把焦点还给打开弹窗的元素（体感批）：此前关掉 AI 抽屉/
+    // 移动菜单焦点落回 body，键盘用户要从页首重新 Tab。
+    const previouslyFocused = document.activeElement as HTMLElement | null;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!isTopmost()) return;
@@ -338,7 +342,9 @@ export const useModalKeyboard = (
     // 使用捕获阶段确保事件被正确处理
     document.addEventListener('keydown', handleKeyDown, true);
 
-    // 设置初始焦点到最上层弹窗的第一个可聚焦元素
+    // 设置初始焦点：优先弹窗内标了 data-autofocus 的元素（助手输入框/
+    // 生图提示词/关闭钮），否则第一个可聚焦元素；遮罩类元素标
+    // data-focus-skip 跳过，避免初始焦点落在全屏遮罩按钮上。
     let focusTimer: ReturnType<typeof setTimeout> | undefined;
     if (trapFocus) {
       focusTimer = setTimeout(() => {
@@ -346,7 +352,10 @@ export const useModalKeyboard = (
         const modal = findTopmostModal();
         // 焦点已在该弹窗内（如用户先 Tab）则不抢
         if (modal && !modal.contains(document.activeElement)) {
-          modal.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
+          const target = modal.querySelector<HTMLElement>('[data-autofocus]')
+            ?? Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+              .find((el) => !el.hasAttribute('data-focus-skip') && el.getClientRects().length > 0);
+          target?.focus();
         }
       }, 100);
     }
@@ -356,6 +365,15 @@ export const useModalKeyboard = (
       if (focusTimer) clearTimeout(focusTimer);
       const idx = modalKeyboardStack.indexOf(token);
       if (idx !== -1) modalKeyboardStack.splice(idx, 1);
+      // 恢复焦点：仅当焦点已随弹窗卸载落回 body/已移除元素时才还，
+      // 用户已主动点到别处则不抢。叠开弹窗时下层仍在栈中，焦点
+      // 还给打开上层的那一层元素同样成立。
+      const active = document.activeElement as HTMLElement | null;
+      if (previouslyFocused && previouslyFocused !== document.body
+          && document.contains(previouslyFocused)
+          && (!active || active === document.body || !document.contains(active))) {
+        previouslyFocused.focus();
+      }
     };
   }, [isOpen, enableTabNavigation, enableArrowNavigation, trapFocus]);
 };

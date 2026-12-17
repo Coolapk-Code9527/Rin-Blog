@@ -23,6 +23,8 @@ import { getDB } from "./di";
 import { computeSummaryCover, resolveCover } from "./feed-precompute";
 import { extractFileReferences, filterFileReferences } from "./file-references";
 import { normalizePath } from "./s3";
+import { normalizeAlias } from "./alias";
+export { normalizeAlias };
 import { getEnv } from "./di";
 import {
     assembleAnnouncements, effectiveSettingValue, forbiddenSettingReason,
@@ -95,16 +97,7 @@ export function dangerFor(
     return "normal";
 }
 
-// 别名校验（纯函数）：空串=清除合法；禁空白/路径与查询字符、禁纯数字
-// （与 /feed/:id 数字 id 冲突）。返回归一化别名或 null（非法）。
-export function normalizeAlias(v: unknown): string | null {
-    if (typeof v !== "string") return null;
-    const alias = v.trim();
-    if (!alias) return "";
-    if (alias.length > LIMITS.alias || /[\s/?#\\]/.test(alias) || /^\d+$/.test(alias))
-        return null;
-    return alias;
-}
+// 别名校验与 feed 服务共用 utils/alias（结构批：含保留路由段）
 // 封面校验：空串=清除回落正文首图；非空须 http/https 或站内绝对路径
 // （单斜杠开头，禁 // 协议相对与 .. 穿越），防 javascript:/data: 入库。
 export function validCover(v: unknown): string | null {
@@ -342,7 +335,7 @@ export async function proposeAction(
             const tags = a.tags === undefined ? [] : normalizeTags(a.tags);
             if (!tags) return err("tags 必须是字符串数组");
             const alias = a.alias === undefined ? "" : normalizeAlias(a.alias);
-            if (alias === null) return err("alias 不合法（禁空白/斜杠/纯数字，≤100 字）");
+            if (alias === null) return err("alias 不合法（禁空白/斜杠/纯数字/保留段，≤100 字）");
             if (alias) {
                 const dup = await db.query.feeds.findFirst({ where: eq(feeds.alias, alias) });
                 if (dup) return err(`别名「${alias}」已被文章 ${dup.id} 占用`);
@@ -395,7 +388,7 @@ export async function proposeAction(
             }
             if (has("alias")) {
                 payload.alias = normalizeAlias(a.alias);
-                if (payload.alias === null) return err("alias 不合法（禁空白/斜杠/纯数字，≤100 字；空串=清除）");
+                if (payload.alias === null) return err("alias 不合法（禁空白/斜杠/纯数字/保留段，≤100 字；空串=清除）");
                 if (payload.alias && payload.alias !== r.feed.alias) {
                     const dup = await db.query.feeds.findFirst({ where: eq(feeds.alias, payload.alias) });
                     if (dup && dup.id !== r.feed.id) return err(`别名「${payload.alias}」已被文章 ${dup.id} 占用`);

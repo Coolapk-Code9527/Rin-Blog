@@ -8,31 +8,9 @@ import {
 } from "react-syntax-highlighter/dist/esm/styles/prism";
 import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
-import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import rehypeSanitize from "rehype-sanitize";
+import { articleSanitizeSchema, commentSanitizeSchema } from "../utils/markdown-sanitize";
 
-// Markdown 消毒白名单：默认 GitHub schema + 本站媒体标签；
-// iframe 仅 https 且渲染层再做域名白名单+sandbox；embed/object/svg 不放行。
-const sanitizeSchema = {
-  ...defaultSchema,
-  tagNames: [
-    ...(defaultSchema.tagNames || []),
-    "video", "audio", "source", "iframe",
-  ],
-  attributes: {
-    ...defaultSchema.attributes,
-    "*": [...((defaultSchema.attributes && defaultSchema.attributes["*"]) || []), "className"],
-    video: ["src", "controls", "poster", "preload", "width", "height", "loop", "muted", "playsInline"],
-    audio: ["src", "controls", "preload", "loop"],
-    source: ["src", "type"],
-    iframe: ["src", "width", "height", "title", "allow", "allowFullScreen", "loading", "referrerPolicy"],
-    input: [["type", "checkbox"], "checked", "disabled"],
-  },
-  protocols: {
-    ...defaultSchema.protocols,
-    src: ["http", "https", "data"],
-    poster: ["http", "https", "data"],
-  },
-};
 // iframe 域名白名单（视频/演示嵌入）
 const IFRAME_HOSTS = [
   "www.youtube.com", "www.youtube-nocookie.com", "player.vimeo.com",
@@ -228,7 +206,10 @@ function extractTextFromChildren(children: React.ReactNode): string {
   return '';
 }
 
-export function Markdown({ content, onReady, toc = true, imageDims }: { content: string; onReady?: () => void; toc?: boolean; imageDims?: Record<string, { width: number; height: number }> }) {
+// variant=comment 时用收紧的评论消毒档（去 className/iframe/video，防全屏透明链接劫持）；
+// 文章/写作预览保持 article 档。评论渲染处必须传 variant="comment"。
+export function Markdown({ content, onReady, toc = true, imageDims, variant = "article" }: { content: string; onReady?: () => void; toc?: boolean; imageDims?: Record<string, { width: number; height: number }>; variant?: "article" | "comment" }) {
+  const isComment = variant === "comment";
   const colorMode = useColorMode();
   const config = useContext(ClientConfigContext); // 注入config
   const [index, setIndex] = React.useState(-1);
@@ -375,7 +356,7 @@ export function Markdown({ content, onReady, toc = true, imageDims }: { content:
       className={`${toc ? "toc-content " : ""}markdown-body dark:text-gray-200`}
       remarkPlugins={[gfm, remarkBreaks, remarkMermaid, remarkMath, remarkAlert]}
       children={content}
-      rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatex]}
+      rehypePlugins={[rehypeRaw, [rehypeSanitize, isComment ? commentSanitizeSchema : articleSanitizeSchema], rehypeKatex]}
       components={{
         img({ node, src, ...props }) {
           // 类型安全修复：安全地获取offset，避免非空断言风险
@@ -691,7 +672,12 @@ export function Markdown({ content, onReady, toc = true, imageDims }: { content:
             </li>
           );
         },
-        a({ children, href = '', ...props }) {
+        a({ children, href = '', ...rawProps }) {
+          // 评论档纵深防御：即便消毒层漏放 className/style，也不让它经
+          // {...props} 覆盖链接样式（全屏透明链接劫持的渲染层一半）
+          const props = isComment
+            ? Object.fromEntries(Object.entries(rawProps).filter(([k]) => k !== "className" && k !== "style"))
+            : rawProps;
           // 只有本站可下载文件才 download；站内页面链接普通导航（旧实现内链全当下载）
           const linkKind = classifyMarkdownLink(href, {
             siteHost: typeof window !== 'undefined' ? window.location.host : '',
@@ -931,6 +917,7 @@ export function Markdown({ content, onReady, toc = true, imageDims }: { content:
         },
         // 新增：自定义 video/audio 渲染，居中自适应
         video({ src, children, ...props }) {
+          if (isComment) return null; // 评论档不渲染媒体嵌入（消毒层亦不放行）
           return (
             <video
               src={src}
@@ -944,6 +931,7 @@ export function Markdown({ content, onReady, toc = true, imageDims }: { content:
           );
         },
         audio({ src, children, ...props }) {
+          if (isComment) return null; // 评论档不渲染媒体嵌入（消毒层亦不放行）
           return (
             <audio
               src={src}
@@ -1062,6 +1050,7 @@ export function Markdown({ content, onReady, toc = true, imageDims }: { content:
           );
         },
         iframe({ src }) {
+          if (isComment) return null; // 评论档不渲染 iframe（消毒层亦不放行）
           if (!isAllowedIframeSrc(src)) return null;
           return (
             <div className="w-full my-4 rounded-xl overflow-hidden" style={{ position: 'relative', paddingBottom: '56.25%', height: 0 }}>
@@ -1100,7 +1089,7 @@ export function Markdown({ content, onReady, toc = true, imageDims }: { content:
         },
       }}
     />
-  ), [content, colorMode, imageUrls, toc, imageDims]);
+  ), [content, colorMode, imageUrls, toc, imageDims, isComment]);
 
   return (
     <>

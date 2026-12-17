@@ -24,8 +24,13 @@ const timeOf = (v: unknown) => {
 
 // 评论建树：不截断总量（旧实现 slice 200，>200 的新评论永远不可见）；
 // 深度超限的回复提升为根评论，保证每条都可见。根倒序、回复正序。
-export function buildCommentTree<T extends CommentRow>(comments: T[]): CommentNode<T>[] {
-  const maxDepth = 3;
+export function buildCommentTree<T extends CommentRow>(
+  comments: T[], opts?: { maxDepth?: number },
+): CommentNode<T>[] {
+  // 默认深度上限 3（旧全量路径：超深回复提升为根保证可见）；
+  // SQL 分页路径传 Infinity：子树完整取回，深回复留在原位不丢不提升，
+  // 根集合与 SQL 分页口径严格一致
+  const maxDepth = opts?.maxDepth ?? 3;
   const map = new Map<number, CommentNode<T>>();
   for (const c of comments) map.set(c.id, { ...c, replies: [], depth: 0 });
   const roots: CommentNode<T>[] = [];

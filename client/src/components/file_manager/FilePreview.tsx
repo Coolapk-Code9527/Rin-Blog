@@ -3,11 +3,10 @@ import { useTranslation } from 'react-i18next';
 import type { FileItem } from '../../types/api';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneLight, oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import * as XLSX from 'xlsx';
-import mammoth from 'mammoth';
-import JSZip from 'jszip';
-// @ts-ignore
-import ePub from 'epubjs';
+// xlsx/mammoth/epubjs/jszip 按文件类型动态导入（体感依赖批）：
+// 此前静态导入让 FileManager 包背 1.3MB，预览图片也要下载表格/
+// 电子书解析器。xlsx 为 npm 停更版（0.18.5），隔离在表格预览
+// chunk 里，换库/升级不牵连其余预览路径。
 import { headersWithAuth } from '../../utils/auth';
 import { sanitizePreviewHtml } from '../../utils/sanitizeHtml';
 import { PREVIEW_LIMITS, isPreviewTooLarge, truncatePreviewText, capSheetData } from '../../utils/filePreviewLimits';
@@ -101,9 +100,8 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
     if (!isExcel || !fileUrl) return;
     if (isPreviewTooLarge(fileSize, PREVIEW_LIMITS.sheetBytes)) { setTooLarge(true); return; }
     let cancelled = false;
-    fetch(fileUrl)
-      .then(r => r.arrayBuffer())
-      .then(buf => {
+    Promise.all([fetch(fileUrl).then(r => r.arrayBuffer()), import('xlsx')])
+      .then(([buf, XLSX]) => {
         if (cancelled) return;
         const wb = XLSX.read(buf, { type: 'array' });
         const ws = wb.Sheets[wb.SheetNames[0]];
@@ -129,9 +127,8 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
     if (!isDocx || !fileUrl) return;
     if (isPreviewTooLarge(fileSize, PREVIEW_LIMITS.documentBytes)) { setTooLarge(true); return; }
     let cancelled = false;
-    fetch(fileUrl)
-      .then(r => r.arrayBuffer())
-      .then(buf => mammoth.convertToHtml({ arrayBuffer: buf }))
+    Promise.all([fetch(fileUrl).then(r => r.arrayBuffer()), import('mammoth')])
+      .then(([buf, mammoth]) => mammoth.default.convertToHtml({ arrayBuffer: buf }))
       .then(res => { if (!cancelled) setDocxHtml(res.value); })
       .catch(() => { if (!cancelled) setDocxHtml(''); });
     return () => { cancelled = true; };
@@ -144,9 +141,16 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
     if (!isEPUB || !fileUrl || !epubContainerRef.current) return;
     if (isPreviewTooLarge(fileSize, PREVIEW_LIMITS.documentBytes)) { setTooLarge(true); return; }
     epubContainerRef.current.innerHTML = '';
-    const book = ePub(fileUrl);
-    book.renderTo(epubContainerRef.current, { width: '100%', height: 500 });
-    return () => { try { book.destroy?.(); } catch { /* 已卸载 */ } };
+    let book: any = null;
+    let cancelled = false;
+    // @ts-ignore epubjs 无类型声明
+    import('epubjs').then((mod) => {
+      if (cancelled || !epubContainerRef.current) return;
+      const ePub = mod.default;
+      book = ePub(fileUrl);
+      book.renderTo(epubContainerRef.current, { width: '100%', height: 500 });
+    }).catch(() => { /* 加载失败保留空容器，用户可下载查看 */ });
+    return () => { cancelled = true; try { book?.destroy?.(); } catch { /* 已卸载 */ } };
     // eslint-disable-next-line
   }, [fileId, fileUrl, isEPUB]);
 
@@ -158,9 +162,8 @@ export function FilePreview({ files, current, onClose }: FilePreviewProps) {
     if (!isZip || !fileUrl) return;
     if (isPreviewTooLarge(fileSize, PREVIEW_LIMITS.documentBytes)) { setTooLarge(true); return; }
     let cancelled = false;
-    fetch(fileUrl)
-      .then(r => r.blob())
-      .then(JSZip.loadAsync)
+    Promise.all([fetch(fileUrl).then(r => r.blob()), import('jszip')])
+      .then(([blob, JSZip]) => JSZip.default.loadAsync(blob))
       .then(zip => {
         if (cancelled) return;
         const entries = Object.keys(zip.files)

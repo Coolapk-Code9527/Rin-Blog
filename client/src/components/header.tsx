@@ -9,10 +9,11 @@ import { useGlobalDialog } from "./dialog";
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useGlassEffect, GLASS_LAYERS } from "../hooks/useGlassEffect";
-import { MODAL_Z_INDEX } from "../utils/modal-config";
+import { MODAL_Z_INDEX, useModalKeyboard } from "../utils/modal-config";
 import { AvatarWithFallback } from "./avatar";
 import { Button, IconButton } from "./button";
 import { openAiAssistant } from "../utils/ai-assistant-event";
+import { aiEntryVisible, useAiStatus } from "../hooks/useAiStatus";
 
 
 export function Header({ children }: { children?: React.ReactNode }) {
@@ -229,6 +230,11 @@ function MobileMenu() {
         // Scroll restoration will be handled by useEffect
     }
 
+    // 焦点管理（体感批）：打开初始焦点落关闭钮、Tab 陷阱在抽屉内、
+    // Esc 关闭、关闭后焦点还给菜单按钮。旧版只有面板 onKeyDown Esc，
+    // 焦点根本进不去抽屉，键盘/读屏用户被留在遮罩后面。
+    useModalKeyboard(isOpen, onClose);
+
     function onSearch() {
         if (searchValue.trim().length > 0) {
             const key = encodeURIComponent(searchValue.trim());
@@ -366,7 +372,8 @@ function MobileMenu() {
                 className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-brand-text dark:hover:text-brand-text focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 transition-all duration-200"
                 aria-label={t('menu')}
                 aria-expanded={isOpen}
-                aria-haspopup="true"
+                aria-haspopup="dialog"
+                aria-controls="mobile-menu-panel"
             >
                 <i className="ri-menu-3-line text-xl" aria-hidden="true" />
             </button>
@@ -385,14 +392,11 @@ function MobileMenu() {
                     <div
                         className={`fixed top-0 right-0 w-[300px] max-w-[85vw] h-[100dvh] ${glassClass} z-mobile-menu-panel transition-all duration-300 ease-out overflow-hidden shadow-enhanced-xl border-l border-line-subtle/60`}
                         onClick={handleMenuClick} // 阻止冒泡，防止点击菜单内容时关闭
+                        id="mobile-menu-panel"
                         aria-modal="true"
                         role="dialog"
+                        aria-label={t('menu')}
                         tabIndex={-1}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Escape') {
-                                onClose();
-                            }
-                        }}
                         style={{
                             transform: isOpen ? 'translateX(0)' : 'translateX(100%)',
                             opacity: isOpen ? 1 : 0,
@@ -483,7 +487,7 @@ function MobileMenu() {
                                                         type="text"
                                                         value={searchValue}
                                                         onChange={(e) => setSearchValue(e.target.value)}
-                                                        onKeyDown={(e) => e.key === 'Enter' && onSearch()}
+                                                        onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && onSearch()}
                                                         placeholder={t('article.search.placeholder')}
                                                         className={`w-full py-2 pl-8 pr-9 control-surface ${searchGlassClass} border border-theme/30 dark:border-theme/40 rounded-full text-ink placeholder:text-control-placeholder focus:ring-2 focus:ring-theme/30 focus:border-theme dark:focus:border-theme shadow-enhanced hover:shadow-enhanced-lg focus:shadow-enhanced-lg focus:outline-none transition-all duration-200 text-xs`}
                                                         aria-controls={searchHistory.length > 0 ? "mobile-search-history" : undefined}
@@ -850,7 +854,7 @@ function SearchButton({ className, onClose }: { className?: string, onClose?: ()
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (e.key === 'Escape') {
             setIsExpanded(false);
-        } else if (e.key === 'Enter') {
+        } else if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
             onSearch();
         }
     };
@@ -1097,6 +1101,7 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
     // 设置页高级设置可开关。已登录则始终显示头像菜单（写作/文件/设置/退出），
     // 否则管理员登录后桌面无任何管理入口；管理项仅管理员（permission）可见。
     const config = useContext(ClientConfigContext);
+    const aiStatus = useAiStatus(!!profile?.permission);
     if (!profile && !config.get<boolean>('login.enabled')) return null;
     const displayName = profile?.name || t('user');
     const menuItemClass = "w-full flex items-center gap-2 px-3 py-2 rounded-control text-sm text-left text-ink-2 transition-all duration-200 hover:bg-brand/10 hover:text-brand-text focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50";
@@ -1163,7 +1168,7 @@ function UserAvatar({ className, profile, onClose }: { className?: string, profi
                                         <span>{item.label}</span>
                                     </button>
                                 ))}
-                                {profile?.permission && (
+                                {profile?.permission && aiEntryVisible(aiStatus, 'assistant') && (
                                     <button type="button" role="menuitem"
                                         onClick={() => { setIsOpen(false); openAiAssistant(); }}
                                         className={menuItemClass}>

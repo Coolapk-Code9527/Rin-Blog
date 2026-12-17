@@ -25,7 +25,6 @@
     "db:push": "drizzle-kit push --config=server/drizzle.config.ts",
     "db:migrate": "bun scripts/dev-migrator.ts",
     "db:migrate-images": "bun scripts/migrate-images.ts",
-    "cf-deploy": "bun scripts/migrator.ts",
     "b": "bun --filter './client' build:skip-check",
     "t": "turbo t",
     "g": "turbo run g",

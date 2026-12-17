@@ -13,111 +13,31 @@ function getXMLParser(): XMLParser {
     return xmlParserInstance;
 }
 
-// 批量获取访问统计数据 - 性能优化版本，避免N+1查询问题
+// 批量获取访问统计（结构批）：读 feed_visit_stats 汇总表点查，
+// 不再按文章扫 visits 聚合、也不再逐篇内存缓存（汇总读本身 O(页大小)）。
+// 汇总表缺失（迁移未跑）时回退旧聚合保可用，回退走 idx_visits_feed_ip。
 async function getBatchVisitStats(db: any, feedIds: number[]): Promise<Map<number, { pv: number, uv: number }>> {
-    if (feedIds.length === 0) {
-        return new Map();
-    }
-
-    // 数据一致性修复：分批处理而不是截断，确保所有数据都被处理
-    const MAX_BATCH_SIZE = 50;
-    const statsMap = new Map<number, { pv: number, uv: number }>();
-
-    // 如果数据量大，分批处理以保证数据完整性
-    if (feedIds.length > MAX_BATCH_SIZE) {
-        for (let i = 0; i < feedIds.length; i += MAX_BATCH_SIZE) {
-            const batchIds = feedIds.slice(i, i + MAX_BATCH_SIZE);
-            const batchStats = await processBatchVisitStats(db, batchIds);
-            // 合并批次结果
-            for (const [id, stats] of batchStats) {
-                statsMap.set(id, stats);
-            }
-        }
-        return statsMap;
-    }
-
-    // 小批量直接处理
-    return await processBatchVisitStats(db, feedIds);
-}
-
-// 处理单个批次的访问统计数据
-async function processBatchVisitStats(db: any, feedIds: number[]): Promise<Map<number, { pv: number, uv: number }>> {
-
-    const cache = PublicCache();
-    const statsMap = new Map<number, { pv: number, uv: number }>();
-    const uncachedIds: number[] = [];
-
-    // 使用统一的缓存配置
-    const CACHE_EXPIRE_TIME = SERVER_CACHE_CONFIG.STATS.VISITS; // 统一配置：15分钟缓存（访问统计数据）
-    for (const feedId of feedIds) {
-        const cacheKey = `visit_stats_${feedId}`;
-        const cached = await cache.get(cacheKey);
-        if (cached && cached.timestamp && (Date.now() - cached.timestamp < CACHE_EXPIRE_TIME)) {
-            // 缓存有效，使用缓存数据
-            statsMap.set(feedId, { pv: cached.pv, uv: cached.uv });
-        } else {
-            // 缓存过期或不存在，需要重新查询
-            uncachedIds.push(feedId);
-        }
-    }
-
-    // 如果所有数据都在缓存中，直接返回
-    if (uncachedIds.length === 0) {
-        return statsMap;
-    }
-
+    if (feedIds.length === 0) return new Map();
     try {
-        // 只查询未缓存的数据 - 使用标准Drizzle语法
-        const stats = await db
-            .select({
-                feedId: visits.feedId,
-                pv: sql<number>`COUNT(*)`,
-                uv: sql<number>`COUNT(DISTINCT ${visits.ip})`
-            })
-            .from(visits)
-            .where(inArray(visits.feedId, uncachedIds))
-            .groupBy(visits.feedId);
-
-        // 处理查询结果并缓存
-        for (const stat of stats) {
-            const feedId = stat.feedId as number;
-            const visitStats = {
-                pv: stat.pv as number,
-                uv: stat.uv as number,
-                timestamp: Date.now() // 添加时间戳用于过期检查
-            };
-
-            statsMap.set(feedId, { pv: visitStats.pv, uv: visitStats.uv });
-
-            // 缓存访问统计，减少数据库压力
-            const cacheKey = `visit_stats_${feedId}`;
-            await cache.set(cacheKey, visitStats);
-        }
-
-        // 为没有访问记录的文章设置默认值并缓存
-        for (const feedId of uncachedIds) {
-            if (!statsMap.has(feedId)) {
-                const defaultStats = {
-                    pv: 0,
-                    uv: 0,
-                    timestamp: Date.now()
-                };
-                statsMap.set(feedId, { pv: 0, uv: 0 });
-
-                // 缓存默认值
-                const cacheKey = `visit_stats_${feedId}`;
-                await cache.set(cacheKey, defaultStats);
+        return await getFeedVisitStats(db, feedIds);
+    } catch (e) {
+        console.error("feed_visit_stats 读取失败，回退 visits 聚合（先跑迁移 0015）:", e);
+        const statsMap = new Map<number, { pv: number, uv: number }>();
+        for (const id of feedIds) statsMap.set(id, { pv: 0, uv: 0 });
+        try {
+            const stats = await db
+                .select({
+                    feedId: visits.feedId,
+                    pv: sql<number>`COUNT(*)`,
+                    uv: sql<number>`COUNT(DISTINCT ${visits.ip})`
+                })
+                .from(visits)
+                .where(inArray(visits.feedId, feedIds))
+                .groupBy(visits.feedId);
+            for (const stat of stats) {
+                statsMap.set(stat.feedId as number, { pv: stat.pv as number, uv: stat.uv as number });
             }
-        }
-
-        return statsMap;
-    } catch (error) {
-        // 发生错误时返回默认值
-        for (const feedId of uncachedIds) {
-            if (!statsMap.has(feedId)) {
-                statsMap.set(feedId, { pv: 0, uv: 0 });
-            }
-        }
+        } catch { /* 回退也失败返回 0，不拖垮列表 */ }
         return statsMap;
     }
 }
@@ -140,9 +60,11 @@ import { getR2FileMeta, setR2FileMeta } from '../utils/s3';
 import { getEnv } from '../utils/di';
 import { normalizePath } from '../utils/s3';
 import { canListFeedType, canViewFeed, isCacheableFeedSnapshot, isPublicFeed } from '../utils/visibility';
+import { getFeedVisitStats, recordVisit } from "../utils/visit-stats";
+import { normalizeAlias, isUniqueConstraintError, ALIAS_INVALID_MESSAGE } from "../utils/alias";
 
 // 文章列表排序：latest=置顶优先+时间倒序（默认），oldest=置顶优先+时间正序，
-// popular=置顶优先+访问量（visits 计数）倒序，time=旧 sortByTime 兼容（纯时间倒序，不看置顶）
+// popular=置顶优先+访问量（feed_visit_stats.pv 汇总点查）倒序，time=旧 sortByTime 兼容（纯时间倒序，不看置顶）
 type FeedListSort = 'latest' | 'oldest' | 'popular' | 'time';
 
 function resolveFeedListSort(sort: string | undefined, sortByTime: boolean | undefined): FeedListSort {
@@ -155,7 +77,7 @@ function feedListOrderBy(sort: FeedListSort) {
         case 'oldest':
             return [desc(feeds.top), asc(feeds.createdAt), asc(feeds.id)];
         case 'popular':
-            return [desc(feeds.top), desc(sql`(SELECT COUNT(*) FROM visits WHERE visits.feed_id = ${feeds.id})`), desc(feeds.createdAt), desc(feeds.id)];
+            return [desc(feeds.top), desc(sql`COALESCE((SELECT pv FROM feed_visit_stats WHERE feed_visit_stats.feed_id = ${feeds.id}), 0)`), desc(feeds.createdAt), desc(feeds.id)];
         case 'time':
             return [desc(feeds.createdAt), desc(feeds.id)];
         default:
@@ -353,8 +275,11 @@ export function FeedService() {
         }); // 搜索结果缓存
 
         await backfillSummaryCover(db, searchResults.data as any);
-        const searchDims = await getImageDims(getDB(), searchResults.data.map((f: any) => f.cover));
-        const feed_list = searchResults.data.map((row: any) => toFeedListItem(row, undefined, searchDims));
+        const [searchDims, searchStats] = await Promise.all([
+            getImageDims(getDB(), searchResults.data.map((f: any) => f.cover)),
+            getBatchVisitStats(db, searchResults.data.map((f: any) => f.id)),
+        ]);
+        const feed_list = searchResults.data.map((row: any) => toFeedListItem(row, searchStats.get(row.id), searchDims));
 
         // 修复：使用数据库级分页结果
         return {
@@ -480,7 +405,7 @@ export function FeedService() {
 
                         // 添加HTTP缓存控制头
                         const maxAgeSeconds = Math.floor(SERVER_CACHE_CONFIG.FEEDS.LIST / 1000);
-                        const headers = await HttpCacheControl.getFullCacheHeaders(data, maxAgeSeconds, true);
+                        const headers = await HttpCacheControl.getFullCacheHeaders(data, maxAgeSeconds, !admin);
                         Object.entries(headers).forEach(([key, value]) => {
                             set.headers[key] = value;
                         });
@@ -495,11 +420,11 @@ export function FeedService() {
                         }
 
                         page_num = pageParseResult.value! - 1; // 转换为0基索引
-                        cacheKey = `feeds_v2_type:${type}_page:${page_num}_limit:${limit_num}_sort:${effectiveSort}`;
+                        cacheKey = `feeds_v3_type:${type}_page:${page_num}_limit:${limit_num}_sort:${effectiveSort}_shape:anon`;
                         
-                        // 检查缓存是否存在（草稿/未列出列表不读公共缓存）
+                        // 检查缓存是否存在（草稿/未列出列表与管理员形状不读公共缓存）
                         const isNormalType = type === undefined || type === 'normal' || type === '';
-                        const cached = isNormalType ? await cache.get(cacheKey) : null;
+                        const cached = isNormalType && !admin ? await cache.get(cacheKey) : null;
                         
                         // 如果存在缓存，检查If-None-Match和ETag是否匹配
                         if (cached && cached.etag) {
@@ -592,15 +517,15 @@ export function FeedService() {
                         latest: result.data.reduce((m: number, f: any) => Math.max(m, new Date(f.updatedAt || f.createdAt).getTime() || 0), 0),
                         pv: result.data.reduce((m: number, f: any) => m + (f.pv || 0), 0),
                     });
-                    const headers = HttpCacheControl.getCacheControlHeaders(maxAgeSeconds, true);
+                    const headers = HttpCacheControl.getCacheControlHeaders(maxAgeSeconds, !admin);
                     headers['ETag'] = etag;
-                    
+
                     Object.entries(headers).forEach(([key, value]) => {
                         set.headers[key] = value;
                     });
 
-                    // 存储ETag到缓存中（仅公开列表进公共缓存）
-                    if ((type === undefined || type === 'normal' || type === '') && cacheKey) {
+                    // 存储ETag到缓存中（仅匿名公开列表进公共缓存，管理员形状隔离）
+                    if (!admin && (type === undefined || type === 'normal' || type === '') && cacheKey) {
                         const resultWithEtag = { ...result, etag };
                         await cache.set(cacheKey, resultWithEtag);
                     }
@@ -651,16 +576,24 @@ export function FeedService() {
                         return 'Content is required';
                     }
 
-                    try {
-                        if (alias) {
-                            const existAlias = await db.query.feeds.findFirst({
-                                where: eq(feeds.alias, alias)
-                    });
-                            if (existAlias) {
+                    // alias 校验（结构批）：与 AI 路径同口径，空串归一 NULL；
+                    // 查重只为友好报错，并发唯一性由部分唯一索引兜底
+                    const normalizedAlias = alias === undefined ? "" : normalizeAlias(alias);
+                    if (normalizedAlias === null) {
                         set.status = 400;
+                        return ALIAS_INVALID_MESSAGE;
+                    }
+                    try {
+                        if (normalizedAlias) {
+                            const existAlias = await db.query.feeds.findFirst({
+                                where: eq(feeds.alias, normalizedAlias),
+                                columns: { id: true },
+                            });
+                            if (existAlias) {
+                                set.status = 400;
                                 return 'Alias already exists';
                             }
-                    }
+                        }
                         
                     const date = createdAt ? new Date(createdAt) : new Date();
                     const precomputed = computeSummaryCover(content, summary);
@@ -679,7 +612,7 @@ export function FeedService() {
                         cover: resolvedCover.cover,
                         coverSource: resolvedCover.coverSource,
                         uid,
-                        alias,
+                        alias: normalizedAlias || null,
                         listed: listed ? 1 : 0,
                         draft: draft ? 1 : 0,
                         createdAt: date,
@@ -691,7 +624,7 @@ export function FeedService() {
                         }
 
                     // 使用完整的缓存清理策略，确保多用户缓存同步
-                    await clearFeedCache(result[0].insertedId, alias || null, alias || null);
+                    await clearFeedCache(result[0].insertedId, normalizedAlias || null, normalizedAlias || null);
 
                     if (result.length === 0) {
                         set.status = 500;
@@ -716,6 +649,10 @@ export function FeedService() {
                         return result[0];
                         }
                     } catch (error) {
+                        if (isUniqueConstraintError(error)) {
+                            set.status = 400;
+                            return 'Alias already exists';
+                        }
                         console.error("Error creating feed:", error);
                         set.status = 500;
                         const err = error as any;
@@ -750,8 +687,9 @@ export function FeedService() {
                     const cache = PublicCache();
                     const cacheKey = `feed_id:${id}`;
                     
-                    // 检查缓存中是否已有数据
-                    const cached = await cache.get(cacheKey);
+                    // 检查缓存中是否已有数据（形状隔离：公共快照仅服务匿名，
+                    // 管理员回源拿最新形状；管理员自览也不计 PV，见下方）
+                    const cached = admin ? null : await cache.get(cacheKey);
                     
                     // 如果有缓存且包含etag，设置HTTP缓存控制头
                     // 仅公开文章缓存可直接返回；草稿/未列出/旧格式缓存一律回源判权限
@@ -819,33 +757,36 @@ export function FeedService() {
                     const { hashtags, ...other } = feed;
                     const hashtags_flatten = hashtags.map((f) => f.hashtag);
                 
-                    // 文章访问统计
+                    // 文章访问统计（结构批）：匿名公开访问写原始行+汇总自增，
+                    // pv/uv 直接取汇总返回值，不再扫 visits 聚合；管理员自览
+                    // 不计 PV（此前靠缓存命中偶然不计，现明确口径）但仍读
+                    // 汇总展示。汇总失败回退聚合保可用（迁移未跑场景）。
                     const enableVisit = isPublicFeed(feed);
                     let pv = 0;
                     let uv = 0;
-                    if (enableVisit) {
-                        const ip = headers['cf-connecting-ip'] || headers['x-real-ip'] || "UNK"
-                        await db.insert(visits).values({
-                            feedId: feed.id,
-                            ip,
-                        });
-
-                        // 清理访问统计缓存，确保多用户缓存同步
-                        const cache = PublicCache();
-                        await cache.delete(`visit_stats_${feed.id}`, false);
-                        await cache.delete('website_stats', false);
-
-                        // 简化访问统计
-                        const stats = await db.select({
-                            pv: count(),
-                            uv: sql<number>`COUNT(DISTINCT ${visits.ip})`
-                        }).from(visits)
-                            .where(eq(visits.feedId, feed.id));
-
-                        if (stats && stats.length > 0) {
-                            pv = stats[0].pv;
-                            uv = stats[0].uv as number;
+                    if (enableVisit && !admin) {
+                        const ip = headers['cf-connecting-ip'] || headers['x-real-ip'] || "UNK";
+                        try {
+                            const stats = await recordVisit(db, feed.id, ip);
+                            pv = stats.pv;
+                            uv = stats.uv;
+                        } catch (e) {
+                            console.error("recordVisit 汇总失败，回退 visits 聚合:", e);
+                            const stats = await db.select({
+                                pv: count(),
+                                uv: sql<number>`COUNT(DISTINCT ${visits.ip})`
+                            }).from(visits)
+                                .where(eq(visits.feedId, feed.id));
+                            if (stats && stats.length > 0) {
+                                pv = stats[0].pv;
+                                uv = stats[0].uv as number;
+                            }
                         }
+                        await PublicCache().delete('website_stats', false);
+                    } else if (enableVisit) {
+                        const stats = await getBatchVisitStats(db, [feed.id]);
+                        pv = stats.get(feed.id)?.pv ?? 0;
+                        uv = stats.get(feed.id)?.uv ?? 0;
                     }
 
                     // 首图+正文图宽高：前端预留 aspect-ratio 防 CLS（存量无 dims 不附带）
@@ -862,8 +803,8 @@ export function FeedService() {
                         uv
                     };
 
-                    // 只有公开且已列出文章才进入公共缓存
-                    const shouldCache = isPublicFeed(feed);
+                    // 只有公开且已列出文章的匿名形状才进入公共缓存
+                    const shouldCache = isPublicFeed(feed) && !admin;
                     if (shouldCache) {
                         // 计算缓存时间（秒）
                         const maxAgeSeconds = Math.floor(SERVER_CACHE_CONFIG.FEEDS.SINGLE / 1000);
@@ -892,16 +833,14 @@ export function FeedService() {
                     
                     return data;
                 })
-                .get("/adjacent/:id", async ({ set, params: { id } }) => {
+                .get("/adjacent/:id", async ({ set, params: { id }, admin }) => {
                     const db: DB = getDB();
                     let id_num: number;
 
-                    // 安全的ID解析
                     const parseResult = safeParseId(id);
                     if (parseResult.success) {
                         id_num = parseResult.value!;
                     } else {
-                        // 如果不是有效数字，尝试作为别名查询
                         const aliasRecord = await db
                             .select({ id: feeds.id })
                             .from(feeds)
@@ -915,111 +854,71 @@ export function FeedService() {
 
                     const feed = await db.query.feeds.findFirst({
                         where: eq(feeds.id, id_num),
-                        columns: {createdAt: true},
+                        columns: { createdAt: true, draft: true, listed: true },
                     });
                     if (!feed) {
                         set.status = 404;
                         return "Not found";
                     }
+                    // 目标可见性（结构批）：草稿的邻居信息非管理员不可见；
+                    // 未列出已发布可直链访问，其邻居仍只给公开文章
+                    if (!admin && feed.draft !== 0) {
+                        set.status = 403;
+                        return "Permission denied";
+                    }
                     const created_at = feed.createdAt;
 
-                    const cache = PublicCache();
-                    function formatAndCacheData(
-                        feed: any,
-                        feedDirection: "previous_feed" | "next_feed",
-                    ) {
-                        if (feed) {
-                            const hashtags_flatten = feed.hashtags.map((f: any) => f.hashtag);
-                            const summary = feed.summary || '';
-                            const avatar = feed.cover ? feed.cover : undefined;
-
-                            const cacheKey = `${feed.id}_${feedDirection}_${id_num}`;
-                            const cacheData = {
-                            id: feed.id,
-                            title: feed.title,
-                            summary: summary,
-                            hashtags: hashtags_flatten,
-                            createdAt: feed.createdAt,
-                            updatedAt: feed.updatedAt,
-                            avatar: avatar, // 添加avatar字段
-                            };
-                            cache.set(cacheKey, cacheData);
-                            return cacheData;
-                        }
-                        return null;
-                    }
-                    const getPreviousFeed = async () => {
-                        const previousFeedCached = await cache.getBySuffix(
-                            `previous_feed_${id_num}`,
-                        );
-                        if (previousFeedCached && previousFeedCached.length > 0) {
-                            return previousFeedCached[0];
-                        } else {
-                            const tempPreviousFeed = await db.query.feeds.findFirst({
-                                where: and(
-                                    and(eq(feeds.draft, 0), eq(feeds.listed, 1)),
-                                    lt(feeds.createdAt, created_at),
-                                ),
-                                orderBy: [desc(feeds.createdAt)],
-                                columns: feedListColumns(false),
-                                with: {
-                                    hashtags: {
-                                        columns: {},
-                                        with: {
-                                            hashtag: {
-                                                columns: { id: true, name: true },
-                                            },
-                                        },
-                                    },
-                                    user: {
-                                        columns: { id: true, username: true, avatar: true },
-                                    },
-                                },
-                            });
-                            await backfillSummaryCover(db, tempPreviousFeed ? [tempPreviousFeed as any] : []);
-                            return formatAndCacheData(tempPreviousFeed, "previous_feed");
-                        }
-                    };
-                    const getNextFeed = async () => {
-                        const nextFeedCached = await cache.getBySuffix(
-                            `next_feed_${id_num}`,
-                        );
-                        if (nextFeedCached && nextFeedCached.length > 0) {
-                            return nextFeedCached[0];
-                        } else {
-                            const tempNextFeed = await db.query.feeds.findFirst({
-                                where: and(
-                                    and(eq(feeds.draft, 0), eq(feeds.listed, 1)),
-                                    gt(feeds.createdAt, created_at),
-                                ),
-                                orderBy: [asc(feeds.createdAt)],
-                                columns: feedListColumns(false),
-                                with: {
-                                    hashtags: {
-                                        columns: {},
-                                        with: {
-                                            hashtag: {
-                                                columns: { id: true, name: true },
-                                            },
-                                        },
-                                    },
-                                    user: {
-                                        columns: { id: true, username: true, avatar: true },
-                                    },
-                                },
-                            });
-                            await backfillSummaryCover(db, tempNextFeed ? [tempNextFeed as any] : []);
-                            return formatAndCacheData(tempNextFeed, "next_feed");
-                        }
-                    };
-
+                    // 不再用 isolate 内存缓存：邻居变更（下线/删除/改时间）时
+                    // 受影响的是邻居的邻居，key 无法枚举失效，旧实现最长
+                    // 5 分钟返回已下线文章。直查两条索引查询，匿名流量由
+                    // 边缘缓存（60s/SWR + 写操作 bump）覆盖。
+                    const formatData = (row: any) => row ? {
+                        id: row.id,
+                        title: row.title,
+                        summary: row.summary || '',
+                        hashtags: (row.hashtags || []).map((f: any) => f.hashtag),
+                        createdAt: row.createdAt,
+                        updatedAt: row.updatedAt,
+                        avatar: row.cover ? row.cover : undefined,
+                    } : null;
+                    const neighborWith = {
+                        hashtags: {
+                            columns: {},
+                            with: { hashtag: { columns: { id: true, name: true } } },
+                        },
+                        user: { columns: { id: true, username: true, avatar: true } },
+                    } as any;
+                    // 同 createdAt 以 id 定序，避免同秒文章互为邻居时被跳过
                     const [previousFeed, nextFeed] = await Promise.all([
-                        getPreviousFeed(),
-                        getNextFeed(),
+                        db.query.feeds.findFirst({
+                            where: and(
+                                eq(feeds.draft, 0), eq(feeds.listed, 1),
+                                or(
+                                    lt(feeds.createdAt, created_at),
+                                    and(eq(feeds.createdAt, created_at), lt(feeds.id, id_num)),
+                                ),
+                            ),
+                            orderBy: [desc(feeds.createdAt), desc(feeds.id)],
+                            columns: feedListColumns(false),
+                            with: neighborWith,
+                        }),
+                        db.query.feeds.findFirst({
+                            where: and(
+                                eq(feeds.draft, 0), eq(feeds.listed, 1),
+                                or(
+                                    gt(feeds.createdAt, created_at),
+                                    and(eq(feeds.createdAt, created_at), gt(feeds.id, id_num)),
+                                ),
+                            ),
+                            orderBy: [asc(feeds.createdAt), asc(feeds.id)],
+                            columns: feedListColumns(false),
+                            with: neighborWith,
+                        }),
                     ]);
+                    await backfillSummaryCover(db, [previousFeed, nextFeed].filter(Boolean) as any);
                     return {
-                        previousFeed,
-                        nextFeed,
+                        previousFeed: formatData(previousFeed),
+                        nextFeed: formatData(nextFeed),
                     };
                 })
                 .post('/:id', async ({
@@ -1050,6 +949,27 @@ export function FeedService() {
                         set.status = 403;
                         return 'Permission denied';
                     }
+                    // alias 校验（结构批）：未传=不动；传空串=清除为 NULL；
+                    // 非法格式 400；查重排除自身，并发由唯一索引兜底
+                    let normalizedAlias: string | null | undefined;
+                    if (alias !== undefined) {
+                        const n = normalizeAlias(alias);
+                        if (n === null) {
+                            set.status = 400;
+                            return ALIAS_INVALID_MESSAGE;
+                        }
+                        normalizedAlias = n || null;
+                        if (normalizedAlias && normalizedAlias !== feed.alias) {
+                            const dup = await db.query.feeds.findFirst({
+                                where: eq(feeds.alias, normalizedAlias),
+                                columns: { id: true },
+                            });
+                            if (dup && dup.id !== id_num) {
+                                set.status = 400;
+                                return 'Alias already exists';
+                            }
+                        }
+                    }
                     const precomputed = content !== undefined
                         ? computeSummaryCover(content, summary)
                         : undefined;
@@ -1066,6 +986,7 @@ export function FeedService() {
                     });
                     const newHash = content !== undefined ? await contentHash(content) : undefined;
                     const contentChanged = newHash !== undefined && newHash !== feed.contentHash;
+                    try {
                     await db.update(feeds).set({
                         title,
                         content,
@@ -1076,17 +997,26 @@ export function FeedService() {
                             : contentChanged && resolvedSource !== 'manual' ? 'idle' : undefined,
                         cover: resolvedCover.cover,
                         coverSource: resolvedCover.coverSource,
-                        alias,
+                        alias: normalizedAlias,
                         top,
-                        listed: listed ? 1 : 0,
-                        draft: draft ? 1 : 0,
+                        // 部分更新（小修批）：未传 listed/draft 保留原值，
+                        // 否则只改标题等字段会把草稿误发布、把已列出误下线
+                        listed: listed === undefined ? feed.listed : listed ? 1 : 0,
+                        draft: draft === undefined ? feed.draft : draft ? 1 : 0,
                         createdAt: createdAt ? new Date(createdAt) : undefined,
                         updatedAt: new Date()
                     }).where(eq(feeds.id, id_num));
+                    } catch (e) {
+                        if (isUniqueConstraintError(e)) {
+                            set.status = 400;
+                            return 'Alias already exists';
+                        }
+                        throw e;
+                    }
                     if (tags) {
                         await bindTagToPost(db, id_num, tags);
                     }
-                    await clearFeedCache(id_num, feed.alias, alias || null);
+                    await clearFeedCache(id_num, feed.alias, normalizedAlias === undefined ? feed.alias : normalizedAlias);
                     // 自动同步文件引用（content 清空为空串也要同步，触发零引用清关联；
                     // undefined 表示本次未改正文，不动关联）
                     if (content !== undefined) {
@@ -1115,7 +1045,7 @@ export function FeedService() {
                         summarySource: t.Optional(t.String()),
                         cover: t.Optional(t.String()),
                         coverSource: t.Optional(t.String()),
-                        listed: t.Boolean(),
+                        listed: t.Optional(t.Boolean()),
                         draft: t.Optional(t.Boolean()),
                         createdAt: t.Optional(t.Date()),
                         tags: t.Optional(t.Array(t.String())),

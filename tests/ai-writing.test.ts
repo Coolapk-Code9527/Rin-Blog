@@ -73,7 +73,7 @@ describe("接线防回归", () => {
         expect(drawer).toContain("onAccept");
         expect(drawer).toContain("AbortController");
         const writing = read("client/src/page/writing.tsx");
-        expect(writing).toContain("onAiAction={startAiWriting}");
+        expect(writing).toContain("onAiAction={showAiWriting ? startAiWriting : undefined}"); // 体感批：随写作开关隐藏
         expect(writing).toContain("onDidChangeCursorSelection");
         expect(writing).toContain("model.getValueInRange(snap.range) !== snap.original");
         expect(writing).toContain("<AiWritingDrawer");

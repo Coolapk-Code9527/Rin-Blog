@@ -1386,6 +1386,10 @@
     "usage_time": "时间",
     "generating": "生成中…",
     "generate_summary": "AI 生成",
+    "summary_empty": "AI 摘要為空，已保留原摘要",
+    "summary_preview": "AI 摘要預覽",
+    "summary_preview_hint": "AI 摘要預覽（採用才替換目前摘要）",
+    "summary_apply": "採用此摘要",
     "writing_enabled": "寫作優化（潤色/擴寫/縮寫/標題/標籤）",
     "writing_menu": "AI 寫作優化",
     "writing_polish": "AI 潤色（選區/全文）",
@@ -1479,6 +1483,17 @@
     "action_status_rejected": "已拒絕",
     "action_status_failed": "執行失敗",
     "action_status_undone": "已撤銷",
-    "action_status_expired": "已過期"
+    "action_status_expired": "已過期",
+    "quota_hint": "今日 AI 呼叫 {{calls}}/{{limit}} · Neurons 估算 {{neurons}}/{{neuronLimit}}",
+    "quota_hint_calls": "今日 AI 呼叫 {{calls}}/{{limit}}",
+    "quota_exhausted": "今日 AI 額度已用完（呼叫 {{calls}}/{{limit}}），明日恢復",
+    "load_failed": "AI 設定載入失敗",
+    "test_ok_current": "連線正常（{{model}}），延遲 {{ms}}ms",
+    "test_current_hint": "「測試連線」測的是目前表單設定（含未儲存的模型與剛填的 key），不會自動儲存；改完記得點儲存。",
+    "writing_kept_previous": "已保留上一次結果，可繼續接受或重新生成。",
+    "image_kept_previous": "已保留上一張預覽，可繼續使用或重新生成。",
+    "assistant_history_failed": "歷史會話載入失敗",
+    "action_pending_failed": "待確認操作載入失敗",
+    "comment_pending_failed": "待審草稿載入失敗"
   }
 }

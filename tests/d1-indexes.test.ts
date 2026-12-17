@@ -45,10 +45,11 @@ describe("0012 索引迁移", () => {
 });
 
 describe("统计查询合并", () => {
-  test("visits 只扫一次（条件聚合）", () => {
+  test("结构批：页脚读汇总单行，visits 聚合仅作回退且只扫一次", () => {
+    expect(statsSrc).toContain("getSiteVisitStats");
     expect(statsSrc.match(/\.from\(visits\)/g)?.length).toBe(1);
     expect(statsSrc).toContain("COUNT(DISTINCT CASE WHEN");
-    expect(statsSrc).toContain("MIN(");
+    expect(statsSrc).toContain("utc8TodayStartSec");
   });
 });
 

@@ -2,9 +2,13 @@
 // 结果永远先预览：主人点「接受替换」才由写作页写回编辑器，不接受不改原文。
 // 窄屏底部 sheet、宽屏右侧抽屉；生成可取消（AbortController），可重新生成。
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { endpoint } from "../main";
 import { headersWithAuth } from "../utils/auth";
+import { useModalBodyLock, useModalKeyboard } from "../utils/modal-config";
+import { AiQuotaHint } from "./ai-quota";
+import { refreshAiStatus } from "../hooks/useAiStatus";
 
 export type AiWritingAction = "polish" | "expand" | "shorten" | "title" | "tags";
 
@@ -38,12 +42,18 @@ export function AiWritingDrawer({ request, onClose, onAccept, onInsert, onApplyT
     const [suggestions, setSuggestions] = useState<string[]>([]);
     const [pickedTags, setPickedTags] = useState<Set<string>>(new Set());
     const abortRef = useRef<AbortController | null>(null);
+    // 上一次请求对象：同一请求「重新生成」失败时保留旧结果（体感批），
+    // 换了新请求（不同动作/选区）才清——旧结果绝不能替换新选区。
+    const lastRequestRef = useRef<AiWritingRequest | null>(null);
 
     const generate = useCallback(async (req: AiWritingRequest) => {
         abortRef.current?.abort();
         const controller = new AbortController();
         abortRef.current = controller;
-        setBusy(true); setError(""); setResult(""); setSuggestions([]);
+        const isRegenerate = lastRequestRef.current === req;
+        lastRequestRef.current = req;
+        setBusy(true); setError("");
+        if (!isRegenerate) { setResult(""); setSuggestions([]); setPickedTags(new Set()); }
         try {
             const resp = await fetch(`${endpoint}/ai/writing/preview`, {
                 method: "POST",
@@ -57,9 +67,12 @@ export function AiWritingDrawer({ request, onClose, onAccept, onInsert, onApplyT
             const sugg: string[] = Array.isArray(data.suggestions) ? data.suggestions : [];
             setSuggestions(sugg);
             if (req.action === "tags") setPickedTags(new Set(sugg));
+            refreshAiStatus();
         } catch (e) {
-            if ((e as Error)?.name !== "AbortError")
+            if ((e as Error)?.name !== "AbortError") {
                 setError(e instanceof Error ? e.message : String(e));
+                refreshAiStatus();
+            }
         } finally {
             if (abortRef.current === controller) setBusy(false);
         }
@@ -70,12 +83,9 @@ export function AiWritingDrawer({ request, onClose, onAccept, onInsert, onApplyT
         return () => abortRef.current?.abort();
     }, [request, generate]);
 
-    useEffect(() => {
-        if (!request) return;
-        const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [request, onClose]);
+    // 焦点管理（体感批）：Esc/Tab 陷阱/初始焦点落关闭钮/关闭恢复焦点
+    useModalKeyboard(!!request, onClose);
+    useModalBodyLock(!!request);
 
     if (!request) return null;
     const isSuggest = request.action === "title" || request.action === "tags";
@@ -90,10 +100,13 @@ export function AiWritingDrawer({ request, onClose, onAccept, onInsert, onApplyT
         if (err) setError(err); else onClose();
     };
 
-    return (
-        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true"
+    // Portal 到 body + z-modal（小修批）：原 z-50 低于顶栏（10050），
+    // 标题/关闭被压；嵌在写作页毛玻璃容器里 fixed 还会被劫持/裁切，
+    // 与 ai-image/ai-assistant 同口径。
+    return createPortal(
+        <div className="fixed inset-0 z-modal" role="dialog" aria-modal="true"
             aria-label={t(`ai.writing_${request.action}`, { defaultValue: ACTION_LABEL[request.action] })}>
-            <button type="button" aria-label={t("close", { defaultValue: "关闭" })} onClick={onClose}
+            <button type="button" aria-hidden="true" tabIndex={-1} data-focus-skip onClick={onClose}
                 className="absolute inset-0 bg-black/40 cursor-default" />
             <aside className="absolute inset-x-0 bottom-0 max-h-[85dvh] sm:inset-x-auto sm:right-0 sm:top-0 sm:bottom-0 sm:max-h-none sm:w-[min(92vw,480px)] overflow-y-auto custom-scrollbar rounded-t-2xl sm:rounded-none bg-surface border-t sm:border-t-0 sm:border-l border-line-subtle shadow-enhanced-lg p-4 flex flex-col gap-3">
                 <div className="flex items-center gap-2">
@@ -109,7 +122,7 @@ export function AiWritingDrawer({ request, onClose, onAccept, onInsert, onApplyT
                                 : t("ai.writing_scope_article", { defaultValue: "整篇" })}
                         {` · ${request.text.length} ${t("ai.writing_chars", { defaultValue: "字" })}`}
                     </span>
-                    <button type="button" onClick={onClose} aria-label={t("close", { defaultValue: "关闭" })}
+                    <button type="button" onClick={onClose} data-autofocus aria-label={t("close", { defaultValue: "关闭" })}
                         className="ml-auto min-w-touch min-h-touch flex items-center justify-center rounded-lg text-ink-3 hover:bg-brand/10 hover:text-brand-text">
                         <i className="ri-close-line" aria-hidden="true"></i>
                     </button>
@@ -130,9 +143,19 @@ export function AiWritingDrawer({ request, onClose, onAccept, onInsert, onApplyT
                         {t("ai.generating", { defaultValue: "生成中…" })}
                     </p>
                 )}
-                {error && <p className="text-sm text-error" role="alert">{error}</p>}
+                {error && (
+                    <p className="text-sm text-error" role="alert">
+                        {error}
+                        {(result || suggestions.length > 0) && (
+                            <span className="block text-ink-3 mt-0.5">
+                                {t("ai.writing_kept_previous", { defaultValue: "已保留上一次结果，可继续接受或重新生成。" })}
+                            </span>
+                        )}
+                    </p>
+                )}
+                <AiQuotaHint />
 
-                {!busy && !error && isSuggest && request.action === "title" && (
+                {isSuggest && request.action === "title" && suggestions.length > 0 && (
                     <ul className="flex flex-col gap-2">
                         {suggestions.map((s) => (
                             <li key={s}>
@@ -144,7 +167,7 @@ export function AiWritingDrawer({ request, onClose, onAccept, onInsert, onApplyT
                         ))}
                     </ul>
                 )}
-                {!busy && !error && isSuggest && request.action === "tags" && (
+                {isSuggest && request.action === "tags" && suggestions.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                         {suggestions.map((s) => {
                             const picked = pickedTags.has(s);
@@ -164,7 +187,7 @@ export function AiWritingDrawer({ request, onClose, onAccept, onInsert, onApplyT
                         })}
                     </div>
                 )}
-                {!busy && !isSuggest && result && (
+                {!isSuggest && result && (
                     <label className="flex flex-col gap-1">
                         <span className="text-xs text-ink-3">
                             {t("ai.writing_result_hint", { defaultValue: "结果（可直接编辑，接受才替换原文）" })}
@@ -191,14 +214,14 @@ export function AiWritingDrawer({ request, onClose, onAccept, onInsert, onApplyT
                         className="min-h-touch rounded-lg px-4 text-sm border border-line-subtle text-ink">
                         {t("ai.writing_discard", { defaultValue: "放弃" })}
                     </button>
-                    {!busy && !error && request.action === "tags" && (
+                    {!busy && request.action === "tags" && suggestions.length > 0 && (
                         <button type="button" disabled={pickedTags.size === 0}
                             onClick={() => { onApplyTags([...pickedTags]); onClose(); }}
                             className="ml-auto min-h-touch rounded-lg px-4 text-sm font-medium bg-brand text-white disabled:opacity-50">
                             {t("ai.writing_apply_tags", { defaultValue: "加入标签" })}
                         </button>
                     )}
-                    {!busy && !error && !isSuggest && result && (
+                    {!busy && !isSuggest && result && (
                         <>
                             {onInsert && request.scope === "selection" && (
                                 <button type="button" onClick={insert}
@@ -214,6 +237,7 @@ export function AiWritingDrawer({ request, onClose, onAccept, onInsert, onApplyT
                     )}
                 </div>
             </aside>
-        </div>
+        </div>,
+        document.body,
     );
 }

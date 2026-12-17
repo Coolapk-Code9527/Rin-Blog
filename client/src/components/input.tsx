@@ -6,7 +6,8 @@ export function Input({ autofocus, value, setValue, className, placeholder, onSu
         placeholder={placeholder}
         value={value}
         onKeyDown={(event) => {
-            if (event.key === 'Enter' && onSubmit) {
+            // IME 组字中回车是选词确认，不提交（小修批）
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && onSubmit) {
                 onSubmit()
             }
         }}

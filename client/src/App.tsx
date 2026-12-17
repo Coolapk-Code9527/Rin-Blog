@@ -122,6 +122,7 @@ import { ToastProvider } from './components/toast/Toast'
 import { GlobalDialogProvider } from './components/dialog'
 import { GlobalMusicPlayer } from './components/GlobalMusicPlayer'
 import { AiAssistantButton } from './components/ai-assistant-button'
+import { aiEntryVisible, useAiStatus } from './hooks/useAiStatus'
 import { MusicProvider } from './context/MusicContext'
 import { ExtendedConfigProvider } from './context/ConfigContext'
 import { queryClient } from './lib/queryClient'
@@ -203,7 +204,7 @@ function BackToTop() {
       {visible && (
         <button
           onClick={scrollToTop}
-          className="fixed right-5 bottom-5 z-sticky w-11 h-11 rounded-full bg-theme text-white shadow-lg flex items-center justify-center transition-all duration-300 hover:bg-theme-hover active:bg-theme-active hover:scale-110 focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+          className="w-11 h-11 rounded-full bg-theme text-white shadow-lg flex items-center justify-center transition-all duration-300 hover:bg-theme-hover active:bg-theme-active hover:scale-110 focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2 dark:focus:ring-offset-gray-900"
           aria-label={t('back_to_top')}
         >
           <i className="ri-arrow-up-line"></i>
@@ -280,6 +281,8 @@ function App() {
   // profile 加载失败/超时/token 过期：写作/文件/设置页以「有 token 且无 profile」判加载中，
   // 失败若不处置会无限转圈。失败时清掉失效 token 并给出错误态横幅（重试/重新登录）。
   const [profileError, setProfileError] = useState<'expired' | 'failed' | null>(null)
+  // AI 入口随开关隐藏（体感批）：助手开关关闭时连抽屉 chunk 都不挂载
+  const aiStatus = useAiStatus(!!profile?.permission)
   const [profileRetrying, setProfileRetrying] = useState(false)
 
   // 立即同步读取sessionStorage配置，避免使用默认配置导致的闪现
@@ -627,9 +630,14 @@ function App() {
                 </RouteMe>
               </Switch>
               <ScrollRestoration />
-              <BackToTop />
-              <GlobalMusicPlayer />
-              <AiAssistantButton />
+              {/* 悬浮钮统一堆叠（体感批）：同一容器右对齐、纵向间距一致、
+                  安全区只算一次；任一钮隐藏（未滚动/音乐关/AI 关）不留空档，
+                  旧版各自 fixed 算 bottom 且 right-4/right-5 不齐。 */}
+              <div className="fixed right-4 sm:right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-sticky flex flex-col items-end gap-3">
+                <AiAssistantButton />
+                <GlobalMusicPlayer />
+                <BackToTop />
+              </div>
               {profileError && (
                 <div
                   role="alert"
@@ -689,7 +697,7 @@ function App() {
                 </div>
               )}
               <SimpleClickEffectCanvas />
-              {profile?.permission && (
+              {profile?.permission && aiEntryVisible(aiStatus, 'assistant') && (
                 <Suspense fallback={null}><AiAssistant /></Suspense>
               )}
             </ProfileContext.Provider>

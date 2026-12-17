@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useWebsiteStats } from '../../hooks/useQueries';
+import { formatNumber } from '../../utils/date';
 
 /**
  * 统计标签组件 - 采用彩色标签样式
@@ -13,7 +14,8 @@ interface StatTagProps {
 }
 
 function StatTag({ icon, label, value, bgColor, textColor = 'text-white' }: StatTagProps) {
-  const displayValue = typeof value === 'number' ? value.toLocaleString() : value;
+  const { i18n } = useTranslation();
+  const displayValue = typeof value === 'number' ? formatNumber(value, i18n.language) : value;
 
   return (
     <div className={`inline-flex items-center gap-0.5 xs:gap-1 sm:gap-1.5 px-1.5 xs:px-2 sm:px-3 py-0.5 xs:py-1 sm:py-1.5 ${bgColor} ${textColor} text-xs font-medium rounded-md shadow-sm whitespace-nowrap min-w-0 tabular-nums`}>

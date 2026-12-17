@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Draft } from '../utils/draft';
+import { formatDateTime } from '../utils/date';
 import {
   MODAL_Z_INDEX,
   MODAL_CONTAINER_CLASSES,
@@ -27,7 +28,7 @@ export function DraftDialog({
   onClear,
   onSaveCurrent
 }: DraftDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [showConfirm, setShowConfirm] = useState(false);
   const [selectedDraft, setSelectedDraft] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -49,7 +50,7 @@ export function DraftDialog({
   // 格式化日期
   const formatDate = (timestamp: number) => {
     const date = new Date(timestamp);
-    return date.toLocaleString();
+    return formatDateTime(date, i18n.language);
   };
   
   // 截断内容

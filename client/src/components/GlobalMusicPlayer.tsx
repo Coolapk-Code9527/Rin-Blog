@@ -27,7 +27,7 @@ export function GlobalMusicPlayer() {
         <button
           onClick={togglePlay}
           disabled={loading}
-          className="fixed right-4 sm:right-5 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-sticky w-11 h-11 rounded-full bg-theme text-white shadow-lg flex items-center justify-center transition-all duration-300 hover:bg-theme-hover active:bg-theme-active hover:scale-110 focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2 dark:focus:ring-offset-gray-900 disabled:opacity-50"
+          className="w-11 h-11 rounded-full bg-theme text-white shadow-lg flex items-center justify-center transition-all duration-300 hover:bg-theme-hover active:bg-theme-active hover:scale-110 focus:outline-none focus:ring-2 focus:ring-theme focus:ring-offset-2 dark:focus:ring-offset-gray-900 disabled:opacity-50"
           aria-label={isPlaying ? t('musicPlayer.pause') : t('musicPlayer.play')}
           title={`${musicConfig.title || t('musicPlayer.defaultTitle', { defaultValue: '背景音乐' })} - ${isPlaying ? t('musicPlayer.pause', { defaultValue: '暂停' }) : t('musicPlayer.play', { defaultValue: '播放' })}`}
         >

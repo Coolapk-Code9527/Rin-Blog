@@ -110,12 +110,79 @@ export const D1_INDEX_SQL: Record<string, string[]> = {
     comments: [
         `CREATE INDEX IF NOT EXISTS idx_comments_feed_status_created ON comments(feed_id, status, created_at)`,
         `CREATE INDEX IF NOT EXISTS idx_comments_source_status_id ON comments(source, status, id)`,
+        // 结构批：评论根分页 (feed_id,status,parent_id,created_at,id) 覆盖排序+计数
+        `CREATE INDEX IF NOT EXISTS idx_comments_feed_status_parent_created ON comments(feed_id, status, parent_id, created_at, id)`,
+    ],
+    feed_hashtags: [
+        // 结构批：标签页按 hashtag 取文章、文章批量取标签；复合索引覆盖旧单列
+        `CREATE INDEX IF NOT EXISTS idx_feed_hashtags_hashtag_feed ON feed_hashtags(hashtag_id, feed_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_feed_hashtags_feed_hashtag ON feed_hashtags(feed_id, hashtag_id)`,
+        `DROP INDEX IF EXISTS idx_feed_hashtags_hashtag`,
+        `DROP INDEX IF EXISTS idx_feed_hashtags_feed`,
     ],
     feed_files: [`CREATE INDEX IF NOT EXISTS idx_feed_files_file ON feed_files(file_id, feed_id)`],
     ai_usage: [
         `CREATE INDEX IF NOT EXISTS idx_ai_usage_created_neurons ON ai_usage(created_at, neurons_est)`,
         `DROP INDEX IF EXISTS idx_ai_usage_created`,
     ],
+}
+
+// ---- visits 汇总层 + alias 唯一约束（结构批 2026-12-18，0015 同批）----
+// 汇总表读路径 O(1)，原始 visits 保留可重建；回填全部 INSERT OR IGNORE
+// 幂等（INSERT SELECT 后接 ON CONFLICT 在 SQLite 有语法歧义），已有汇总行不被覆盖。
+// 今日口径 UTC+8：date('now','+8 hours') 为今日日期串，今日零点 unix 秒
+// 由该日期串回退 8 小时换算，与 server/src/utils/visit-stats.ts 一致。
+export const VISIT_SUMMARY_DDL = [
+    `CREATE TABLE IF NOT EXISTS feed_visit_stats (feed_id integer PRIMARY KEY REFERENCES feeds(id) ON DELETE CASCADE, pv integer DEFAULT 0 NOT NULL, uv integer DEFAULT 0 NOT NULL, updated_at integer DEFAULT (unixepoch()) NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS feed_visit_visitors (feed_id integer NOT NULL REFERENCES feeds(id) ON DELETE CASCADE, ip text NOT NULL, PRIMARY KEY (feed_id, ip))`,
+    `CREATE TABLE IF NOT EXISTS site_visit_stats (id integer PRIMARY KEY CHECK (id = 1), total_pv integer DEFAULT 0 NOT NULL, total_uv integer DEFAULT 0 NOT NULL, first_visit_at integer, today_date text DEFAULT '' NOT NULL, today_pv integer DEFAULT 0 NOT NULL, today_uv integer DEFAULT 0 NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS site_visit_visitors (ip text PRIMARY KEY)`,
+    `CREATE TABLE IF NOT EXISTS site_today_visitors (day text NOT NULL, ip text NOT NULL, PRIMARY KEY (day, ip))`,
+]
+
+const TODAY_START_SQL = `CAST(strftime('%s', date('now', '+8 hours') || ' 00:00:00', '-8 hours') AS INTEGER)`
+
+export const VISIT_SUMMARY_BACKFILL_SQL = [
+    `INSERT OR IGNORE INTO feed_visit_visitors (feed_id, ip) SELECT DISTINCT feed_id, ip FROM visits WHERE feed_id IN (SELECT id FROM feeds)`,
+    `INSERT OR IGNORE INTO feed_visit_stats (feed_id, pv, uv, updated_at) SELECT feed_id, COUNT(*), COUNT(DISTINCT ip), COALESCE(MAX(created_at), unixepoch()) FROM visits WHERE feed_id IN (SELECT id FROM feeds) GROUP BY feed_id`,
+    `INSERT OR IGNORE INTO site_visit_visitors (ip) SELECT DISTINCT ip FROM visits`,
+    `INSERT OR IGNORE INTO site_today_visitors (day, ip) SELECT date('now', '+8 hours'), ip FROM visits WHERE created_at >= ${TODAY_START_SQL}`,
+    `INSERT OR IGNORE INTO site_visit_stats (id, total_pv, total_uv, first_visit_at, today_date, today_pv, today_uv) SELECT 1, COUNT(*), COUNT(DISTINCT ip), MIN(created_at), date('now', '+8 hours'), COALESCE(SUM(CASE WHEN created_at >= ${TODAY_START_SQL} THEN 1 ELSE 0 END), 0), COUNT(DISTINCT CASE WHEN created_at >= ${TODAY_START_SQL} THEN ip END) FROM visits`,
+]
+
+// alias 部分唯一索引：非空别名唯一，NULL（无别名）可多行。
+// 存量若有重复别名，建索引必失败——ensureSchema 先查重打印清单并跳过
+// 建索引（不删数据、不阻塞其余迁移），主人改掉重复后重跑迁移即补齐；
+// 0015.sql 因此不直接建此索引（同 0008 条件迁移先例）。
+export const ALIAS_UNIQUE_INDEX_SQL =
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_feeds_alias_unique ON feeds(alias) WHERE alias IS NOT NULL AND alias <> ''`
+export const ALIAS_DUPLICATES_SQL =
+    `SELECT alias, COUNT(*) AS n, GROUP_CONCAT(id) AS ids FROM feeds WHERE alias IS NOT NULL AND alias <> '' GROUP BY alias HAVING COUNT(*) > 1 ORDER BY alias`
+
+async function ensureVisitSummaryAndAlias(typ: Typ, db: string) {
+    if (await tableExists(typ, db, 'feeds')) {
+        for (const sql of VISIT_SUMMARY_DDL) await exec(typ, db, sql)
+        if (await tableExists(typ, db, 'visits')) {
+            // 只在汇总缺失时回填（全站行不存在或文章汇总为空而 visits 有行），
+            // 避免每次迁移全表扫 visits 烧 rows_read；回填语句本身幂等
+            const site = await query(typ, db, `SELECT id FROM site_visit_stats WHERE id = 1`)
+            const feedStats = await query(typ, db, `SELECT COUNT(*) AS n FROM feed_visit_stats`)
+            const visitRows = await query(typ, db, `SELECT COUNT(*) AS n FROM visits`)
+            if (visitRows[0]?.n > 0 && (site.length === 0 || feedStats[0]?.n === 0)) {
+                console.log("Backfilling visit summary tables from visits")
+                for (const sql of VISIT_SUMMARY_BACKFILL_SQL) await exec(typ, db, sql)
+            }
+        }
+        // 空串别名归一为 NULL（无别名），与应用层写入一致
+        await exec(typ, db, `UPDATE feeds SET alias = NULL WHERE alias = ''`)
+        const dups = await query(typ, db, ALIAS_DUPLICATES_SQL)
+        if (dups.length > 0) {
+            console.warn(`feeds 存量重复别名 ${dups.length} 组，跳过唯一索引（改掉重复后重跑迁移补齐）:`,
+                dups.slice(0, 20).map((r: any) => `"${r.alias}" x${r.n} (ids ${r.ids})`).join(', '))
+        } else {
+            await exec(typ, db, ALIAS_UNIQUE_INDEX_SQL)
+        }
+    }
 }
 
 async function ensureIndexes(typ: Typ, db: string) {
@@ -228,6 +295,9 @@ export async function ensureSchema(typ: Typ, db: string) {
     await exec(typ, db, `CREATE TABLE IF NOT EXISTS ai_pending_actions (id integer PRIMARY KEY NOT NULL, conversation_id integer REFERENCES ai_conversations(id) ON DELETE SET NULL, kind text NOT NULL, title text DEFAULT '' NOT NULL, summary text DEFAULT '' NOT NULL, danger text DEFAULT 'normal' NOT NULL, status text DEFAULT 'pending' NOT NULL, payload text NOT NULL, snapshot text, result text, error text, created_at integer DEFAULT (unixepoch()) NOT NULL, expires_at integer NOT NULL, updated_at integer DEFAULT (unixepoch()) NOT NULL, executed_at integer)`)
     await exec(typ, db, `CREATE INDEX IF NOT EXISTS idx_ai_pending_actions_status ON ai_pending_actions(status, id)`)
     await exec(typ, db, `CREATE INDEX IF NOT EXISTS idx_ai_pending_actions_conversation ON ai_pending_actions(conversation_id, id)`)
+
+    // visits 汇总层 + alias 唯一约束（结构批）
+    await ensureVisitSummaryAndAlias(typ, db)
 
     // 最后补索引：comments 可能刚重建（索引随旧表删除），此处统一收敛
     await ensureIndexes(typ, db)

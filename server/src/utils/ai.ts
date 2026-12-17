@@ -288,8 +288,15 @@ export async function generateText(
     feature: string,
     feedId?: number,
     maxTokens = 2048,
+    // 测试连接专用：测当前表单（未保存）配置。apiKeyOverride 为表单里
+    // 刚填未保存的 key（只用于本次请求、不落库）；ignoreEnabled 让
+    // 「刚勾选启用还没保存」也能测通。每日上限/额度判定照常生效。
+    opts?: { apiKeyOverride?: string; ignoreEnabled?: boolean },
 ): Promise<GenerateResult> {
-    const budget = checkBudget(settings, await usageToday());
+    const budget = checkBudget(
+        opts?.ignoreEnabled ? { ...settings, enabled: true } : settings,
+        await usageToday(),
+    );
     if (!budget.ok) throw new Error(budget.error);
     const started = Date.now();
     try {
@@ -322,7 +329,7 @@ export async function generateText(
         } else {
             const valid = validateBaseUrl(settings.baseUrl);
             if (!valid.ok) throw new Error(valid.error);
-            const apiKey = await loadApiKey();
+            const apiKey = opts?.apiKeyOverride?.trim() || await loadApiKey();
             if (!apiKey) throw new Error("未配置外部 API Key（设置页 AI 标签填写）");
             const resp = await fetch(`${valid.url}/chat/completions`, {
                 method: "POST",

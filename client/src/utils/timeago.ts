@@ -9,7 +9,8 @@ export function timeago(time: string | number | Date) {
     // 深度优化：只在语言变化时重新计算locale
     const currentLanguage = (i18n as any).language;
     if (lastLanguage !== currentLanguage) {
-        cachedLocale = currentLanguage !== 'zh-CN' ? 'en' : 'zh-CN';
+        // 库只有 zh-CN/en 两包：繁体走中文相对时间比英文更贴近，ja 暂走 en
+        cachedLocale = currentLanguage?.startsWith('zh') ? 'zh-CN' : 'en';
         lastLanguage = currentLanguage;
     }
 
