@@ -1194,7 +1194,7 @@ function MarkdownToolbar({
           </button>
           {aiMenuOpen && (
             <div role="menu" aria-label={t('ai.writing_menu', { defaultValue: 'AI 写作优化' })}
-              className="absolute right-0 top-full z-30 mt-1 w-[min(92vw,260px)] rounded-xl border border-line-subtle bg-surface/95 backdrop-blur-md shadow-enhanced-lg p-1.5">
+              className="absolute right-0 top-full z-30 mt-1 w-[min(92vw,260px)] rounded-xl glass-dropdown shadow-enhanced-lg p-1.5">
               {([
                 ['polish', 'ri-magic-line', t('ai.writing_polish', { defaultValue: 'AI 润色（选区/全文）' })],
                 ['expand', 'ri-expand-up-down-line', t('ai.writing_expand', { defaultValue: 'AI 扩写选区' })],
@@ -1229,7 +1229,7 @@ function MarkdownToolbar({
         <div
           role="menu"
           aria-label={t('writing.toolbar_more', { defaultValue: '更多工具' })}
-          className="absolute left-0 top-full z-30 mt-1 w-[min(92vw,430px)] max-h-[min(60dvh,480px)] overflow-y-auto custom-scrollbar rounded-xl border border-line-subtle bg-surface/95 backdrop-blur-md shadow-enhanced-lg p-2"
+          className="absolute left-0 top-full z-30 mt-1 w-[min(92vw,430px)] max-h-[min(60dvh,480px)] overflow-y-auto custom-scrollbar rounded-xl glass-dropdown shadow-enhanced-lg p-2"
         >
           {overflowGroups.map(({ group, items }) => (
             <div key={group} className="mb-1.5 last:mb-0">
@@ -3167,7 +3167,7 @@ export function WritingPage({ id }: { id?: number }) {
       {/* 模板对话框 - 重新设计 */}
       {showTemplateDialog && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-modal">
-          <div className="bg-surface rounded-2xl shadow-enhanced-xl p-4 max-w-5xl w-full mx-4 max-h-[80vh] overflow-y-auto">
+          <div className="glass-layer-3 rounded-2xl shadow-enhanced-2xl p-4 max-w-5xl w-full mx-4 max-h-[80vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold text-ink">{t('templates.select_title')}</h3>
               <div className="flex items-center space-x-3">

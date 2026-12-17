@@ -21,8 +21,8 @@ export function Header({ children }: { children?: React.ReactNode }) {
     const [isScrolled, setIsScrolled] = useState(false);
 
     // 使用智能毛玻璃效果
-    const navGlassClass = useGlassEffect(GLASS_LAYERS.STRONG); // 强化级毛玻璃
-    const navTransparentClass = 'bg-white/0 dark:bg-gray-900/0'; // 完全透明
+    const navGlassClass = useGlassEffect(GLASS_LAYERS.NAV); // 导航档毛玻璃
+    const navTransparentClass = 'nav-glass-transparent'; // 透明；背景图开启时 CSS 给半透托底
     const dropdownGlassClass = useGlassEffect('glass-dropdown'); // 下拉菜单毛玻璃
 
     // 监听滚动事件
@@ -61,7 +61,7 @@ export function Header({ children }: { children?: React.ReactNode }) {
             <div
                 className={`fixed w-full transition-all duration-300 z-header border-b ${
                     isScrolled
-                        ? `${navGlassClass} shadow-enhanced-lg border-black/12 dark:border-white/15`
+                        ? `${navGlassClass} shadow-enhanced-lg !border-black/10 dark:!border-white/15`
                         : `${navTransparentClass} border-transparent`
                 }`}
             >
@@ -532,7 +532,7 @@ function MobileMenu() {
                                                     role="listbox"
                                                 >
                                                     <div className="max-h-36 overflow-y-auto">
-                                                        <div className="px-3 py-2.5 text-xs font-medium text-gray-600 dark:text-gray-300 flex items-center justify-between sticky top-0 glass-dropdown z-10 border-b border-gray-100 dark:border-gray-700">
+                                                        <div className="px-3 py-2.5 text-xs font-medium text-ink-2 flex items-center justify-between sticky top-0 bg-surface/85 z-10 border-b border-line-subtle/60">
                                                             <span className="flex items-center">
                                                                 <i className="ri-history-line mr-1.5 text-brand-text/70"></i>
                                                                 {t('article.search.history')}
@@ -587,7 +587,7 @@ function MobileMenu() {
                                         <div className="relative">
                                             <button
                                                 onClick={() => setShowLanguages(!showLanguages)}
-                                                className="w-full flex items-center justify-between p-2 rounded-lg text-sm bg-gray-100/80 dark:bg-gray-800/80 backdrop-blur-sm hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 shadow-enhanced hover:shadow-enhanced-lg"
+                                                className="w-full flex items-center justify-between p-2 rounded-lg text-sm bg-surface-secondary/85 hover:bg-surface-secondary text-ink-2 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 shadow-enhanced hover:shadow-enhanced-lg"
                                                 aria-expanded={showLanguages}
                                                 aria-haspopup="true"
                                             >

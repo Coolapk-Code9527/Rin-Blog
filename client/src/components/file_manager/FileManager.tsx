@@ -1379,6 +1379,8 @@ export function FileManager({
 
   return (
     <UnifiedContainer
+      // 选择器弹窗内父层已是 glass-layer-3，内层不再叠玻璃（单层原则）
+      glassEffect={!showSelector}
       heightType="auto"
       layoutType="with-footer"
       className={
@@ -1438,7 +1440,7 @@ export function FileManager({
             ></div>
           </div>
           {/* 卡片式进度信息 */}
-          <div className="mt-3 px-4 py-2 rounded-card shadow-enhanced-lg border border-line-subtle/60 bg-surface/90 flex flex-row flex-wrap justify-center items-center gap-x-2 gap-y-1 text-xs text-ink-2 font-medium animate-fadeIn w-[calc(100vw-2rem)] max-w-[360px]">
+          <div className="mt-3 px-4 py-2 rounded-card shadow-enhanced-lg glass-layer-2 flex flex-row flex-wrap justify-center items-center gap-x-2 gap-y-1 text-xs text-ink-2 font-medium animate-fadeIn w-[calc(100vw-2rem)] max-w-[360px]">
             <i className="ri-upload-cloud-2-line text-brand-text text-base" aria-hidden="true"></i>
             <span className="text-brand-text font-semibold">{t('files.upload', { defaultValue: '上传' })}</span>
             {uploadingFiles.length > 1 && (
@@ -1771,7 +1773,7 @@ export function FileManager({
           不遮挡最后一行/分页，选择器弹窗内也不必滚到底才够得着确认。
           顺序稳定：计数 | 下载/移动（次级）| 删除（危险填充）| 确认选择（主色，最右） */}
       {selecting && selectedFiles.length > 0 && (
-        <div className="sticky bottom-3 z-20 mx-3 sm:mx-auto sm:w-fit max-w-full rounded-card border border-line-subtle/60 bg-surface shadow-enhanced-lg px-3 py-2">
+        <div className="sticky bottom-3 z-20 mx-3 sm:mx-auto sm:w-fit max-w-full rounded-card glass-layer-2 shadow-enhanced-lg px-3 py-2">
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="inline-flex items-center gap-1.5 h-touch px-2 text-sm font-medium text-ink-2" aria-live="polite">
               <i className="ri-checkbox-multiple-line text-brand-text" aria-hidden="true"></i>

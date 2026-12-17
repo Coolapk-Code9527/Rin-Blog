@@ -163,7 +163,7 @@ export function FriendsPage() {
                                 {t('friends.title')}
                                 <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-theme group-hover:w-full transition-all duration-300"></span>
                             </h1>
-                            <div className="py-1.5 px-2.5 sm:px-3 bg-surface-secondary/80 rounded-xl text-xs sm:text-sm text-ink-2 flex items-center font-medium backdrop-blur-sm border border-line-subtle/60 flex-shrink-0">
+                            <div className="py-1.5 px-2.5 sm:px-3 tag-enhanced rounded-xl text-xs sm:text-sm text-ink-2 flex items-center font-medium flex-shrink-0">
                                 <i className="ri-user-heart-line text-brand-text text-xs sm:text-sm"></i>
                                 <span className="ml-1 sm:ml-1.5">{t('friends.total$count', { count: friendsAvailable.length })}</span>
                             </div>

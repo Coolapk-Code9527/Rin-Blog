@@ -51,7 +51,7 @@ export function FileSelectorDialog({
       <div className={`${MODAL_CONTAINER_CLASSES.large} file-selector-modal`}>
         {/* Header区域 - 紧凑的标题容器 */}
         {title && (
-          <div className="flex items-center gap-2 px-4 py-2.5 border-b border-line-subtle/60 bg-surface/30 backdrop-blur-sm">
+          <div className="flex items-center gap-2 px-4 py-2.5 border-b border-line-subtle/60 bg-surface/85">
             <div className="flex items-center justify-center w-6 h-6 rounded-md bg-theme/10 text-brand-text">
               <i className="ri-folder-open-line text-sm"></i>
             </div>
@@ -73,7 +73,7 @@ export function FileSelectorDialog({
         </div>
 
         {/* Footer区域 - 紧凑的操作按钮容器 */}
-        <div className="flex items-center justify-end px-4 py-2.5 border-t border-line-subtle/60 bg-surface/30 backdrop-blur-sm">
+        <div className="flex items-center justify-end px-4 py-2.5 border-t border-line-subtle/60 bg-surface/85">
           <button
             className="min-h-touch px-4 py-2 rounded-lg bg-brand text-white hover:bg-brand-hover active:bg-brand-active transition-colors duration-200 font-medium shadow-sm"
             onClick={onClose}

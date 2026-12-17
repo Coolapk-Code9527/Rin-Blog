@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
 import { useBackground } from '../context/BackgroundContext';
 
 /**
- * 智能毛玻璃效果Hook
+ * 智能毛玻璃效果Hook（三层规范见 glassmorphism-system.md，类定义在 src/index.css）
+ *
  * 背景图片激活时，卡片/分层类切换到不透明度更高的 -bg 变体确保可读性；
- * 其余玻璃类（nav/tag/dropdown/toast 等）CSS 自带背景适配，原样返回。
- * 玻璃类定义见 src/index.css；未在此映射的类名不要新造，先在 index.css 定义。
+ * 其余玻璃类（nav/tag/dropdown/pagination/toast 等）由 index.css 的
+ * --glass-alpha-* token 随 --background-active 统一抬升，原样返回即可，
+ * 静态写类名的地方（弹窗容器等）同样被 CSS 覆盖，不必逐个套 hook。
+ * 同步派生而非 useState+useEffect：避免首帧先渲染低不透明档再跳变。
  */
 const BACKGROUND_VARIANTS: Record<string, string> = {
   'glass-card': 'glass-layer-2-bg',
@@ -16,27 +18,20 @@ const BACKGROUND_VARIANTS: Record<string, string> = {
 
 export const useGlassEffect = (baseClass: string) => {
   const { state } = useBackground();
-  const [glassClass, setGlassClass] = useState(baseClass);
-
-  useEffect(() => {
-    if (state.enabled && state.isImageLoaded) {
-      setGlassClass(BACKGROUND_VARIANTS[baseClass] ?? baseClass);
-    } else {
-      setGlassClass(baseClass);
-    }
-  }, [state.enabled, state.isImageLoaded, baseClass]);
-
-  return glassClass;
+  if (state.enabled && state.isImageLoaded) {
+    return BACKGROUND_VARIANTS[baseClass] ?? baseClass;
+  }
+  return baseClass;
 };
 
 /**
- * 毛玻璃层级常量
+ * 毛玻璃层级常量（alpha/blur 实际值以 index.css --glass-* token 为准）
  */
 export const GLASS_LAYERS = {
-  LIGHT: 'glass-layer-1',      // 轻量级：90% 透明度，12px 模糊
-  MEDIUM: 'glass-layer-2',     // 中等级：85% 透明度，16px 模糊
-  STRONG: 'glass-layer-3',     // 强化级：80% 透明度，20px 模糊
-  CARD: 'glass-card',          // 卡片：85% 透明度，16px 模糊
-  NAV: 'nav-glass',            // 导航：80% 透明度，20px 模糊
-  TAG: 'tag-enhanced'          // 标签：90% 透明度，12px 模糊
+  LIGHT: 'glass-layer-1',      // 轻量：按钮/次级面板，blur 12px
+  MEDIUM: 'glass-layer-2',     // 中等：侧边栏/面板，blur 16px
+  STRONG: 'glass-layer-3',     // 强化：弹窗，blur 20px
+  CARD: 'glass-card',          // 卡片：layer-2 档，blur 16px
+  NAV: 'nav-glass',            // 导航：blur 20px
+  TAG: 'tag-enhanced'          // 标签：blur 12px
 } as const;

@@ -448,7 +448,7 @@ export function Settings() {
 
                         {/* 标签页导航 */}
                         <div className="w-full mb-8">
-                            <div className="flex flex-wrap gap-2 p-1 bg-neutral-100/50 dark:bg-neutral-800/50 rounded-xl backdrop-blur-sm border border-line-subtle/60">
+                            <div className="flex flex-wrap gap-2 p-1 glass-layer-1 rounded-xl shadow-enhanced">
                                 {getSettingsTabs(t).map((tab) => (
                                     <div key={tab.id} className="contents">
                                     <Button
@@ -503,7 +503,7 @@ export function Settings() {
                                     })}
                                 </p>
                                 {pendingImport.preview.sampleTitles.length > 0 && (
-                                    <ul className="w-full max-h-40 overflow-auto rounded-lg bg-neutral-100/70 dark:bg-neutral-800/70 px-3 py-2 space-y-1">
+                                    <ul className="w-full max-h-40 overflow-auto rounded-lg bg-surface-secondary/80 px-3 py-2 space-y-1">
                                         {pendingImport.preview.sampleTitles.map((title, idx) => (
                                             <li key={idx} className="text-sm dark:text-white truncate" title={title}>{title}</li>
                                         ))}
@@ -552,7 +552,7 @@ export function Settings() {
                     }
                 }}
             >
-                <div className="flex flex-col items-start p-6 bg-white/75 dark:bg-gray-800/75 backdrop-blur-md rounded-2xl shadow-enhanced border border-line-subtle/60">
+                <div className="flex flex-col items-start p-6 glass-layer-3 rounded-2xl shadow-enhanced-2xl">
                     <h1 className="text-2xl font-bold t-primary mb-4">
                         {t('settings.import_result')}
                     </h1>
@@ -744,7 +744,7 @@ function ItemInput({ title, configKeyTitle, description, type, configKey }: { ti
                     <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
                         {description}
                     </p>
-                    <div className="mt-3 rounded-lg bg-neutral-100/70 dark:bg-neutral-800/70 px-3 py-2">
+                    <div className="mt-3 rounded-lg bg-surface-secondary/80 px-3 py-2">
                         <span className="text-xs text-neutral-500 dark:text-neutral-400">{t('settings.current_value', { defaultValue: '当前值' })}：</span>
                         <span className="text-sm text-neutral-800 dark:text-neutral-200 break-all line-clamp-2" title={currentValue}>
                             {currentValue ? currentValue : t('settings.current_empty', { defaultValue: '（未设置）' })}

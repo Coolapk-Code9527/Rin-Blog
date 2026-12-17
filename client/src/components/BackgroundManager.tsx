@@ -1,71 +1,38 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useBackground } from '../context/BackgroundContext';
-import { useGlassEffect, GLASS_LAYERS } from '../hooks/useGlassEffect';
 
-// 检测设备类型
-const isMobile = () => {
-  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
-         window.innerWidth <= 768;
-};
-
+/**
+ * 背景图层 + scrim 层（默认关，background.enabled 开启且图片加载成功才渲染）
+ *
+ * 层级与点击：背景层 fixed inset-0 zIndex -1、scrim fixed inset-0 z-0，
+ * 两者 pointer-events-none，内容在 App 里 relative z-10，永不挡点击。
+ * scrim 只压一层主题色（--glass-scrim-*）托底对比度，不带 backdrop-filter：
+ * 全屏模糊 + 每张卡再模糊是双重模糊且滚动重绘最贵，卡片自身模糊足够。
+ * --background-active 只在图片真加载后置 1，index.css 据此抬升全部玻璃
+ * alpha；图片加载失败时保持 0，玻璃维持基础档、页面不被半成品状态影响。
+ */
 export const BackgroundManager = () => {
   const { state } = useBackground();
-  const [deviceType, setDeviceType] = useState<'mobile' | 'desktop'>('desktop');
 
-  useEffect(() => {
-    const checkDevice = () => {
-      setDeviceType(isMobile() ? 'mobile' : 'desktop');
-    };
-
-    checkDevice();
-    window.addEventListener('resize', checkDevice);
-    return () => window.removeEventListener('resize', checkDevice);
-  }, []);
-
-  // 如果背景未启用或没有URL，不渲染任何内容
   if (!state.enabled || !state.url) {
     return null;
   }
 
-  // 移动端使用简化的背景处理
-  const mobileStyle: React.CSSProperties = {
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    width: '100%',
-    height: '100%',
-    backgroundImage: `url("${state.url}")`,
-    backgroundSize: 'cover',
-    backgroundPosition: 'center',
-    backgroundRepeat: 'no-repeat',
-    zIndex: -1,
-    willChange: 'transform',
-    opacity: state.isImageLoaded ? 1 : 0,
-    transition: 'opacity 0.5s ease-in-out'
-  };
-
-  // 桌面端使用优化的背景处理
-  const desktopStyle: React.CSSProperties = {
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    width: '100%',
-    height: '100%',
-    backgroundImage: `url("${state.url}")`,
-    backgroundSize: 'cover',
-    backgroundPosition: 'center',
-    backgroundRepeat: 'no-repeat',
-    zIndex: -1,
-    willChange: 'transform',
-    transform: 'translateZ(0)', // 启用硬件加速
-    opacity: state.isImageLoaded ? 1 : 0,
-    transition: 'opacity 0.5s ease-in-out'
-  };
-
   return (
     <div
-      className="background-layer"
-      style={deviceType === 'mobile' ? mobileStyle : desktopStyle}
+      className="background-layer pointer-events-none"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        // URL 里可能含引号/反斜杠，转义后再拼，避免 background-image 失效
+        backgroundImage: `url("${state.url.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}")`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+        zIndex: -1,
+        opacity: state.isImageLoaded ? 1 : 0,
+        transition: 'opacity 0.5s ease-in-out',
+      }}
       aria-hidden="true"
     />
   );
@@ -73,42 +40,27 @@ export const BackgroundManager = () => {
 
 export const GlassOverlay = () => {
   const { state } = useBackground();
-  const [deviceType, setDeviceType] = useState<'mobile' | 'desktop'>('desktop');
+  const active = state.enabled && !!state.url && state.isImageLoaded;
 
-  // 使用智能毛玻璃效果
-  const mobileGlassClass = useGlassEffect('glass-background-mobile');
-  const desktopGlassClass = useGlassEffect('glass-background-desktop');
-
+  // 通知 index.css 背景状态（抬升玻璃 alpha）；卸载/关闭时清掉
   useEffect(() => {
-    const checkDevice = () => {
-      setDeviceType(isMobile() ? 'mobile' : 'desktop');
-    };
-
-    checkDevice();
-    window.addEventListener('resize', checkDevice);
-    return () => window.removeEventListener('resize', checkDevice);
-  }, []);
-
-  // 添加CSS变量来通知其他组件背景状态
-  useEffect(() => {
-    document.documentElement.style.setProperty('--background-active', state.enabled ? '1' : '0');
+    if (active) {
+      document.documentElement.style.setProperty('--background-active', '1');
+    } else {
+      document.documentElement.style.removeProperty('--background-active');
+    }
     return () => {
       document.documentElement.style.removeProperty('--background-active');
     };
-  }, [state.enabled]);
+  }, [active]);
 
-  // 只有在背景图片完全加载后才显示遮罩
-  if (!state.enabled || !state.url || !state.isImageLoaded) {
+  if (!active) {
     return null;
   }
 
   return (
     <div
-      className={`fixed inset-0 pointer-events-none z-0 ${deviceType === 'mobile' ? mobileGlassClass : desktopGlassClass}`}
-      style={{
-        transition: 'opacity 0.3s ease-in-out',
-        willChange: 'opacity'
-      }}
+      className="fixed inset-0 pointer-events-none z-0 glass-background-desktop"
       aria-hidden="true"
     />
   );

@@ -47,7 +47,7 @@ export function cardClassName(
     PADDING_CLASSES[padding],
     "border",
     highlight
-      ? "border-theme/40 dark:border-theme/30 shadow-enhanced-lg ring-2 ring-theme/15"
+      ? "!border-theme/40 dark:!border-theme/30 shadow-enhanced-lg ring-2 ring-theme/15"
       : "border-line-subtle/60 shadow-enhanced",
     interactive && !highlight ? "hover:shadow-enhanced-lg" : "",
     "transition-all duration-300",

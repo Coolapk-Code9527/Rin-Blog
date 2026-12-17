@@ -105,8 +105,7 @@ export function UnifiedContainer({
     'rounded-2xl',
     'shadow-enhanced',
     'border',
-    'border-gray-200/60',
-    'dark:border-gray-700/60',
+    'border-line-subtle/60',
     'overflow-hidden',
     glassEffect ? glassClass : '',
     className

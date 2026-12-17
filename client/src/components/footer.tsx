@@ -127,7 +127,7 @@ function Footer() {
                             position="top center"
                             arrow={false}
                             closeOnDocumentClick>
-                            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-enhanced-lg border border-line-subtle/60 p-4 min-w-[200px]">
+                            <div className="glass-dropdown rounded-xl shadow-enhanced-lg p-4 min-w-[200px]">
                                 <div className="flex items-center gap-2 mb-3">
                                     <i className="ri-rss-fill text-orange-500"></i>
                                     <p className='font-semibold text-gray-900 dark:text-gray-100'>

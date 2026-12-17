@@ -37,7 +37,9 @@
     "test": "bun test tests/",
     "db:seed:local": "bun scripts/seed-local.ts",
     "db:migrate:only": "bun scripts/migrate.ts",
-    "db:verify-schema": "bun scripts/verify-schema.ts"
+    "db:verify-schema": "bun scripts/verify-schema.ts",
+    "db:backfill-dims": "bun scripts/backfill-image-dims.ts",
+    "check:build-env": "bun scripts/check-build-env.ts"
   },
   "devDependencies": {
     "@eslint/compat": "^1.2.9",

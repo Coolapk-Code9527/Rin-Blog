@@ -450,7 +450,7 @@ export function AiAssistant() {
             aria-label={t("ai.assistant_title", { defaultValue: "AI 助手" })}>
             <button type="button" aria-label={t("close", { defaultValue: "关闭" })}
                 onClick={() => setOpen(false)} className="absolute inset-0 bg-black/40 cursor-default" />
-            <aside className="absolute inset-0 sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[min(92vw,480px)] bg-surface border-l border-line-subtle shadow-enhanced-lg flex flex-col">
+            <aside className="absolute inset-0 sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[min(92vw,480px)] glass-layer-3 !border-y-0 !border-r-0 shadow-enhanced-lg flex flex-col">
                 <div className="flex items-center gap-2 px-4 py-3 border-b border-line-subtle">
                     <i className="ri-sparkling-line text-brand-text" aria-hidden="true"></i>
                     <h2 className="text-base font-semibold text-ink">

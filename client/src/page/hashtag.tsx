@@ -140,7 +140,7 @@ export function HashtagPage({ name: rawName }: { name: string }) {
                                         <HashTag name={name || ''} />
                                         <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-theme group-hover:w-full transition-all duration-300"></span>
                                     </h1>
-                                    <div className="py-1.5 px-2.5 sm:px-3 bg-surface-secondary/80 rounded-lg text-xs sm:text-sm text-ink-2 flex items-center font-medium border border-line-subtle/60 flex-shrink-0">
+                                    <div className="py-1.5 px-2.5 sm:px-3 tag-enhanced rounded-lg text-xs sm:text-sm text-ink-2 flex items-center font-medium flex-shrink-0">
                                         <i className="ri-article-line text-brand-text text-xs sm:text-sm"></i>
                                         <span className="ml-1 sm:ml-1.5">{loading && !hashtag ? t('loading', { defaultValue: '加载中' }) : t('article.total$count', { count: hashtag?.size ?? hashtag?.data?.length ?? 0 })}</span>
                                     </div>
@@ -150,13 +150,13 @@ export function HashtagPage({ name: rawName }: { name: string }) {
                                 <div className="flex gap-2 items-center">
                                     <span className="text-sm text-ink-3 font-medium">{t('hashtagDetail.sort')}:</span>
                                     <button
-                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] ${sort === 'new' ? 'bg-theme/10 text-brand-text border-theme/30 dark:bg-theme/20 dark:border-theme/25 shadow-enhanced backdrop-blur-sm' : 'bg-surface-secondary/80 text-ink-2 border-line-subtle/60 hover:bg-surface-elevated hover:text-brand-text shadow-enhanced'}`}
+                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] ${sort === 'new' ? 'bg-theme/10 text-brand-text border-theme/30 dark:bg-theme/20 dark:border-theme/25 shadow-enhanced backdrop-blur-sm' : 'control-surface border-line-subtle/60 hover:text-brand-text shadow-enhanced'}`}
                                         onClick={() => setSort('new')}
                                     >
                                         {t('hashtagDetail.latest')}
                                     </button>
                                     <button
-                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] ${sort === 'old' ? 'bg-theme/10 text-brand-text border-theme/30 dark:bg-theme/20 dark:border-theme/25 shadow-enhanced backdrop-blur-sm' : 'bg-surface-secondary/80 text-ink-2 border-line-subtle/60 hover:bg-surface-elevated hover:text-brand-text shadow-enhanced'}`}
+                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all duration-200 ease-out transform hover:scale-[0.98] active:scale-[0.96] ${sort === 'old' ? 'bg-theme/10 text-brand-text border-theme/30 dark:bg-theme/20 dark:border-theme/25 shadow-enhanced backdrop-blur-sm' : 'control-surface border-line-subtle/60 hover:text-brand-text shadow-enhanced'}`}
                                         onClick={() => setSort('old')}
                                     >
                                         {t('hashtagDetail.oldest')}

@@ -134,8 +134,8 @@ function ArticleListLayoutComponent({
   const containerWidth = getContainerWidth(shouldReserveSidebarSpace, screenWidth);
   
   // 过渡动画类名
-  const transitionClass = enableTransitions 
-    ? 'transition-all duration-300 ease-in-out' 
+  const transitionClass = enableTransitions
+    ? 'transition-[max-width] duration-300 ease-in-out motion-reduce:transition-none'
     : '';
   
   return (
@@ -152,23 +152,16 @@ function ArticleListLayoutComponent({
         }}
       >
         {/* 主内容区域 */}
-        <main
-          className={`min-w-0 ${transitionClass}`}
-          role="main"
-          aria-label={i18n.t('a11y.article_list')}
-        >
+        <div className="min-w-0" aria-label={i18n.t('a11y.article_list')}>
           {children}
-        </main>
+        </div>
 
         {/* 侧边栏区域 - 与内容自然对齐 */}
         {shouldReserveSidebarSpace && (
           <aside
-            className={`hidden lg:block sticky top-[5.5rem] self-start flex flex-col z-sticky max-h-[calc(100dvh-6.5rem)] overflow-y-auto overscroll-contain pr-1 pb-2 ${transitionClass}`}
+            className={`hidden lg:block sticky top-[5.5rem] self-start z-sticky max-h-[calc(100dvh-6.5rem)] overflow-y-auto overscroll-contain pr-1 pb-2 ${enableTransitions ? 'motion-safe:animate-fadeIn' : ''}`}
             role="complementary"
             aria-label={i18n.t('a11y.sidebar')}
-            style={{
-              animation: enableTransitions ? 'slideInRight 0.3s ease-out' : undefined
-            }}
           >
             {sidebarContent || <SidebarContainer showSkeleton={!shouldShowSidebarContent} />}
           </aside>

@@ -336,7 +336,7 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                   </div>
                 )}
                 {/* 作者+元信息+分享合并一容器：左身份右统计/分享填满平衡，长文字换行完整显示不截断 */}
-                <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto] md:gap-8 md:items-center py-5 px-4 sm:px-6 bg-surface-secondary/60 rounded-card border border-line-subtle/60">
+                <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto] md:gap-8 md:items-center py-5 px-4 sm:px-6 bg-surface-secondary/80 rounded-card border border-line-subtle/60">
                   <div className="flex items-start gap-4 min-w-0">
                     <div className="relative flex-shrink-0">
                       <AvatarWithFallback src={feed.user.avatar} name={feed.user.username}
@@ -369,21 +369,21 @@ export function FeedPage({ id, TOC, setContentReady }: { id: string, TOC: () => 
                   </div>
                   <div className="flex flex-col gap-3 md:w-[17rem] lg:w-[19rem]">
                     <dl className={`grid gap-2 tabular-nums ${!isAbout && counterEnabled ? 'grid-cols-2 min-[480px]:grid-cols-4 md:grid-cols-2' : 'grid-cols-2'}`}>
-                      <div className="rounded-lg bg-surface/70 border border-line-subtle/60 px-3 py-2 min-w-0">
+                      <div className="rounded-lg bg-surface/85 border border-line-subtle/60 px-3 py-2 min-w-0">
                         <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-calendar-line text-brand-text" aria-hidden="true"></i>{t('feedDetail.publishDate')}</dt>
                         <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{new Date(feed.createdAt).toLocaleDateString()}</dd>
                       </div>
-                      <div className="rounded-lg bg-surface/70 border border-line-subtle/60 px-3 py-2 min-w-0">
+                      <div className="rounded-lg bg-surface/85 border border-line-subtle/60 px-3 py-2 min-w-0">
                         <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-history-line text-info-text" aria-hidden="true"></i>{t('feedDetail.updateDate')}</dt>
                         <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{new Date(feed.updatedAt).toLocaleDateString()}</dd>
                       </div>
                       {!isAbout && counterEnabled && (
                         <>
-                          <div className="rounded-lg bg-surface/70 border border-line-subtle/60 px-3 py-2 min-w-0">
+                          <div className="rounded-lg bg-surface/85 border border-line-subtle/60 px-3 py-2 min-w-0">
                             <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-eye-line text-success-text" aria-hidden="true"></i>{t('feedDetail.pageViews')}</dt>
                             <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{feed.pv.toLocaleString()}</dd>
                           </div>
-                          <div className="rounded-lg bg-surface/70 border border-line-subtle/60 px-3 py-2 min-w-0">
+                          <div className="rounded-lg bg-surface/85 border border-line-subtle/60 px-3 py-2 min-w-0">
                             <dt className="flex items-center gap-1 text-[11px] text-ink-3 whitespace-nowrap"><i className="ri-user-3-line text-warning-text" aria-hidden="true"></i>{t('feedDetail.uniqueVisitors')}</dt>
                             <dd className="mt-0.5 text-sm font-semibold text-ink whitespace-nowrap">{feed.uv.toLocaleString()}</dd>
                           </div>
@@ -536,7 +536,7 @@ function CommentInput({
   }
   
   return (
-    <div className={`w-full ${compact ? 'bg-surface-secondary/60 rounded-lg border border-line-subtle/60' : `${glassClass} rounded-2xl shadow-enhanced hover:shadow-enhanced-lg border border-line-subtle/60`} transition-all duration-300 overflow-hidden`}>
+    <div className={`w-full ${compact ? 'bg-surface-secondary/85 rounded-lg border border-line-subtle/60' : `${glassClass} rounded-2xl shadow-enhanced hover:shadow-enhanced-lg border border-line-subtle/60`} transition-all duration-300 overflow-hidden`}>
       {!compact && (
         <div className="px-5 py-3.5 border-b border-line-subtle/60 flex justify-between items-center">
         <h3 className="text-base font-medium flex items-center gap-2">

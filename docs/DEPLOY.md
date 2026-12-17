@@ -18,6 +18,44 @@ bun scripts/dev-migrator.ts   # 本地
 - 站点配置在 D1 `info` 表，不在 R2；不要再往公开桶写 config/cache JSON。
 - 密钥只放 Worker secrets，不进仓库、不进前端包（前端 env 白名单见 ENV.md）。
 
+### Pages 构建设置（防 bun 拉取 403，dashboard 手动设置，仓库文件替代不了）
+
+Pages 预构建曾因拉取 bun latest 返回 403 致部署失败。版本必须钉死：
+`package.json` 的 `packageManager: bun@1.4.4` 只有 Workers Builds 读，**Pages 不读**，
+必须在 dashboard 设环境变量；仓库内的 `.nvmrc`（24）与 `scripts/check-build-env.ts`
+只是声明与告警，不能代替 dashboard 设置。
+
+Pages 项目 > Settings > Build & deployments / Environment variables（Production 与 Preview 都设）：
+
+| 项 | 值 |
+|---|---|
+| `BUN_VERSION` | `1.4.4` |
+| `NODE_VERSION` | `24`（与仓库 `.nvmrc` 一致，双保险） |
+| `SKIP_DEPENDENCY_INSTALL` | `true`（依赖改由构建命令显式 frozen 安装，不让 Pages 猜包管理器） |
+| `UNSTABLE_PRE_BUILD` | **删除**（旧值 `asdf install bun latest …` 是 403 来源，不再用 latest） |
+| Build command | `bun scripts/check-build-env.ts && bun install --frozen-lockfile && bun b` |
+| Build output directory | `client/dist` |
+| Root directory | 留空（仓库根） |
+
+改完后首次部署看构建日志核对三点：`构建环境：bun 1.4.4…` 无警告、frozen install 成功、
+产物为 `client/dist`。若日志出现 `bun: command not found`（说明该项目
+`SKIP_DEPENDENCY_INSTALL` 连 bun 安装一并跳过），回退为：删 `SKIP_DEPENDENCY_INSTALL`、
+保留 `BUN_VERSION=1.4.4` 让 Pages 按 `bun.lockb` 自动装依赖，
+Build command 改为 `bun scripts/check-build-env.ts && bun b`，其余不变。
+
+### 存量图片宽高回填（一次性，手动跑）
+
+新上传图片宽高已落库；存量缺宽高用 `scripts/backfill-image-dims.ts`
+（默认 dry-run 只读，`--apply` 才写；远程需 `--remote --db rin --confirm` 双闸；
+脚本不读 `.dev.vars`，图片域名经 `--host` 传）：
+
+```bash
+# 先 dry-run 核对清单与量测结果（图床防盗链只放行本站域名时加 --referer）
+bun scripts/backfill-image-dims.ts --remote --db rin --confirm \
+  --host https://<图片访问域名> --referer https://blog.115694.xyz/
+# 核对无误后加 --apply 写入；--limit 分批，失败跳过并在报告列明，可重跑续批
+```
+
 ---
 
 ## 历史部署文档（上游）
