@@ -30,6 +30,15 @@ describe("背景图配置刷新与可见性", () => {
     expect(ctx).toContain("background.image_url");
   });
 
+  test("背景层不用负 z-index（会被 body 不透明底色盖住整页纯白）", () => {
+    const mgr = read("client/src/components/BackgroundManager.tsx");
+    expect(mgr).toContain("zIndex: 0");
+    expect(mgr).not.toContain("zIndex: -1");
+    // 前提证据：body 确有不透明底色，负层必然被盖
+    const css = read("client/src/index.css");
+    expect(css).toContain("background-color: var(--bg-primary)");
+  });
+
   test("同值配置重复触发不重置已加载背景", () => {
     const ctx = read("client/src/context/BackgroundContext.tsx");
     expect(ctx).toContain("lastConfigRef");
