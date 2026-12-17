@@ -30,7 +30,11 @@ export const BackgroundManager = () => {
         backgroundPosition: 'center',
         backgroundRepeat: 'no-repeat',
         zIndex: -1,
-        opacity: state.isImageLoaded ? 1 : 0,
+        // 预加载成功才淡入；预加载失败/超时（error 已记录）也放行让 CSS
+        // background 自己加载——图床大图慢网下 Image() 预加载可能超时，
+        // 若一直 opacity:0，图片其实到了也永远看不见。玻璃抬升/scrim
+        // 仍只认 isImageLoaded，失败时维持基础档。
+        opacity: state.isImageLoaded || state.error ? 1 : 0,
         transition: 'opacity 0.5s ease-in-out',
       }}
       aria-hidden="true"

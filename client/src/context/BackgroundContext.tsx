@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { ConfigWrapper, defaultClientConfig } from '../state/config';
 import { client } from '../main';
 
@@ -71,7 +71,7 @@ export const BackgroundProvider = ({ children }: BackgroundProviderProps) => {
             reject(new Error(`Background image load timeout after ${maxRetries + 1} attempts`));
           }
         }
-      }, 8000); // 8秒超时，给网络更多时间
+      }, 15000); // 15秒超时：图床壁纸常 1MB+，慢网 8 秒不够
 
       img.onload = () => {
         if (!isResolved) {
@@ -105,8 +105,15 @@ export const BackgroundProvider = ({ children }: BackgroundProviderProps) => {
     });
   }, []);
 
+  const lastConfigRef = useRef<{ enabled: boolean; url: string } | null>(null);
+
   // 更新背景配置 - 异步预加载优化
   const updateConfig = useCallback((enabled: boolean, url: string) => {
+    // 配置事件可能以相同值重复触发（App 拉取后派发、设置保存等），
+    // 同值跳过，避免已加载背景被重置 opacity/scrim 闪烁
+    const last = lastConfigRef.current;
+    if (last && last.enabled === enabled && last.url === url) return;
+    lastConfigRef.current = { enabled, url };
     // 立即更新状态，不等待图片加载
     setState({
       enabled,
@@ -121,13 +128,15 @@ export const BackgroundProvider = ({ children }: BackgroundProviderProps) => {
     if (enabled && url) {
       preloadImage(url)
         .then(() => {
-          // 图片加载成功，更新状态
+          // 配置已切换到别的图时，旧图加载完成不能误标新图已加载
+          if (lastConfigRef.current?.url !== url) return;
           setState(prev => ({
             ...prev,
             isImageLoaded: true
           }));
         })
         .catch((error) => {
+          if (lastConfigRef.current?.url !== url) return;
           console.warn('Background image load failed:', error.message);
           // 图片加载失败，记录错误但不影响用户体验
           setState(prev => ({
@@ -146,7 +155,11 @@ export const BackgroundProvider = ({ children }: BackgroundProviderProps) => {
   // 从配置加载背景状态 - 异步优化
   const loadFromConfig = useCallback((configWrapper: ConfigWrapper) => {
     const enabled = configWrapper.get<boolean>('background.enabled') === true;
-    const url = configWrapper.get<string>('background.url') || '';
+    // background.image_url 是历史/外部写入的同义键，url 为空时兜底读它，
+    // 免得配置里明明有图、前端却当没填
+    const url = configWrapper.get<string>('background.url')
+      || configWrapper.get<string>('background.image_url')
+      || '';
     updateConfig(enabled, url); // 不再等待，立即返回
   }, [updateConfig]);
 

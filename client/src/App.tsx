@@ -370,6 +370,10 @@ function App() {
         settled = true;
         if (!('S3_ACCESS_HOST' in data)) data.S3_ACCESS_HOST = '';
         sessionStorage.setItem('config', JSON.stringify(data))
+        // 通知只读 sessionStorage 的订阅方（如 BackgroundProvider 在挂载时
+        // 读到的是旧缓存）配置已刷新；否则服务端改的背景开关/URL 要等
+        // 下一次整页刷新才生效。App 自身的监听只读缓存，不会循环拉取。
+        window.dispatchEvent(new Event('configUpdated'))
         const config = new ConfigWrapper(data, defaultClientConfig)
         setConfig(config)
         setConfigLoaded(true) // 标记配置已加载
